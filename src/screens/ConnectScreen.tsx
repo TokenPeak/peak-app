@@ -1,0 +1,75 @@
+import { useEffect, useRef } from 'react'
+import { useTonConnectModal, useTonWallet } from '@tonconnect/ui-react'
+import { assets } from '../ui/assets.ts'
+import { Icon } from '../ui/Icon.tsx'
+import { BackButton, Phone, PrimaryButton } from '../ui/chrome.tsx'
+import { useNav } from '../nav.tsx'
+
+export function ConnectScreen() {
+  const { back } = useNav()
+  const wallet = useTonWallet()
+  const { open } = useTonConnectModal()
+  const wasConnected = useRef(wallet != null)
+
+  useEffect(() => {
+    if (!wasConnected.current && wallet) back()
+  }, [wallet, back])
+
+  function connect() {
+    if (wallet) {
+      back()
+      return
+    }
+    open()
+  }
+
+  return (
+    <Phone
+      dock={<PrimaryButton onClick={connect}>连接钱包</PrimaryButton>}
+    >
+      <header className="topbar topbar-nav">
+        <BackButton onClick={back} />
+        <h1 className="screen-title">付款钱包</h1>
+        <div className="icon-button" />
+      </header>
+      <div className="phone-body">
+        <section className="hero">
+          <div className="hero-mark">
+            <Icon src={assets.tokenTon} size={60} />
+          </div>
+          <h1>
+            连接 <span>TON</span> 钱包
+          </h1>
+          <p>
+            通过 <span>TON Connect</span> 验证当前钱包
+          </p>
+        </section>
+        <section className="card">
+          <button type="button" className="row" onClick={connect}>
+            <span className="row-main">
+              <span className="badge tint">
+                <Icon src={assets.iconWallet} size={20} />
+              </span>
+              选择钱包
+            </span>
+            <span className="row-side">
+              TON Connect
+              <Icon src={assets.iconChevron} size={15} />
+            </span>
+          </button>
+          <div className="divider" />
+          <div className="row">
+            <span className="row-main">
+              <span className="badge wash">
+                <Icon src={assets.iconShield} size={20} />
+              </span>
+              验证方式
+            </span>
+            <span className="row-side">一次性签名</span>
+          </div>
+        </section>
+        <p className="note">签名仅验证钱包归属，不会转账。请勿提供助记词或私钥。</p>
+      </div>
+    </Phone>
+  )
+}
