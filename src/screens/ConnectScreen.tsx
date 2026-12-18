@@ -53,7 +53,7 @@ export function ConnectScreen() {
               选择钱包
             </span>
             <span className="row-side">
-              TON Connect
+              <span className="latin">TON Connect</span>
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>

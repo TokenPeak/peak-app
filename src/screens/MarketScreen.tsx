@@ -7,13 +7,13 @@ import { useNav } from '../nav.tsx'
 const markets = [sampleQuotes.btc, sampleQuotes.eth, sampleQuotes.ton, sampleQuotes.xrp, sampleQuotes.bnb]
 
 export function MarketScreen() {
-  const { push, tab } = useNav()
+  const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
 
   return (
     <Phone dock={<TabBar current="market" />}>
       <header className="topbar market-top">
-        <RoundButton label="我的钱包" large onClick={() => tab('me')}>
+        <RoundButton label="设置" large onClick={() => push({ kind: 'settings' })}>
           <Icon src={assets.iconWalletInk} size={22} />
         </RoundButton>
         <h1 className="sr-only">市场</h1>
@@ -38,7 +38,7 @@ export function MarketScreen() {
             $106.<span>00</span>
           </span>
           <span className="summit-change">
-            <span>↗ 6.00%</span>
+            <span>▲ 6.00%</span>
             <span>+$30.00</span>
           </span>
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />

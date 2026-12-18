@@ -28,7 +28,7 @@
   --shadow: 0 6px 24px #10112a1b; /* Peak/Float */
   --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
   --inter: Inter, 'Noto Sans SC', sans-serif;
-  --nunito: Nunito, Inter, sans-serif;
+  --manrope: Manrope, 'Noto Sans SC', sans-serif; /* Peak/Data 与 Peak/Inline 的数字和拉丁字母 */
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   color: var(--ink);

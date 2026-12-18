@@ -1,75 +1,127 @@
-# React + TypeScript + Vite
+# Peak App
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. This repository holds a **static prototype** of the Peak App screens, built from the Peak App and Peak Design Figma files with sample data. The UI is in Simplified Chinese; the project docs are in English.
 
-Currently, two official plugins are available:
+The package is private (`"private": true`, version `0.0.0`) and the repository has no license file.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Static scope and sample data
 
-## React Compiler
+- All prices, balances, rounds, pools and orders are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
+- By the project owner's decision, the preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag. It is still a static sample with no real transactions.
+- There is no backend, no remote data and no real price feed; the app source makes no `fetch` or WebSocket calls.
+- Wallet connection is real but read-only: the connect page opens the TON Connect modal, and the my-wallet and payout pages show the connected address. When no wallet is connected, both pages show `sampleAddress`.
+- No transaction or signature is ever requested. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`; payout wallet verification only switches to a sample result page. The copy button on the confirm step writes the full sample payout address to the clipboard.
+- Sealed round pages advance on demo timers taken from the Figma prototype: to settling after 10 s, then to a sample order result after 5 s. These do not reflect real settlement.
+- Amounts are compared as integer cents (`bigint`) via `src/amount.ts`, not as floating point. Values without sample data are shown as “未知” (unknown).
+- Never enter a mnemonic or private key anywhere in this app.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The rules behind these boundaries are in [AGENTS.md](AGENTS.md#financial-data-and-secrets-boundary).
 
-## Expanding the ESLint configuration
+## Tech stack
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- Vite 8, React 19, TypeScript 6, ESLint 10 (see `package.json`).
+- `@tonconnect/ui-react` 6 for wallet connection.
+- Plain CSS with design tokens (`src/index.css`, `src/ui/peak.css`). No router, state, CSS, component, animation, i18n or test library.
+- Hash-based navigation implemented in `src/nav.tsx` and `src/NavProvider.tsx`.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Requirements
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- Node.js `^20.19.0 || >=22.12.0`. This is the range required by the installed Vite 8; `package.json` does not pin a Node version. Development currently uses Node 24.
+- npm (the repository ships `package-lock.json`).
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Setup
 
+```bash
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Then open `http://localhost:5173`. The dev script runs `vite --host 0.0.0.0`, so the dev server also listens on your local network interfaces.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Configuration
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Configuration is read from environment variables. Copy `.env.example` to `.env` (ignored by Git) and edit it; restart the dev server after changes.
 
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_APP_URL` | empty | Public app URL, without a trailing slash, used for the TON Connect manifest. When empty, the current page origin is used, which suits a browser-extension wallet on the same machine. Wallets on a real phone need a public HTTPS URL, for example `https://peak.example.com`. |
+
+Vite exposes only `VITE_`-prefixed variables to browser code, so treat every `VITE_` variable as public. Never put secrets in them.
+
+### TON Connect manifest
+
+`tonconnect-manifest.json` is generated by a plugin in `vite.config.ts`; there is no static copy in `public/`.
+
+- `npm run dev` and `npm run preview` serve `/tonconnect-manifest.json` dynamically. `url` is `VITE_APP_URL`, or else the request's host and protocol (`X-Forwarded-Proto` is honored).
+- `npm run build` writes `dist/tonconnect-manifest.json` with `url` set to `VITE_APP_URL`, falling back to `http://localhost:4173`. Set `VITE_APP_URL` before building anything a phone wallet should reach.
+- The manifest's `name` is `Peak`, and `iconUrl` is `<url>/icon-180.png` (from `public/icon-180.png`).
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server on `0.0.0.0`, default port 5173 |
+| `npm run build` | `tsc -b` type check, then a production build into `dist/` |
+| `npm run lint` | ESLint over the project |
+| `npm run preview` | Serves the existing `dist/` build, default port 4173 (run `npm run build` first) |
+
+There is no test script. The build warns that the main chunk is larger than 500 kB, which is a known warning caused by the TON Connect UI. No deployment configuration, CI workflow or release automation exists in this repository; the build output in `dist/` is plain static files.
+
+## Screens and routes
+
+Navigation uses the URL hash. Unknown or invalid hashes fall back to the market screen.
+
+| Hash | Screen |
+| --- | --- |
+| `#/market` | Market home (tab) |
+| `#/orders` | My orders (tab) |
+| `#/me` | My wallet (the “探索” explore tab) |
+| `#/settings` | The same my-wallet content opened from the market top-left entry, with no tab selected |
+| `#/round/<phase>` | Round and trade sheet; `<phase>` is `open`, `closed`, `settling`, `closed-down` or `settling-down` |
+| `#/order/<id>` | Order detail or receipt; `<id>` is `accepted`, `accepted-down`, `signed`, `confirming`, `settled`, `lost`, `receipt`, `pending`, `missed`, `refunded`, `claimable`, `claimed` or `review` |
+| `#/pairs` | Choose trading pair |
+| `#/draft` | Next-round draft |
+| `#/connect` | Connect wallet |
+| `#/payout` | Payout wallet |
+| `#/verify`, `#/verified` | Payout wallet verification (sample) |
+| `#/rules` | Prediction rules |
+
+The mapping from Figma frames to screens and order states is in [DESIGN.md](DESIGN.md#12-page-inventory).
+
+## Project structure
+
+```text
+index.html            Entry HTML; loads the Google Fonts used by the UI
+vite.config.ts        Vite config and the TON Connect manifest plugin
+.env.example          Environment variable reference
+public/               Files published as-is (favicon, manifest icon)
+src/
+  main.tsx            Entry point; mounts TonConnectUIProvider
+  App.tsx             Page dispatch (Shell)
+  nav.tsx             Screen types, hash parsing, useNav
+  NavProvider.tsx     Navigation stack
+  sample.ts           Shared sample data
+  amount.ts           Amount validation and cents conversion
+  index.css           Design tokens and global reset
+  screens/            One file per page
+  ui/                 Shared shell and controls, icons, component styles
+  assets/peak/        Design-provided icons, token images and chart art
 ```
+
+## Network access
+
+At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`). When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`.
+
+## Known limitations
+
+- Only light mode is implemented; dark values and other unconfirmed design items are listed in [DESIGN.md](DESIGN.md#13-unconfirmed-items-and-discrepancies).
+- Three text/background pairs taken from Figma fall just below WCAG AA contrast; see [DESIGN.md](DESIGN.md#11-accessibility).
+- `src/assets/peak/summit-mesh.svg` is 2.3 MB (the original design export).
+- There are no loading or error states yet, because no data is fetched.
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md): engineering rules for AI agents and human contributors.
+- [CONTRIBUTING.md](CONTRIBUTING.md): commit message format and verification.
+- [DESIGN.md](DESIGN.md): design specification with Figma sources, tokens, components, states and unconfirmed items.
+- [CLAUDE.md](CLAUDE.md): Claude Code entry point; imports AGENTS.md.

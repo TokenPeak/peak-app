@@ -1,63 +1,79 @@
 import { useTonAddress } from '@tonconnect/ui-react'
+import { sampleAddress } from '../sample.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, Phone, TabBar } from '../ui/chrome.tsx'
-import { sampleBalance } from '../sample.ts'
 import { useNav } from '../nav.tsx'
 
 function shortAddress(address: string) {
-  if (address.length <= 10) return address
+  if (address.length <= 12) return address
   return `${address.slice(0, 4)}…${address.slice(-4)}`
 }
 
+function RowIcon({ src, tone, size = 24 }: { src: string; tone: string; size?: number }) {
+  return (
+    <span className={`badge ${tone}`}>
+      <Icon src={src} size={size} />
+    </span>
+  )
+}
+
+function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; label: string; detail?: string }) {
+  return (
+    <div className="row">
+      <span className="row-main">
+        <RowIcon src={icon} tone={tone} />
+        {label}
+      </span>
+      <span className="row-side">
+        {detail}
+        <Icon src={assets.iconChevron} size={15} />
+      </span>
+    </div>
+  )
+}
+
 export function MeScreen() {
-  const { push, tab } = useNav()
+  const { screen, push, tab } = useNav()
   const address = useTonAddress()
+  const sampleWalletAddress = sampleAddress.join('')
+  const walletAddress = address || sampleWalletAddress
   const openRules = () => push({ kind: 'rules' })
 
   return (
-    <Phone dock={<TabBar current="me" />}>
+    <Phone dock={<TabBar current={screen.kind === 'settings' ? null : 'me'} />}>
       <header className="topbar">
         <Lockup />
         <InfoButton onClick={openRules} />
       </header>
-      <div className="phone-body">
-        <section className="balance">
-          <p className="balance-label">
-            <Icon src={assets.tokenUsdt} size={24} />
-            可用余额
-          </p>
-          <p className="balance-value">
-            <strong>{sampleBalance}</strong>
-            <span>USDT</span>
-          </p>
-          <button type="button" className="address-chip" onClick={() => push({ kind: 'payout' })}>
+      <div className="phone-body profile-body">
+        <section className="profile">
+          <Icon src={assets.avatar} size={64} />
+          <h1><span className="sr-only">我的设置，</span>昵称</h1>
+          <button
+            type="button"
+            className="address-chip"
+            aria-label={address ? `钱包地址 ${walletAddress}` : `示例钱包地址 ${walletAddress}`}
+            onClick={() => push({ kind: 'payout' })}
+          >
             <Icon src={assets.tokenTon} size={19} />
-            {address ? shortAddress(address) : '未连接'}
+            {shortAddress(walletAddress)}
             <Icon src={assets.iconCaretMuted} size={13} />
           </button>
         </section>
 
+        <h2 className="section-label">设置</h2>
+        <section className="card">
+          <StaticRow icon={assets.iconLanguage} tone="tint" label="语言" detail="简体中文" />
+          <div className="divider" />
+          <StaticRow icon={assets.iconCurrency} tone="cream" label="默认货币" detail="USD" />
+        </section>
+
         <h2 className="section-label">资金</h2>
         <section className="card">
-          <button type="button" className="row" onClick={() => push({ kind: 'connect' })}>
-            <span className="row-main">
-              <span className="badge tint">
-                <Icon src={assets.iconWallet} size={20} />
-              </span>
-              付款钱包
-            </span>
-            <span className="row-side">
-              <span className="latin">TON</span>
-              <Icon src={assets.iconChevron} size={15} />
-            </span>
-          </button>
-          <div className="divider" />
           <button type="button" className="row" onClick={() => push({ kind: 'payout' })}>
             <span className="row-main">
-              <span className="badge wash">
-                <Icon src={assets.iconArrowDown} size={20} />
-              </span>
+              <RowIcon src={assets.iconWalletGreen} tone="wash" size={20} />
               收款钱包
             </span>
             <span className="row-side">
@@ -68,9 +84,7 @@ export function MeScreen() {
           <div className="divider" />
           <button type="button" className="row" onClick={() => tab('orders')}>
             <span className="row-main">
-              <span className="badge soft">
-                <Icon src={assets.iconReceipt} size={20} />
-              </span>
+              <RowIcon src={assets.iconClipboard} tone="tint" />
               我的订单
             </span>
             <span className="row-side">
@@ -83,9 +97,7 @@ export function MeScreen() {
         <section className="card">
           <button type="button" className="row" onClick={openRules}>
             <span className="row-main">
-              <span className="badge tint">
-                <Icon src={assets.iconBook} size={20} />
-              </span>
+              <RowIcon src={assets.iconBook} tone="tint" size={20} />
               预测规则
             </span>
             <span className="row-side">
@@ -95,16 +107,33 @@ export function MeScreen() {
           <div className="divider" />
           <button type="button" className="row" onClick={openRules}>
             <span className="row-main">
-              <span className="badge wash">
-                <Icon src={assets.iconShield} size={20} />
-              </span>
+              <RowIcon src={assets.iconShield} tone="wash" size={20} />
               安全与费用
             </span>
             <span className="row-side">
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>
+          <div className="divider" />
+          <StaticRow icon={assets.iconSupport} tone="blush" label="联系客服" />
         </section>
+
+        <h2 className="section-label">关于</h2>
+        <section className="card">
+          <StaticRow icon={assets.iconAgreement} tone="tint" label="用户协议" />
+          <div className="divider" />
+          <StaticRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" />
+          <div className="divider" />
+          <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
+        </section>
+
+        {/* Draft disclaimer copy from the current design. */}
+        <p className="profile-note">
+          市场预测与数字资产交易有风险，可能损失本金。
+          <br />
+          页面信息仅供参考，不构成投资建议。
+        </p>
+        <p className="profile-note">© 2026 TokenPeak</p>
       </div>
     </Phone>
   )
