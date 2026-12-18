@@ -1,22 +1,38 @@
 :root {
+  /* 颜色：Figma Peak Design 变量 --peak-color-*（浅色模式），说明见 DESIGN.md。 */
   --canvas: #f2f2f7;
   --paper: #fff;
+  --white: #fff;
   --ink: #141416;
   --secondary: #696971;
   --hint: #787881;
   --line: #eaeaee;
+  --hair: #dedee5;
+  --smoke: #e6e6ec;
   --tint: #f0edff;
   --wash: #e5f8ef;
   --soft: #f4f4f7;
   --brand: #6448e7;
+  --iris: #aa9afe; /* 淡紫；图表实时十字线（Mini App 原值 #c5c0db，无变量） */
+  --active: #4930bf;
   --up: #067b53;
-  --shadow: 0 6px 24px #10112a1a;
+  --down: #ce334c;
+  --blush: #ffebee;
+  --warn: #9e5500;
+  --cream: #fff2dd;
+  /* 以下不是 Peak 变量：Mini App 画板中的原始值，已标为未确认项。 */
+  --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
+  --summit-from: #957bfa; /* 市场首页资产卡渐变 */
+  --summit-to: #8066ee;
+  --scrim: rgb(0 0 0 / 32%); /* 弹层遮罩 */
+  --shadow: 0 6px 24px #10112a1b; /* Peak/Float */
   --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
   --inter: Inter, 'Noto Sans SC', sans-serif;
   --nunito: Nunito, Inter, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
 
   color: var(--ink);
-  background: #e6e6ec;
+  background: var(--smoke);
   font: 16px/1.45 var(--sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;

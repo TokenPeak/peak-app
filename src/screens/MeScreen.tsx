@@ -2,6 +2,7 @@ import { useTonAddress } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, Phone, TabBar } from '../ui/chrome.tsx'
+import { sampleBalance } from '../sample.ts'
 import { useNav } from '../nav.tsx'
 
 function shortAddress(address: string) {
@@ -27,13 +28,13 @@ export function MeScreen() {
             可用余额
           </p>
           <p className="balance-value">
-            <strong>0.00</strong>
+            <strong>{sampleBalance}</strong>
             <span>USDT</span>
           </p>
           <button type="button" className="address-chip" onClick={() => push({ kind: 'payout' })}>
             <Icon src={assets.tokenTon} size={19} />
             {address ? shortAddress(address) : '未连接'}
-            <Icon src={assets.iconChevron} size={13} />
+            <Icon src={assets.iconCaretMuted} size={13} />
           </button>
         </section>
 
@@ -47,7 +48,7 @@ export function MeScreen() {
               付款钱包
             </span>
             <span className="row-side">
-              TON
+              <span className="latin">TON</span>
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>

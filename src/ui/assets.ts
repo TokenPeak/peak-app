@@ -22,6 +22,39 @@ import iconCheck from '../assets/peak/icon-check.svg'
 import iconCheckLg from '../assets/peak/icon-check-lg.svg'
 import iconLink from '../assets/peak/icon-link.svg'
 import iconArrowUp from '../assets/peak/icon-arrow-up.svg'
+import tokenBtc from '../assets/peak/token-btc.svg'
+import tokenEth from '../assets/peak/token-eth.svg'
+import tokenXrp from '../assets/peak/token-xrp.svg'
+import tokenBnb from '../assets/peak/token-bnb.svg'
+import summitMesh from '../assets/peak/summit-mesh.svg'
+import chartPriceLine from '../assets/peak/chart-price-line.svg'
+import chartTargetLine from '../assets/peak/chart-target-line.svg'
+import chartLocked from '../assets/peak/chart-locked.svg'
+import chartEnded from '../assets/peak/chart-ended.svg'
+import iconArrowUpWhite from '../assets/peak/icon-arrow-up-white.svg'
+import iconArrowDownWhite from '../assets/peak/icon-arrow-down-white.svg'
+import iconArrowDownRed from '../assets/peak/icon-arrow-down-red.svg'
+import iconCandlestick from '../assets/peak/icon-candlestick.svg'
+import iconCaretDown from '../assets/peak/icon-caret-down.svg'
+import iconCaretRight from '../assets/peak/icon-caret-right.svg'
+import iconCaretMuted from '../assets/peak/icon-caret-muted.svg'
+import iconCheckBrand from '../assets/peak/icon-check-brand.svg'
+import iconClock from '../assets/peak/icon-clock.svg'
+import iconClockWarn from '../assets/peak/icon-clock-warn.svg'
+import iconGift from '../assets/peak/icon-gift.svg'
+import iconHourglass from '../assets/peak/icon-hourglass.svg'
+import iconHourglassMuted from '../assets/peak/icon-hourglass-muted.svg'
+import iconInfoMuted from '../assets/peak/icon-info-muted.svg'
+import iconLock from '../assets/peak/icon-lock.svg'
+import iconMoneyBag from '../assets/peak/icon-money-bag.svg'
+import iconQr from '../assets/peak/icon-qr.svg'
+import iconRefund from '../assets/peak/icon-refund.svg'
+import iconSearch from '../assets/peak/icon-search.svg'
+import iconSearchMuted from '../assets/peak/icon-search-muted.svg'
+import iconTarget from '../assets/peak/icon-target.svg'
+import iconWarning from '../assets/peak/icon-warning.svg'
+import iconXCircle from '../assets/peak/icon-x-circle.svg'
+import iconWalletInk from '../assets/peak/icon-wallet-ink.svg'
 
 export const assets = {
   logoMark,
@@ -48,4 +81,37 @@ export const assets = {
   iconCheckLg,
   iconLink,
   iconArrowUp,
+  tokenBtc,
+  tokenEth,
+  tokenXrp,
+  tokenBnb,
+  summitMesh,
+  chartPriceLine,
+  chartTargetLine,
+  chartLocked,
+  chartEnded,
+  iconArrowUpWhite,
+  iconArrowDownWhite,
+  iconArrowDownRed,
+  iconCandlestick,
+  iconCaretDown,
+  iconCaretRight,
+  iconCaretMuted,
+  iconCheckBrand,
+  iconClock,
+  iconClockWarn,
+  iconGift,
+  iconHourglass,
+  iconHourglassMuted,
+  iconInfoMuted,
+  iconLock,
+  iconMoneyBag,
+  iconQr,
+  iconRefund,
+  iconSearch,
+  iconSearchMuted,
+  iconTarget,
+  iconWarning,
+  iconXCircle,
+  iconWalletInk,
 }

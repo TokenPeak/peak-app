@@ -1,21 +1,54 @@
+import { useEffect } from 'react'
 import { NavProvider } from './NavProvider.tsx'
-import { useNav } from './nav.tsx'
-import { BlankScreen } from './screens/BlankScreen.tsx'
+import { screenId, useNav } from './nav.tsx'
 import { ConnectScreen } from './screens/ConnectScreen.tsx'
+import { DraftScreen } from './screens/DraftScreen.tsx'
+import { MarketScreen } from './screens/MarketScreen.tsx'
 import { MeScreen } from './screens/MeScreen.tsx'
+import { OrderScreen } from './screens/OrderScreen.tsx'
+import { OrdersScreen } from './screens/OrdersScreen.tsx'
+import { PairsScreen } from './screens/PairsScreen.tsx'
 import { PayoutScreen } from './screens/PayoutScreen.tsx'
-import { ReceiptScreen } from './screens/ReceiptScreen.tsx'
+import { RoundScreen } from './screens/RoundScreen.tsx'
 import { RulesScreen } from './screens/RulesScreen.tsx'
+import { VerifyScreen } from './screens/VerifyScreen.tsx'
 import './ui/peak.css'
 
-function Shell() {
+function Page() {
   const { screen } = useNav()
-  if (screen.kind === 'connect') return <ConnectScreen />
-  if (screen.kind === 'payout') return <PayoutScreen />
-  if (screen.kind === 'rules') return <RulesScreen />
-  if (screen.kind === 'receipt') return <ReceiptScreen />
-  if (screen.tab === 'me') return <MeScreen />
-  return <BlankScreen tab={screen.tab} />
+  switch (screen.kind) {
+    case 'connect':
+      return <ConnectScreen />
+    case 'payout':
+      return <PayoutScreen />
+    case 'rules':
+      return <RulesScreen />
+    case 'pairs':
+      return <PairsScreen />
+    case 'draft':
+      return <DraftScreen />
+    case 'verify':
+      return <VerifyScreen done={false} />
+    case 'verified':
+      return <VerifyScreen done />
+    case 'order':
+      return <OrderScreen id={screen.id} />
+    case 'round':
+      return <RoundScreen phase={screen.phase} />
+    case 'tab':
+      if (screen.tab === 'orders') return <OrdersScreen />
+      if (screen.tab === 'me') return <MeScreen />
+      return <MarketScreen />
+  }
+}
+
+function Shell() {
+  const id = screenId(useNav().screen)
+  // 换页回到顶部；key 让页面重新挂载，触发 .phone 的进入动效（Figma 原型：Dissolve 200ms ease-out）。
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [id])
+  return <Page key={id} />
 }
 
 export default function App() {

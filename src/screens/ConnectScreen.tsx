@@ -37,9 +37,9 @@ export function ConnectScreen() {
           <div className="hero-mark">
             <Icon src={assets.tokenTon} size={60} />
           </div>
-          <h1>
+          <h2>
             连接 <span>TON</span> 钱包
-          </h1>
+          </h2>
           <p>
             通过 <span>TON Connect</span> 验证当前钱包
           </p>

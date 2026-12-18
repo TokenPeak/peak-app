@@ -2,9 +2,8 @@ import { useTonAddress } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { BackButton, InfoButton, Phone, PrimaryButton } from '../ui/chrome.tsx'
+import { sampleAddress } from '../sample.ts'
 import { useNav } from '../nav.tsx'
-
-const sampleAddress = ['UQBu37cWjtxvU4c6FJq7pMFk', '3Xb92NbAeDcYf9aK8Brw0LqT']
 
 export function PayoutScreen() {
   const { back, push } = useNav()
@@ -37,7 +36,7 @@ export function PayoutScreen() {
           </p>
         </section>
         <section className="card">
-          <div className="row">
+          <button type="button" className="row" onClick={() => push({ kind: 'verify' })}>
             <span className="row-main">
               <span className="badge tint">
                 <Icon src={assets.iconLink} size={20} />
@@ -47,7 +46,7 @@ export function PayoutScreen() {
             <span className="row-side">
               <Icon src={assets.iconChevron} size={15} />
             </span>
-          </div>
+          </button>
         </section>
         <h2 className="section-label">收款规则</h2>
         <section className="card card-pad">
