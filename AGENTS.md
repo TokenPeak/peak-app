@@ -32,6 +32,7 @@ This file holds the only engineering rules for peak-app. It applies to every AI 
 | Page dispatch | `Shell` in `src/App.tsx` |
 | Page types, hash mapping, navigation API | `src/nav.tsx` (`Screen`, `screenFromHash`, `useNav`) |
 | Navigation stack implementation | `src/NavProvider.tsx` |
+| Light/dark theme: current theme, switching, persistence, TON Connect theme sync | `src/theme.ts` (pre-paint script in `index.html`, dark palette in `src/index.css`) |
 | A single page and its private subcomponents | `src/screens/<Name>Screen.tsx` |
 | Shell and controls shared by several pages | `src/ui/chrome.tsx` |
 | Icon component and asset registry | `src/ui/Icon.tsx`, `src/ui/assets.ts` |
@@ -68,12 +69,12 @@ This file holds the only engineering rules for peak-app. It applies to every AI 
   - Components: `Phone`, `NavBar`, `RoundButton`, `PrimaryButton` (`tone`), `TabBar`, `Pair`, `PairName`, `SidePill`, `Detail` (`tone`), `MarketRow` and others.
   - Class names: `card`, `card-pad`, `card-rows`, `card list`, `row`, `row-main`, `row-side`, `badge tint/wash`, `detail`, `section-label`, `section-head`, `divider`, `note`, `fine`, `hero`, `dock`, `primary`, `tone-*`, `sr-only` and others.
 - Colors, fonts and shadows use only the CSS variables in `src/index.css`. Components and new styles contain no raw color values; if a new token is truly needed, add it to `:root` and state its purpose.
-  - Peak Design palette: `--canvas`, `--paper`, `--white`, `--ink`, `--secondary`, `--hint`, `--line`, `--hair`, `--smoke`, `--soft`, `--tint`, `--wash`, `--brand`, `--active`, `--iris`, `--up`, `--down`, `--blush`, `--warn`, `--cream`.
+  - Peak Design palette: `--canvas`, `--paper`, `--white`, `--ink`, `--secondary`, `--hint`, `--line`, `--hair`, `--smoke`, `--soft`, `--tint`, `--wash`, `--brand`, `--active`, `--iris`, `--up`, `--down`, `--blush`, `--warn`, `--cream`, `--action`, `--control-up`, `--control-down`, `--on-tint`, `--chart-target`, `--chart-line`.
   - Values not bound to a variable in Figma and defined separately in code: `--caution`, `--summit-from`, `--summit-to`, `--scrim`.
   - Shadow and fonts: `--shadow`, `--sans`, `--manrope`, `--inter`, `--mono`. Use the font of the matching Figma text style; Manrope covers only part of the styles (see DESIGN.md, Typography). Latin runs inside Chinese text that Figma sets in a Peak/Inline style use `.latin`.
-  - Only light mode is implemented; dark values and unconfirmed items are in DESIGN.md.
+  - Light and dark themes: `:root[data-theme='dark']` in `src/index.css` overrides the palette with the Figma Dark values. The “深色模式” switch in `MeScreen` changes it through `useSetTheme` (`src/theme.ts`), which also saves it in `localStorage` and sets the TON Connect modal theme; `index.html` applies a saved dark theme before the first paint. A new color token gets its dark value in that block, or a comment that both modes share it. Parts without a dark artboard are listed in DESIGN.md. The switch's checked track and thumb shadow use `--switch-on` and `--switch-shadow`.
 - Styles go in `src/ui/peak.css` (global basics in `src/index.css`). Do not introduce CSS-in-JS, a CSS framework or a component library; no inline styles unless the value is computed at runtime.
-- Icons/images: use assets provided by the design, place them in `src/assets/peak/`, register them in `src/ui/assets.ts` and render them through the `Icon` component. Do not draw or invent SVG icons; do not modify brand assets (`logo-*`, `token-*`).
+- Icons/images: use assets provided by the design, place them in `src/assets/peak/`, register them in `src/ui/assets.ts` and render them through the `Icon` component. A single-color icon is also listed in `iconColor` under the variable of its original color, so `Icon` paints it through a mask that follows the theme; multicolor and fixed-color assets stay unlisted. Do not draw or invent SVG icons; do not modify brand assets (`logo-*`, `token-*`).
 - Loading and in-progress states: the project has no shared loading component yet. The first time one is needed, create a shared component in `src/ui/chrome.tsx` and reuse it on every page; do not write a separate spinner or skeleton per page.
 - Motion: no animation library is installed. Use CSS transitions/animations, and turn them off or reduce them under `prefers-reduced-motion: reduce`. Do not add dependencies for motion.
 - Copy: UI copy is written directly in Simplified Chinese, with terms consistent with existing pages (such as “付款钱包” (payment wallet), “收款钱包” (payout wallet), “连接钱包” (connect wallet)). Do not add an i18n library unless the user asks for multiple languages.

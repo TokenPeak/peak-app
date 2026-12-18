@@ -22,9 +22,9 @@ export function Phone({
 
 export function Lockup() {
   return (
-    <div className="lockup">
-      <img src={assets.logoMark} alt="" width={28} height={17} />
-      <img src={assets.logoWord} alt="Peak" width={74} height={22} />
+    <div className="lockup" role="img" aria-label="Peak">
+      <Icon src={assets.logoMark} size={28} height={17} />
+      <Icon src={assets.logoWord} size={74} height={22} />
     </div>
   )
 }
@@ -146,7 +146,7 @@ export function Pair({ base = 'sol', size = 24 }: { base?: Base; size?: 24 | 34 
   return (
     <span className={size === 44 ? 'pair xl' : size === 34 ? 'pair lg' : 'pair'}>
       <img className="usdt" src={assets.tokenUsdt} alt="" width={size} height={size} />
-      <img className="dot" src={assets.pairDot} alt="" width={size + 3} height={size + 3} />
+      <Icon className="dot" src={assets.pairDot} size={size + 3} />
       <img className="base" src={tokenIcon[base]} alt="" width={size} height={size} />
     </span>
   )

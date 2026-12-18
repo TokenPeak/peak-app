@@ -30,6 +30,14 @@
   padding: 0 14px;
 }
 
+/* Icon 的单色图标：原 SVG 作遮罩、颜色变量填色（见 assets.ts 的 iconColor），尺寸与原 <img> 相同。 */
+.icon {
+  display: block;
+  flex: none;
+  -webkit-mask: center / 100% 100% no-repeat content-box;
+  mask: center / 100% 100% no-repeat content-box;
+}
+
 .lockup {
   display: flex;
   align-items: center;
@@ -137,6 +145,58 @@
 
 .profile-body { padding-top: 6px; }
 
+/* 16 / 我的：20px Moon 实例内的图形（含描边）约为 17px。 */
+.theme-row .badge .icon {
+  box-sizing: border-box;
+  padding: 1.5px;
+}
+
+.theme-switch {
+  --switch-easing: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --switch-feedback: var(--ink);
+  flex: none;
+  width: 60px;
+  height: 32px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--hair);
+  transition: background-color var(--switch-easing);
+}
+
+.theme-switch::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: var(--switch-shadow);
+  transition: transform var(--switch-easing), box-shadow var(--switch-easing);
+}
+
+.theme-row[aria-checked='true'] .theme-switch {
+  --switch-feedback: var(--switch-on);
+  background: var(--switch-on);
+}
+
+.theme-row[aria-checked='true'] .theme-switch::before { transform: translateX(28px); }
+
+@media (hover: hover) {
+  .theme-row:hover .theme-switch::before {
+    box-shadow: var(--switch-shadow), 0 0 0 6px color-mix(in srgb, var(--switch-feedback) 8%, transparent);
+  }
+}
+
+.theme-row:is(:focus-visible, :active) .theme-switch::before {
+  box-shadow: var(--switch-shadow), 0 0 0 6px color-mix(in srgb, var(--switch-feedback) 10%, transparent);
+}
+
+@media (forced-colors: active) {
+  .theme-switch,
+  .theme-switch::before { outline: 1px solid currentColor; }
+}
+
 .profile {
   min-height: 186px;
   display: flex;
@@ -193,11 +253,14 @@
   align-items: center;
   padding: 5px;
   box-sizing: border-box;
-  border: 1px solid var(--white);
+  border: 1px solid var(--paper); /* Figma 绑定 color/white */
   border-radius: 999px;
   background: color-mix(in srgb, var(--paper) 94%, transparent);
   box-shadow: var(--shadow);
 }
+
+/* 无深色画板的推导值：深色底上阴影看不见，卡片滚到 Tab 栏下方时边缘会融在一起，改用细线色描边分出边界。 */
+:root[data-theme='dark'] .tabs { border-color: var(--line); }
 
 .tab {
   flex: 1;
@@ -218,6 +281,10 @@
   color: var(--brand);
 }
 
+/* 无深色画板的推导值：深色下选中胶囊对 Tab 栏仅约 1.3:1，选中/未选中文字色差约 2.2:1，均不足 3:1；
+   加一圈细线（对 Tab 栏约 3.6:1），用中性色以免与品牌色焦点框混淆。 */
+:root[data-theme='dark'] .tab[aria-current='page'] { box-shadow: inset 0 0 0 1px var(--hair); }
+
 .action-dock {
   padding: 12px 16px calc(37px + env(safe-area-inset-bottom));
 }
@@ -226,7 +293,7 @@
   width: 100%;
   height: 52px;
   border-radius: 999px;
-  background: var(--brand);
+  background: var(--action);
   color: var(--white);
   font-size: 17px;
   font-weight: 500;
@@ -236,10 +303,10 @@
 
 /* Peak / Button：Primary、Pressed、Secondary（tint）、Disabled；方向按钮用 up/down。 */
 .primary.brand:active:not(:disabled) { background: var(--active); }
-.primary.tint { background: var(--tint); color: var(--brand); }
+.primary.tint { background: var(--tint); color: var(--on-tint); }
 .primary.soft { background: var(--soft); color: var(--brand); }
-.primary.up { background: var(--up); }
-.primary.down { background: var(--down); }
+.primary.up { background: var(--control-up); }
+.primary.down { background: var(--control-down); }
 
 .primary:disabled {
   background: var(--smoke);
@@ -438,7 +505,7 @@
   flex: none;
 }
 
-.pair img {
+.pair > * {
   position: absolute;
   top: 0;
 }
@@ -959,6 +1026,10 @@ button.market-row:active,
 
 .chart-full { inset: 0; }
 
+/* 已结束/已锁定走势图是双色整图、无法按变量填色。深色下约等于与白色混合 43%，
+   把 #694BE9 / #8B8B96 映射到接近 chart/line、chart/target 深色值（#AA9AFE / #BABAC2）的颜色，与终点圆点同色系；属推导值。 */
+:root[data-theme='dark'] .chart-full { filter: contrast(0.39) brightness(1.44); }
+
 .chart-target {
   top: 141.5px;
   left: 4px;
@@ -1229,7 +1300,7 @@ button.market-row:active,
   white-space: nowrap;
 }
 
-.history td img {
+.history td :is(img, .icon) {
   display: inline-block;
   margin-right: 6px;
   vertical-align: -4px;
@@ -1242,7 +1313,7 @@ button.market-row:active,
   text-align: right;
 }
 
-.history td:last-child img {
+.history td:last-child :is(img, .icon) {
   margin-right: 5px;
   vertical-align: -1px;
 }

@@ -43,46 +43,54 @@ UI strings are quoted in the original Simplified Chinese, followed by an English
 - **Code**:
   - `Lockup` uses `logo-mark.svg` and `logo-word.svg`. The gap between symbol and wordmark is 5 px, the measured ~4.8 px in Figma rounded.
   - Brand assets (`logo-*`, `token-*`) are never modified.
+  - In dark mode `Lockup` paints the symbol in `--brand` (`#AA9AFE`, as in the dark primary lockup) and the wordmark in `--ink` (`#F6F6FF`, close to white) through `Icon`'s mask; the files stay unchanged.
 
 ## 2. Color
 
-Light mode. Values come from Peak Design variables, nodes `8:45`, `7:2`, `9:69`.
+Light and dark modes. Values come from the Peak Design collection Peak · Colors (modes Light and Dark), nodes `8:45`, `7:2`, `9:69`.
 
 | CSS variable | Figma variable | Light | Dark (`9:143`, `49:588`, `49:920`) | Use |
 | --- | --- | --- | --- | --- |
 | `--canvas` | canvas | `#F2F2F7` | `#0A0B18` | Page background |
 | `--paper` | paper | `#FFFFFF` | `#242426` | Cards, sheets |
 | `--white` | white | `#FFFFFF` | `#FFFFFF` | Text on solid buttons |
-| `--ink` | ink / night | `#141416` | `#F6F6FF` | Primary text |
+| `--ink` | ink | `#141416` | `#F6F6FF` | Primary text |
 | `--secondary` | secondary | `#696971` | `#BABAC2` | Secondary text, labels |
 | `--hint` | hint | `#787881` | `#BABAC2` | Chart axes, separator glyphs |
 | `--line` | line | `#EAEAEE` | `#353538` | Dividers, grid |
-| `--hair` | hair | `#DEDEE5` | Unconfirmed | Sheet handle, fine dividers |
-| `--smoke` | smoke | `#E6E6EC` | Unconfirmed | Search field, disabled buttons, outer background |
+| `--hair` | hair | `#DEDEE5` | `#787881` | Sheet handle, fine dividers |
+| `--smoke` | smoke | `#E6E6EC` | `#353538` | Search field, disabled buttons, outer background |
 | `--soft` | soft | `#F4F4F7` | `#353538` | Subtle fills: target price tag, time filter, secondary buttons |
 | `--tint` | tint | `#F0EDFF` | `#353538` | Brand light fill |
-| `--brand` | brand / action / ontint | `#6448E7` | `#AA9AFE` | Brand, primary action, links |
-| `--active` | active | `#4930BF` | Unconfirmed | Primary button pressed state |
-| `--iris` | iris | `#AA9AFE` | — | Light purple; live chart crosshair |
-| `--up` | up / control-up | `#067B53` | `#3CE29A` | Rise, bullish |
+| `--brand` | brand | `#6448E7` | `#AA9AFE` | Brand text, links, focus rings, brand icons |
+| `--action` | action | `#6448E7` | `#6448E7` | Primary button fill |
+| `--on-tint` | onTint | `#6448E7` | `#C8BEFF` | Text on tint buttons |
+| `--active` | active | `#4930BF` | `#4930BF` | Primary button pressed state |
+| `--iris` | iris | `#AA9AFE` | `#AA9AFE` | Light purple; live chart crosshair |
+| `--up` | up | `#067B53` | `#3CE29A` | Rise, bullish: text, icons, pool bar |
+| `--control-up` | control/up | `#067B53` | `#067B53` | Bullish button fill |
 | `--wash` | wash | `#E5F8EF` | `#353538` | Rise light fill |
-| `--down` | down / control-down / onrose | `#CE334C` | `#FF8394` | Fall, bearish |
-| `--blush` | blush | `#FFEBEE` | Unconfirmed | Fall light fill |
-| `--warn` | warn | `#9E5500` | Unconfirmed | Pending review, not filled |
-| `--cream` | cream | `#FFF2DD` | Unconfirmed | Pending review light fill |
+| `--down` | down / onRose | `#CE334C` | `#FF8394` | Fall, bearish: text, icons, pool bar |
+| `--control-down` | control/down | `#CE334C` | `#CE334C` | Bearish button fill |
+| `--blush` | blush | `#FFEBEE` | `#353538` | Fall light fill |
+| `--warn` | warn | `#9E5500` | `#FFCA73` | Pending review, not filled |
+| `--cream` | cream | `#FFF2DD` | `#353538` | Pending review light fill |
+| `--chart-line` | chart/line | `#694BE9` | `#AA9AFE` | Chart price line |
+| `--chart-target` | chart/target | `#8B8B96` | `#BABAC2` | Chart target line |
 
 - **Semantics**:
   - Green means only rise or bullish; red means only fall or bearish.
   - Brand purple is for the brand, the primary action and in-progress states.
   - Direction is always expressed by arrow, text and color together (`7:512`).
-- **Dark mode**: the matching values are recorded in the table, but **dark mode is not implemented in code**, for two reasons:
-  - Icon assets are fixed-color SVGs with no dark versions.
-  - Several dark values are unconfirmed.
+- **Dark mode**:
+  - `:root[data-theme='dark']` in `src/index.css` sets the Dark values above; `--white`, `--active`, `--iris`, `--action` and the control colors are the same in both modes.
+  - Single-color icons are drawn by `Icon` as a CSS mask of the original SVG filled with the variable of their original color (`iconColor` in `src/ui/assets.ts`), so they follow the theme without separate dark files. Multicolor or fixed-color assets keep their own colors: token images, avatar, candlestick, notice triangle, white arrows, direction badges and the full chart images.
+  - Figma has no dark artboards. Parts adapted in code are listed in [13](#13-unconfirmed-items-and-discrepancies).
 - **Colors outside Peak Design**: each is defined as a variable in code, with a comment.
   - `--caution` `#FFF1C2`: notice bar in the trade sheet. Figma binds it to an SDS variable.
   - `--summit-from` `#957BFA` and `--summit-to` `#8066EE`: gradient of the asset card on the market home screen.
-  - `--scrim`: sheet backdrop, the 32% black taken from the Mini App frames.
-- **Chart lines**: the chart line `chart/line` `#694BE9` and the target line `chart/target` `#8B8B96` appear only inside the chart SVG assets and have no matching CSS variables.
+  - `--scrim`: sheet backdrop, the 32% black taken from the Mini App frames; 60% in dark mode.
+  - In dark mode `--caution` is `#353538`, the dark fill used for every light fill.
 
 ## 3. Typography
 
@@ -191,15 +199,19 @@ Text styles (`7:2`, `8:88`):
 | Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
 | Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive (the sample chart does not change with the time range). |
 | Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
+| 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
 | Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
 | Peak / Detail row `7:359` | `Detail` | Label in UI/Text secondary, value in Data/Body. |
 | Peak / Order history `78:1980` | `.history` (`<table>`) | Addresses in Data/Mono. Direction shown by an icon with screen-reader text. |
 | Peak / Trade sheet `15:667` (Peak App component set `123:4191`) | `TradeSheet` in `RoundScreen` | Three steps: order, confirm, waiting for signature. Top radius 30, handle 36 × 4; the confirm step can go back to edit. The order step shows the available balance as a wallet icon plus “320.00 USDT”, and a 12/16 notice. The confirm step shows a 44 px pair with a direction badge, then 目标价 (target price), 轮期 (round period), 手续费 (fee), 预估收益 (estimated payout), 网络费 (network fee, with a USD estimate) and the full payout address with the first and last 6 characters in bold and a copy button. |
-| Peak / Asset pairs `12:181`, Pair 44 `119:3187` | `Pair` | Equal diameters, base coin first. Center distance 16 at diameter 24, 22 at diameter 34 and 29 at diameter 44, plus a 1.5 px white ring. |
-| Icon, Token (`7:362`, `58:874`) | `Icon`, `src/ui/assets.ts` | Only SVGs or PNGs provided by the design. One file is reused when the same glyph appears at different sizes; a separate file is saved only when the color differs. |
+| Peak / Asset pairs `12:181`, Pair 44 `119:3187` | `Pair` | Equal diameters, base coin first. Center distance 16 at diameter 24, 22 at diameter 34 and 29 at diameter 44, plus a 1.5 px ring in `--paper` (white in light mode), bound to color/paper. |
+| Icon, Token (`7:362`, `58:874`) | `Icon`, `src/ui/assets.ts` | Only SVGs or PNGs provided by the design. One file is reused when the same glyph appears at different sizes; a separate file is saved only when the color differs. Single-color icons are registered in `iconColor` and painted through a mask (see 2). |
 
 ## 9. Interaction and motion
 
+- The entire 深色模式 row is one switch. Tap, click, Space or Enter toggles it in place. The thumb moves 28 px over 200 ms with `cubic-bezier(0.2, 0, 0, 1)`. The off track uses `--hair`. The on track uses `--switch-on` from selected variant `134:6730` (#6750A4) with the frame instance's dimensions and `--switch-shadow` (0 1px 3px #00000026).
+- The switch defaults to off (light mode). Turning it on switches the whole app to dark mode at once, without a color transition, and sets the TON Connect modal to its dark theme. Both entries (`#/me`, `#/settings`) read the current theme.
+- The choice is saved as `peak.theme` in `localStorage`. A script in `index.html` applies a saved dark theme before the first paint, so reloads do not flash light; any other stored value means light. When storage is unavailable the theme lasts until the page reloads.
 - Page transitions: the Figma prototype uses Dissolve 200 ms ease-out throughout. In code this is a fade-in on `.phone`, and the page scrolls back to the top on navigation.
 - Trade sheet:
   - Slides up from the bottom in 260 ms; the backdrop fades in over 200 ms.
@@ -272,7 +284,15 @@ Text styles (`7:2`, `8:88`):
 
 ## 13. Unconfirmed items and discrepancies
 
-1. **Dark mode**: no dark values were found for hair, smoke, active, blush, cream and warn, and the icon assets have no dark versions. Only light mode is implemented in code.
+1. **Dark mode** uses the Peak · Colors Dark values, but Figma has no dark artboards. Adapted in code following the existing style:
+   - The trade-sheet notice bar (`--caution`) uses the dark fill `#353538`; the sheet backdrop rises to 60% black.
+   - The tab bar stroke is bound to color/white, which stays white in Dark. Light mode keeps `--paper`. In dark mode the shadow does not show on the dark canvas, so cards scrolled under the bar merge with its edge; code strokes it with `--line` instead. The stroke is decorative: each tab is identified by its icon and label (14.7:1 on the bar; 5.1:1 when selected).
+   - Selected tab: with the Dark values the `--tint` pill is 1.3:1 against the bar and the label/icon change from `--ink` to `--brand` is 2.2:1 (3.2:1 in light), so no cue reaches 3:1, and the selected and unselected icons have the same shape. In dark mode code adds a 1 px inset `--hair` ring to the selected pill (3.6:1 against the bar). It is neutral so it is not mistaken for the 2 px `--brand` focus outline (6.6:1 against the bar).
+   - Moon `134:6879` is bound to color/action, which stays `#6448E7` and has low contrast on the dark tint badge. Code paints it with `--brand` like the other badge icons.
+   - The ended and locked chart images are two-color SVGs that a mask cannot recolor. In dark mode `filter: contrast(0.39) brightness(1.44)` mixes them about 43% toward white, which renders the line `#A99AF1` and the target `#BCBCC3`, close to the dark chart/line `#AA9AFE` and chart/target `#BABAC2` and the same hue as the end dot. The earlier `brightness(1.35)` rendered the line `#8D65FF`, visibly darker than the dot. The live chart uses the exact variables.
+   - The candlestick icon keeps its light up/down colors. The XRP and SOL token images have dark circles that blend into dark cards; brand assets stay unchanged.
+   - The Switch tracks (`--hair` off, `--switch-on` on) and the avatar keep their values; Material's dark Switch colors are not applied.
+   - The page background outside the 390 px phone uses dark smoke `#353538`.
 2. **Brand color bindings**: on the brand page only ink black is bound to a variable; the other brand colors are raw values. The symbol color `#AA9AFE` in the dark primary lockup is inferred from a screenshot.
 3. **Chart**:
    - `chart/line` `#694BE9` differs from brand `#6448E7`.
@@ -290,7 +310,8 @@ Text styles (`7:2`, `8:88`):
    - Back target: bullish returns to the market, bearish returns to orders; code matches.
 6. **Market home**:
    - The gift button also opens “选择交易对” (choose trading pair) in the prototype; its meaning is unclear, and code follows the prototype.
-   - The top-left entry is the layer “钱包” (wallet) with a wallet icon and opens 16, the same frame as the “探索” (explore) tab. Code labels it “设置” (settings) and opens `#/settings`, which shows the 16 content without a selected tab. The final navigation, and settings beyond 语言 (language) and 默认货币 (default currency) such as notifications or theme, are not defined in Figma.
+   - The top-left entry is the layer “钱包” (wallet) with a wallet icon and opens 16, the same frame as the “探索” (explore) tab. Code labels it “设置” (settings) and opens `#/settings`, which shows the 16 content without a selected tab. Final navigation and notification settings remain unconfirmed.
+   - The theme row links to rules (`4:90`) in the prototype, while its nested Switch component changes between selected and unselected variants. Code follows the switch interaction and ignores the conflicting row link. Frame 16 shows only the off state, so the on state combines the selected component color with the local size and thumb overrides.
    - The rows on 16 for 语言, 默认货币, 联系客服 (contact support), 用户协议 (terms), 隐私政策 (privacy) and 官方网站 (website) all link to the rules frame 19 in the prototype, as placeholders; code shows them as static rows.
 7. **Trading pair selection**: the prototype links only the SOL row; other pairs cannot be opened, and “本轮涨跌” (this round's change) is not interactive.
 8. **Next-round draft (28)**: the divider is 310 wide, probably a mistake; code makes it full width. Frame 27 cannot be reached in the prototype; code reaches it by hash.

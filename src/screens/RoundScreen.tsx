@@ -71,8 +71,8 @@ function Chart({ phase }: { phase: RoundPhase }) {
       ))}
       {live ? (
         <>
-          <img className="chart-target" src={assets.chartTargetLine} alt="" width={292} height={1} />
-          <img className="chart-line" src={assets.chartPriceLine} alt="" width={177} height={126} />
+          <Icon className="chart-target" src={assets.chartTargetLine} size={292} height={1} />
+          <Icon className="chart-line" src={assets.chartPriceLine} size={177} height={126} />
           <span className="chart-cross" />
         </>
       ) : (

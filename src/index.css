@@ -1,5 +1,5 @@
 :root {
-  /* 颜色：Figma Peak Design 变量 --peak-color-*（浅色模式），说明见 DESIGN.md。 */
+  /* 颜色：Figma Peak Design 变量 --peak-color-*（浅色模式；深色覆盖见下方 data-theme="dark"），说明见 DESIGN.md。 */
   --canvas: #f2f2f7;
   --paper: #fff;
   --white: #fff;
@@ -20,11 +20,19 @@
   --blush: #ffebee;
   --warn: #9e5500;
   --cream: #fff2dd;
+  --action: #6448e7; /* 主按钮底色，深浅色相同（--brand 深色下变浅紫） */
+  --control-up: #067b53; /* 看涨/看跌实心按钮底色，深浅色相同 */
+  --control-down: #ce334c;
+  --on-tint: #6448e7; /* 淡紫底按钮上的文字 */
+  --chart-target: #8b8b96; /* 走势图目标价虚线 */
+  --chart-line: #694be9; /* 走势图价格线 */
   /* 以下不是 Peak 变量：Mini App 画板中的原始值，已标为未确认项。 */
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
   --summit-to: #8066ee;
   --scrim: rgb(0 0 0 / 32%); /* 弹层遮罩 */
+  --switch-on: #6750a4; /* Switch 选中变体的轨道 */
+  --switch-shadow: 0 1px 3px #00000026; /* 我的页面开关滑块 */
   --shadow: 0 6px 24px #10112a1b; /* Peak/Float */
   --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
   --inter: Inter, 'Noto Sans SC', sans-serif;
@@ -37,6 +45,34 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+/* 深色主题（「我的」页开关，见 src/theme.ts）：Figma Peak · Colors 的 Dark 模式；未列出的变量深浅色相同。 */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0a0b18;
+  --paper: #242426;
+  --ink: #f6f6ff;
+  --secondary: #babac2;
+  --hint: #babac2;
+  --line: #353538;
+  --hair: #787881;
+  --smoke: #353538;
+  --tint: #353538;
+  --wash: #353538;
+  --soft: #353538;
+  --brand: #aa9afe;
+  --up: #3ce29a;
+  --down: #ff8394;
+  --blush: #353538;
+  --warn: #ffca73;
+  --cream: #353538;
+  --on-tint: #c8beff;
+  --chart-target: #babac2;
+  --chart-line: #aa9afe;
+  /* 无深色画板，按现有风格推导：提示条用深色填充色，遮罩加深以压住深色页面。 */
+  --caution: #353538;
+  --scrim: rgb(0 0 0 / 60%);
 }
 
 body {

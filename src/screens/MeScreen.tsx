@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useTonAddress } from '@tonconnect/ui-react'
 import { sampleAddress } from '../sample.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, Phone, TabBar } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
+import { currentTheme, useSetTheme } from '../theme.ts'
 
 function shortAddress(address: string) {
   if (address.length <= 12) return address
@@ -15,6 +17,27 @@ function RowIcon({ src, tone, size = 24 }: { src: string; tone: string; size?: n
     <span className={`badge ${tone}`}>
       <Icon src={src} size={size} />
     </span>
+  )
+}
+
+function DarkModeSwitch() {
+  const setTheme = useSetTheme()
+  const [checked, setChecked] = useState(() => currentTheme() === 'dark')
+
+  function toggle() {
+    const next = !checked
+    setChecked(next)
+    setTheme(next ? 'dark' : 'light')
+  }
+
+  return (
+    <button type="button" className="row theme-row" role="switch" aria-checked={checked} onClick={toggle}>
+      <span className="row-main">
+        <RowIcon src={assets.iconMoon} tone="tint" size={20} />
+        深色模式
+      </span>
+      <span className="theme-switch" aria-hidden="true" />
+    </button>
   )
 }
 
@@ -67,6 +90,7 @@ export function MeScreen() {
           <StaticRow icon={assets.iconLanguage} tone="tint" label="语言" detail="简体中文" />
           <div className="divider" />
           <StaticRow icon={assets.iconCurrency} tone="cream" label="默认货币" detail="USD" />
+          <DarkModeSwitch />
         </section>
 
         <h2 className="section-label">资金</h2>

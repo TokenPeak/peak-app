@@ -100,6 +100,7 @@ src/
   App.tsx             Page dispatch (Shell)
   nav.tsx             Screen types, hash parsing, useNav
   NavProvider.tsx     Navigation stack
+  theme.ts            Light/dark theme switching and persistence
   sample.ts           Shared sample data
   amount.ts           Amount validation and cents conversion
   index.css           Design tokens and global reset
@@ -114,7 +115,7 @@ At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts
 
 ## Known limitations
 
-- Only light mode is implemented; dark values and other unconfirmed design items are listed in [DESIGN.md](DESIGN.md#13-unconfirmed-items-and-discrepancies).
+- Light is the default theme. The “深色模式” (dark mode) switch on `#/me` and `#/settings` switches the whole app and the TON Connect modal to dark mode and remembers the choice in this browser's `localStorage`. Figma has no dark artboards, so some parts are adapted in code; see [DESIGN.md](DESIGN.md#13-unconfirmed-items-and-discrepancies).
 - Three text/background pairs taken from Figma fall just below WCAG AA contrast; see [DESIGN.md](DESIGN.md#11-accessibility).
 - `src/assets/peak/summit-mesh.svg` is 2.3 MB (the original design export).
 - There are no loading or error states yet, because no data is fetched.
