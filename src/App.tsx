@@ -17,6 +17,8 @@ import './ui/peak.css'
 function Page() {
   const { screen } = useNav()
   switch (screen.kind) {
+    case 'settings':
+      return <MeScreen />
     case 'connect':
       return <ConnectScreen />
     case 'payout':

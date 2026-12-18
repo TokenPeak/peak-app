@@ -55,6 +55,21 @@ import iconTarget from '../assets/peak/icon-target.svg'
 import iconWarning from '../assets/peak/icon-warning.svg'
 import iconXCircle from '../assets/peak/icon-x-circle.svg'
 import iconWalletInk from '../assets/peak/icon-wallet-ink.svg'
+import avatar from '../assets/peak/avatar.svg'
+import iconLanguage from '../assets/peak/icon-language.svg'
+import iconCurrency from '../assets/peak/icon-currency.svg'
+import iconWalletGreen from '../assets/peak/icon-wallet-green.svg'
+import iconClipboard from '../assets/peak/icon-clipboard.svg'
+import iconSupport from '../assets/peak/icon-support.svg'
+import iconAgreement from '../assets/peak/icon-agreement.svg'
+import iconPrivacy from '../assets/peak/icon-privacy.svg'
+import iconWebsite from '../assets/peak/icon-website.svg'
+import iconCopy from '../assets/peak/icon-copy.svg'
+import iconWalletMuted from '../assets/peak/icon-wallet-muted.svg'
+import iconNotice from '../assets/peak/icon-notice.svg'
+import iconConfirmDirection from '../assets/peak/icon-confirm-direction.svg'
+import confirmUp from '../assets/peak/confirm-up.svg'
+import confirmDown from '../assets/peak/confirm-down.svg'
 
 export const assets = {
   logoMark,
@@ -114,4 +129,19 @@ export const assets = {
   iconWarning,
   iconXCircle,
   iconWalletInk,
+  avatar,
+  iconLanguage,
+  iconCurrency,
+  iconWalletGreen,
+  iconClipboard,
+  iconSupport,
+  iconAgreement,
+  iconPrivacy,
+  iconWebsite,
+  iconCopy,
+  iconWalletMuted,
+  iconNotice,
+  iconConfirmDirection,
+  confirmUp,
+  confirmDown,
 }

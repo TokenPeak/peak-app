@@ -1,283 +1,298 @@
 # DESIGN.md
 
-Peak 小程序的设计规范。代码实现以本文件为准；工程规则见 [AGENTS.md](AGENTS.md)。
+Design specification for the Peak mini app. The implementation follows this document; engineering rules are in [AGENTS.md](AGENTS.md).
 
-## 0. 来源与约定
+UI strings are quoted in the original Simplified Chinese, followed by an English gloss in parentheses where helpful. The glosses are explanations, not UI copy.
 
-| 来源 | Figma 文件 | 主要节点 |
+## 0. Sources and conventions
+
+| Source | Figma file | Main nodes |
 | --- | --- | --- |
-| Peak Design · Foundations & UI | `bRJXez7Rts39QYfPx4Hewn`，页面 `0:1` | 基础 `8:45`（色板与字体 `8:88`、尺寸与无障碍 `8:178`）、组件库 `7:2`、浅色与深色 `9:69`、交易对标志 `12:181`、下单弹层 `15:374`、标志系统 `40:375`、输入与符号 `58:874`、报价行 `82:1595` |
-| Peak Design · Brand Identity | 同上，页面 `46:382` | 定位 `50:1158`、封面 `50:858`、设计理念 `50:879`、标志系统 `50:919`、使用规范 `50:1025`、安全留白 `50:1059`、最小尺寸 `50:1060`、单色与印刷 `50:1123` |
-| Peak App（页面与原型） | `UNhvrWp9xjgukdHWaTBmDv`，页面 `0:1` | 画板 01–34，节点见第 12 节 |
+| Peak Design · Foundations & UI | `bRJXez7Rts39QYfPx4Hewn`, page `0:1` | Foundations `8:45` (palette and type `8:88`, dimensions and accessibility `8:178`), component library `7:2`, light and dark `9:69`, asset pair marks `12:181`, trade sheet `15:374`, logo system `40:375`, inputs and symbols `58:874`, quote rows `82:1595` |
+| Peak Design · Brand Identity | Same file, page `46:382` | Positioning `50:1158`, cover `50:858`, design idea `50:879`, logo system `50:919`, usage rules `50:1025`, clear space `50:1059`, minimum sizes `50:1060`, mono and print `50:1123` |
+| Peak App (screens and prototype) | `UNhvrWp9xjgukdHWaTBmDv`, page `0:1` | Frames 01–34; nodes listed in section 12 |
 
-- 读取日期：2026-12-18。只读取，没有导出设计稿，也没有改动 Figma 文件或分享设置。
-- 数值以 Figma 变量和样式为准。CSS 变量名去掉 `--peak-color-` 前缀，例如 Figma `--peak-color-brand` 对应 `--brand`。
-- **未确认**：Figma 里没有绑定变量、两个文件不一致、或由截图推断的值，都标为“未确认”，并汇总在第 13 节。
-- 动效参考了 Bencho Blocks（bencho.dev/blocks）的按压和弹层类型，但没有照搬它的示例或代码。BoardUI 是付费组件库，没有使用也没有购买。
+- Read on 2026-12-18. Read-only: no designs were exported, and no Figma file or sharing setting was changed.
+- Values follow the Figma variables and styles. CSS variable names drop the `--peak-color-` prefix; for example, Figma `--peak-color-brand` corresponds to `--brand`.
+- **Unconfirmed**: values with no bound variable in Figma, values where the two files disagree, and values inferred from screenshots are marked “unconfirmed” and collected in section 13.
+- Motion took cues from the press and sheet patterns in Bencho Blocks (bencho.dev/blocks), without copying its examples or code. BoardUI is a paid component library; it was neither used nor purchased.
 
-## 1. 品牌
+## 1. Brand
 
-- **定位**（`50:877`）：在市场中做出最佳判断。面向关注虚拟货币短时行情的移动端用户。
-- **设计理念**（`50:882`）：同一基准，两种判断。双折线符号由两条等粗的圆角折线组成，相差 180°，分别表示上扬和下探。定制字标中，e 的字腔向上，a 的字腔向下。
-- **品牌色**（`50:1024`）：品牌紫 `#6448E7`、淡紫 `#AA9AFE`、墨黑 `#141416`、白 `#FFFFFF`。规则原文：“涨跌红绿保留给产品状态，标志以轮廓和留白识别。”
-- **标志版本**（`50:919`）：
-  - 主标横式：用于导航和联合署名。
-  - 竖式：用于窄幅版面。
-  - 独立字标：用于强调名称。
-  - 独立符号：用于空间紧凑处，以及产品内的品牌入口。
-  - App 图标：方形母版，可裁成圆角或圆形。
-  - Favicon：16 / 32 / 48 px，留白加宽。
-- **最小宽度**（`50:1060`）：
+- **Positioning** (`50:877`): “在市场中做出最佳判断。” (Make the best call in the market.) For mobile users who follow short-term crypto price moves.
+- **Design idea** (`50:882`): “同一基准，两种判断。” (One baseline, two calls.) The double-chevron symbol is two rounded chevrons of equal stroke weight, 180° apart, standing for rising and falling. In the custom wordmark, the counter of the e opens upward and the counter of the a opens downward.
+- **Brand colors** (`50:1024`): brand purple `#6448E7`, light purple `#AA9AFE`, ink black `#141416`, white `#FFFFFF`. Original rule text: “涨跌红绿保留给产品状态，标志以轮廓和留白识别。” (Red and green for up/down are reserved for product states; the logo is recognized by its outline and white space.)
+- **Logo versions** (`50:919`):
+  - Primary horizontal lockup: navigation and co-branding.
+  - Vertical lockup: narrow layouts.
+  - Standalone wordmark: when the name needs emphasis.
+  - Standalone symbol: tight spaces and in-product brand entry points.
+  - App icon: square master, can be cropped to rounded corners or a circle.
+  - Favicon: 16 / 32 / 48 px, with wider padding.
+- **Minimum widths** (`50:1060`):
 
-  | 版本 | 屏幕 | 印刷 |
+  | Version | Screen | Print |
   | --- | --- | --- |
-  | 独立字标 | 92 px | 25 mm |
-  | 横式 / 竖式 | 132 / 92 px | 35 / 25 mm |
-  | 独立符号 | 24 px | 7 mm |
-  | 微型图标 | 16 px | — |
+  | Standalone wordmark | 92 px | 25 mm |
+  | Horizontal / vertical | 132 / 92 px | 35 / 25 mm |
+  | Standalone symbol | 24 px | 7 mm |
+  | Micro icon | 16 px | — |
 
-- **安全留白**（`50:1059`）：x 取字高的 ¼，独立符号取符号高度的 ¼，四周至少留 x。
-- **单色**（`50:1123`）：浅底用黑，深底用白。
-- **代码**：
-  - `Lockup` 使用 `logo-mark.svg` 和 `logo-word.svg`。标志与字标间距 5 px，即 Figma 量得的约 4.8 px 取整。
-  - 品牌资源（`logo-*`、`token-*`）一律不修改。
+- **Clear space** (`50:1059`): x is ¼ of the letter height (¼ of the symbol height for the standalone symbol); keep at least x on every side.
+- **Monochrome** (`50:1123`): black on light backgrounds, white on dark backgrounds.
+- **Code**:
+  - `Lockup` uses `logo-mark.svg` and `logo-word.svg`. The gap between symbol and wordmark is 5 px, the measured ~4.8 px in Figma rounded.
+  - Brand assets (`logo-*`, `token-*`) are never modified.
 
-## 2. 颜色
+## 2. Color
 
-浅色模式。值来自 Peak Design 变量，节点 `8:45`、`7:2`、`9:69`。
+Light mode. Values come from Peak Design variables, nodes `8:45`, `7:2`, `9:69`.
 
-| CSS 变量 | Figma 变量 | 浅色 | 深色（`9:143`、`49:588`、`49:920`） | 用途 |
+| CSS variable | Figma variable | Light | Dark (`9:143`, `49:588`, `49:920`) | Use |
 | --- | --- | --- | --- | --- |
-| `--canvas` | canvas | `#F2F2F7` | `#0A0B18` | 页面底 |
-| `--paper` | paper | `#FFFFFF` | `#242426` | 卡片、弹层 |
-| `--white` | white | `#FFFFFF` | `#FFFFFF` | 实色按钮上的文字 |
-| `--ink` | ink / night | `#141416` | `#F6F6FF` | 主文字 |
-| `--secondary` | secondary | `#696971` | `#BABAC2` | 次要文字、标签 |
-| `--hint` | hint | `#787881` | `#BABAC2` | 坐标轴、分隔符号 |
-| `--line` | line | `#EAEAEE` | `#353538` | 分隔线、网格 |
-| `--hair` | hair | `#DEDEE5` | 未确认 | 弹层把手、细分隔 |
-| `--smoke` | smoke | `#E6E6EC` | 未确认 | 搜索框、禁用按钮、外层底色 |
-| `--soft` | soft | `#F4F4F7` | `#353538` | 弱底：目标价标签、时间筛选、次级按钮 |
-| `--tint` | tint | `#F0EDFF` | `#353538` | 品牌浅底 |
-| `--brand` | brand / action / ontint | `#6448E7` | `#AA9AFE` | 品牌、主操作、链接 |
-| `--active` | active | `#4930BF` | 未确认 | 主按钮按下态 |
-| `--iris` | iris | `#AA9AFE` | — | 淡紫；图表实时十字线 |
-| `--up` | up / control-up | `#067B53` | `#3CE29A` | 上涨、看涨 |
-| `--wash` | wash | `#E5F8EF` | `#353538` | 上涨浅底 |
-| `--down` | down / control-down / onrose | `#CE334C` | `#FF8394` | 下跌、看跌 |
-| `--blush` | blush | `#FFEBEE` | 未确认 | 下跌浅底 |
-| `--warn` | warn | `#9E5500` | 未确认 | 待核对、未成交 |
-| `--cream` | cream | `#FFF2DD` | 未确认 | 待核对浅底 |
+| `--canvas` | canvas | `#F2F2F7` | `#0A0B18` | Page background |
+| `--paper` | paper | `#FFFFFF` | `#242426` | Cards, sheets |
+| `--white` | white | `#FFFFFF` | `#FFFFFF` | Text on solid buttons |
+| `--ink` | ink / night | `#141416` | `#F6F6FF` | Primary text |
+| `--secondary` | secondary | `#696971` | `#BABAC2` | Secondary text, labels |
+| `--hint` | hint | `#787881` | `#BABAC2` | Chart axes, separator glyphs |
+| `--line` | line | `#EAEAEE` | `#353538` | Dividers, grid |
+| `--hair` | hair | `#DEDEE5` | Unconfirmed | Sheet handle, fine dividers |
+| `--smoke` | smoke | `#E6E6EC` | Unconfirmed | Search field, disabled buttons, outer background |
+| `--soft` | soft | `#F4F4F7` | `#353538` | Subtle fills: target price tag, time filter, secondary buttons |
+| `--tint` | tint | `#F0EDFF` | `#353538` | Brand light fill |
+| `--brand` | brand / action / ontint | `#6448E7` | `#AA9AFE` | Brand, primary action, links |
+| `--active` | active | `#4930BF` | Unconfirmed | Primary button pressed state |
+| `--iris` | iris | `#AA9AFE` | — | Light purple; live chart crosshair |
+| `--up` | up / control-up | `#067B53` | `#3CE29A` | Rise, bullish |
+| `--wash` | wash | `#E5F8EF` | `#353538` | Rise light fill |
+| `--down` | down / control-down / onrose | `#CE334C` | `#FF8394` | Fall, bearish |
+| `--blush` | blush | `#FFEBEE` | Unconfirmed | Fall light fill |
+| `--warn` | warn | `#9E5500` | Unconfirmed | Pending review, not filled |
+| `--cream` | cream | `#FFF2DD` | Unconfirmed | Pending review light fill |
 
-- **语义**：
-  - 绿色只表示上涨或看涨，红色只表示下跌或看跌。
-  - 品牌紫用于品牌、主操作和进行中的状态。
-  - 方向必须同时用箭头、文字和颜色表达（`7:512`）。
-- **深色模式**：表中已记录对应值，但**代码未实现**。原因有两个：
-  - 图标资源是固定颜色的 SVG，没有深色版本。
-  - 多个深色值未确认。
-- **Peak 以外的颜色**：以下在代码中都定义为变量，并加了注释。
-  - `--caution` `#FFF1C2`：下单弹层提示条。Figma 绑定的是 SDS 变量。
-  - `--summit-from` `#957BFA` 与 `--summit-to` `#8066EE`：市场首页资产卡的渐变。
-  - `--scrim`：弹层遮罩，取 Mini App 画板中的 32% 黑。
-- **图表线**：图表线 `chart/line` `#694BE9`、目标线 `chart/target` `#8B8B96` 只出现在图表 SVG 资源里，没有对应的 CSS 变量。
+- **Semantics**:
+  - Green means only rise or bullish; red means only fall or bearish.
+  - Brand purple is for the brand, the primary action and in-progress states.
+  - Direction is always expressed by arrow, text and color together (`7:512`).
+- **Dark mode**: the matching values are recorded in the table, but **dark mode is not implemented in code**, for two reasons:
+  - Icon assets are fixed-color SVGs with no dark versions.
+  - Several dark values are unconfirmed.
+- **Colors outside Peak Design**: each is defined as a variable in code, with a comment.
+  - `--caution` `#FFF1C2`: notice bar in the trade sheet. Figma binds it to an SDS variable.
+  - `--summit-from` `#957BFA` and `--summit-to` `#8066EE`: gradient of the asset card on the market home screen.
+  - `--scrim`: sheet backdrop, the 32% black taken from the Mini App frames.
+- **Chart lines**: the chart line `chart/line` `#694BE9` and the target line `chart/target` `#8B8B96` appear only inside the chart SVG assets and have no matching CSS variables.
 
-## 3. 字体
+## 3. Typography
 
-| 字体 | 用途 | 加载 |
+| Font | Use | Loading |
 | --- | --- | --- |
-| Noto Sans SC 400 / 500 / 700 | 中文界面文字（`--sans`） | Google Fonts，`index.html` |
-| Inter 400 / 500 / 600 / 700 | 数字、地址、英文（`--inter`） | 同上 |
-| Nunito 800 / 900 | 大金额、倒计时（`--nunito`） | 同上 |
-| IBM Plex Mono 400 | 链上地址列表（`--mono`） | 同上 |
+| Noto Sans SC 400 / 500 / 700 | Chinese UI text (`--sans`) | Google Fonts, `index.html` |
+| Manrope 400 / 500 / 600 / 700 / 800 | Data styles switched to Manrope, and Latin letters and digits inside Chinese text where Figma applies a Peak/Inline style (`--manrope`) | Same |
+| Inter 400 / 500 / 600 / 700 | Data styles still set in Inter: small numbers, addresses, overlines, the `00` decimals on the asset card (`--inter`) | Same |
+| IBM Plex Mono 400 | On-chain address lists (`--mono`) | Same |
 
-文字样式（`7:2`、`8:88`）：
+Text styles (`7:2`, `8:88`):
 
-| 样式 | 字体 | 字重 | 字号 / 行高 | 字距 | 典型用法 |
+| Style | Font | Weight | Size / line height | Letter spacing | Typical use |
 | --- | --- | --- | --- | --- | --- |
-| UI/Heading L | Noto | 700 | 29/40 | −0.35 | 订单页标题 |
-| UI/Title | Noto | 700 | 24/34 | −0.3 | `.hero` 标题 |
-| UI/Heading | Noto | 500 | 19/27 | −0.15 | 等待签名标题、规则标题 |
-| UI/Button | Noto | 500 | 17/24 | 0 | 按钮、导航标题 |
-| UI/Body | Noto | 500 | 16/23 | 0 | 分组标签、状态词 |
-| UI/Text | Noto | 400 | 15/22 | 0 | 信息行标签 |
-| UI/Note | Noto | 400 | 15/21 | 0 | 弹层信息行标签 |
-| UI/Label | Noto | 400 | 14/21 | 0 | 辅助说明 |
-| UI/Caption | Noto | 400 | 13/19 | 0 | 脚注、订单状态 |
-| UI/Small | Noto | 500 | 11/16 | 0 | 底部导航文字 |
-| Display/Market price | Inter | 600 | 36/44 | −0.2 | 当前价格 |
-| Display/Price | Nunito | 900 | 32/40 | −0.2 | 订单金额 |
-| Data/Hero | Nunito | 900 | 38/46 | −0.3 | 余额、资产卡价格 |
-| Data/Balance | Nunito | 800 | 32/40 | −0.25 | 下单金额输入 |
-| Data/Large | Nunito | 800 | 20/28 | 0 | 倒计时、等待签名金额 |
-| Data/Value | Inter | 600 | 17/22 | −0.25 | 交易对、金额 |
-| Data/Body | Inter | 500 | 17/23 | −0.15 | 信息行数值 |
-| Data/Inline | Inter | 500 | 16/22 | −0.15 | 确认页交易对 |
-| Data/Small | Inter | 500 | 14/20 | −0.1 | 时间、涨跌幅 |
-| Data/Regular | Inter | 400 | 14/20 | 0 | 地址、币种全名 |
-| Data/Axis | Inter | 400 | 12/16 | 0 | 坐标轴 |
-| Data/Mono | IBM Plex Mono | 400 | 13/19 | 0 | 地址列表 |
-| Label/Overline | Inter | 500 | 12/16 | +0.45 | 目标价、总资产标签 |
+| UI/Heading L | Noto | 700 | 29/40 | −0.35 | Orders page title |
+| UI/Title | Noto | 700 | 24/34 | −0.3 | `.hero` title |
+| UI/Heading | Noto | 500 | 19/27 | −0.15 | Waiting-for-signature title, rules title |
+| UI/Button | Noto | 500 | 17/24 | 0 | Buttons, navigation title |
+| UI/Body | Noto | 500 | 16/23 | 0 | Group labels, status words |
+| UI/Text | Noto | 400 | 15/22 | 0 | Detail row labels |
+| UI/Note | Noto | 400 | 15/21 | 0 | Sheet detail row labels |
+| UI/Label | Noto | 400 | 14/21 | 0 | Supporting text |
+| UI/Caption | Noto | 400 | 13/19 | 0 | Footnotes, order status |
+| UI/Small | Noto | 500 | 11/16 | 0 | Tab bar labels |
+| Display/Market price - 36/44 | Manrope | 700 | 36/44 | −0.2 | Current price on the round screen |
+| Display/Price | Manrope | 800 | 32/40 | −0.2 | Order amount, result amount, draft price |
+| Data/Hero | Manrope | 800 | 38/46 | −0.3 | Asset card price |
+| Data/Brand | Inter | 700 | 23/29 | −0.65 | `00` decimals on the asset card |
+| Data/Balance | Manrope | 800 | 32/40 | −0.25 | Order amount input |
+| Data/Large | Manrope | 800 | 20/28 | 0 | Countdown, waiting-for-signature amount |
+| Data/Value | Manrope | 600 | 17/22 | −0.25 | Trading pair, amounts |
+| Data/Body | Manrope | 500 | 17/23 | −0.15 | Detail row values, market prices |
+| Data/Inline | Inter | 500 | 16/22 | −0.15 | Values on the confirm step |
+| Data/Small | Inter | 500 | 14/20 | −0.1 | Time, percentage change |
+| Data/Regular | Inter | 400 | 14/20 | 0 | Addresses, full coin names |
+| Data/Axis | Manrope | 400 | 12/16 | 0 | Chart axes, “当前价格” (current price), change on the open round |
+| Data/Mono | IBM Plex Mono | 400 | 13/19 | 0 | Address lists |
+| Label/Overline | Inter | 500 | 12/16 | +0.45 | Target price and total pool labels |
+| Inline/Label, Caption, Text, Note, Body, Button, Title | Manrope | 400; Body and Button 500; Title 600 | Same as the matching UI style | Same as the matching UI style | Latin letters and digits inside Chinese text |
 
-- 混排规则：中文用 Noto Sans SC，数字和拉丁字母用 Inter。只含中文的数值行用 `.zh`，字号为 16/23。
-- 品牌页展示板使用 Roboto Mono 等字体，只用于品牌展示，不进入产品界面。
+- **Manrope trial (partial, read 2026-12-18)**: the Peak Design library switched only the styles marked Manrope above. Chinese text stays Noto Sans SC, the styles marked Inter stay Inter, Data/Mono stays IBM Plex Mono, and Display/Title and Display/Banner (not used in the app) stay Inter. Nunito is no longer used by any style and is no longer loaded.
+- **Mixed text**: Chinese uses Noto Sans SC. Latin letters and digits use the font of their Figma style: Manrope where a Manrope Data style or a Peak/Inline style is applied, Inter otherwise. In code, `--manrope` lists Noto Sans SC as its fallback, so Chinese glyphs in a Manrope-first element still render in Noto Sans SC. Inline runs are set with `.latin`, `.num`, the span inside `.hero`, `.note`, `.fine` and `.rule-copy`, and on `.section-label`, `.detail .k`, `.draft-label`, `.available`, `.result-sub` and the countdown in `.sheet-line`; separators such as “ · ” stay in Noto Sans SC. Value rows that contain only Chinese use `.zh` at 16/23.
+- **Direct text not replaced in Figma** (code follows the style, not these overrides):
+  - The price `$103.00` on 07, 33 and 34 is still Inter Semi Bold 36 with no style; 02 and 08 use Display/Market price. Code uses Display/Market price in every phase.
+  - On 11 the percentages are Manrope Regular 14 with no style, while the arrows and the market rows on 01 stay Data/Regular (Inter). Code uses Data/Regular for every market row.
+  - The digits in the time filter (“1分钟” to “1天”), “USD” and “© 2026 TokenPeak” on 16 are still Noto Sans SC; code keeps them in `--sans`.
+- The brand presentation boards use Roboto Mono and other fonts; they are for brand presentation only and do not enter the product UI.
 
-## 4. 间距
+## 4. Spacing
 
-- 基础阶梯（`8:178`）：4、8、12、16、20、24、32、40。
-- 组件中常见的阶梯外值：1、3、5、6、7、9、10、13、14、18、22、26、28、30、36（来自 `--peak-size-*`）。
-- 页面左右边距 16，弹层内容左右边距 20，信息卡内边距 10/16。
-- 卡片之间：
-  - 默认 12。
-  - 订单详情 14。
-  - 草稿页 18。
-  - 验证页 16。
+- Base scale (`8:178`): 4, 8, 12, 16, 20, 24, 32, 40.
+- Common off-scale values in components: 1, 3, 5, 6, 7, 9, 10, 13, 14, 18, 22, 26, 28, 30, 36 (from `--peak-size-*`).
+- Page side margins 16, sheet content side margins 20, info card padding 10/16.
+- Between cards:
+  - Default 12.
+  - Order detail 14.
+  - Draft page 18.
+  - Verify page 16.
 
-## 5. 圆角
+## 5. Radius
 
-| 档位 | 值 | 用法 |
+| Step | Value | Use |
 | --- | --- | --- |
-| R8 | 8 | 基础档，产品界面暂未使用 |
-| R16 | 16 | 本轮概况、资金池、最近订单表 |
-| R20 | 20 | 金额输入容器（`7:513`） |
-| R24 | 24 | 列表卡片、资产卡 |
-| Pill | 999 | 按钮、标签、导航、搜索框 |
+| R8 | 8 | Base step, not used in the product UI yet |
+| R16 | 16 | Round summary, pool, recent orders table |
+| R20 | 20 | Amount input container (`7:513`) |
+| R24 | 24 | List cards, asset card |
+| Pill | 999 | Buttons, tags, navigation, search field |
 
-- 阶梯外值：
-  - 下单弹层顶部圆角 30。
-  - “最近浏览”行 22。
-  - 时间筛选 12 / 10。
-  - 提示条 4。
-  - 目标价标签：实时阶段 6，其他阶段 999。
+- Off-scale values:
+  - Trade sheet top corners 30.
+  - “最近浏览” (recently viewed) row 22.
+  - Time filter 12 / 10.
+  - Notice bar 4.
+  - Target price tag: 6 in the live phase, 999 in other phases.
 
-## 6. 阴影与层级
+## 6. Shadow and layering
 
-- `--shadow`：Peak/Float，`0 6px 24px #10112A1B`，用于底部导航。
-- 层级从低到高：页面 → 吸底操作区（`.dock`，sticky）→ 下单弹层（原生 `<dialog>` 模态）。
+- `--shadow`: Peak/Float, `0 6px 24px #10112A1B`, used by the tab bar.
+- Layers from bottom to top: page → sticky bottom action area (`.dock`, sticky) → trade sheet (native modal `<dialog>`).
 
-## 7. 布局
+## 7. Layout
 
-- 画板 390 × 844。代码中 `.phone` 宽度为 `min(100%, 390px)`，居中，外层底色 `--smoke`。
-- 顶栏高度：
-  - 一级页 65–68。
-  - 二级页 `.topbar-nav` 62。
-  - 订单页标题栏 76。
-- 底部操作：
-  - 一级页用 `TabBar`（350 × 65，胶囊形）。
-  - 二级页用 `PrimaryButton`（358 × 52）。
-  - 本轮走势页用双方向按钮（各 173 × 52，间距 12）。
-  - 吸底区域都包含 `env(safe-area-inset-bottom)`。
-- 每页顶部显示“示例数据 · 不发起真实交易”。这是项目附加的，Figma 中没有，依据是 AGENTS.md 要求示例数据在界面上可区分。
+- Frames are 390 × 844. In code, `.phone` is `min(100%, 390px)` wide and centered, on an outer `--smoke` background.
+- Top bar heights:
+  - Top-level pages 65–68.
+  - Second-level pages `.topbar-nav` 62.
+  - Orders page title bar 76.
+- Bottom actions:
+  - Top-level pages use `TabBar` (350 × 65, pill shaped).
+  - Second-level pages use `PrimaryButton` (358 × 52).
+  - The round screen uses two direction buttons (173 × 52 each, 12 apart).
+  - Every sticky bottom area includes `env(safe-area-inset-bottom)`.
+- No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The pages still show only sample data and request no real transaction or signature.
 
-## 8. 组件
+## 8. Components
 
-| Figma 组件 | 代码 | 要点 |
+| Figma component | Code | Notes |
 | --- | --- | --- |
-| Peak / Button `7:511` | `.primary`，`PrimaryButton` | 358 × 52，全圆角。Primary 为 brand，Pressed 为 `--active`，Secondary 为 `.tint`，Disabled 为 smoke 底配 secondary 文字。同一屏只放一个主操作。 |
-| Peak / Direction `7:512` | `.primary.up` / `.down`，`SidePill` | 箭头、文字、颜色三者同时出现。 |
-| Peak / Amount `7:513`、Amount input `58:883` | `.amount-input` | 有空白、已填、超限三种状态。超限时显示 1 px down 色边框，提示改为“余额不足”。 |
-| Peak / Status `7:514` | `tone-*`、订单状态 | 可下单 / 已到账：wash 底。已封盘 / 已退款：soft 底。待核对 / 可补领：cream 底。派发中：tint 底。未押中：blush 底。 |
-| Peak / Market row `7:515`、`82:1595` | `MarketRow` | 高 64。变化幅度用 ↗/↘ 文字符号。分隔线左缩进 80。 |
-| Peak / Price chart `7:516` | `RoundScreen` 中的 `Chart` | 350 × 210，横轴 300 秒，5 条网格线。目标价为虚线，当前点由 18 px 光晕加 10 px 圆点组成。 |
-| Peak / Chart time filter `78:1672` | `.ranges` | 只展示，不可操作（示例图表不随时间范围变化）。 |
-| Peak / Tabs `7:517` | `TabBar` | 根层级导航；表单与详情页走单独的返回路径。 |
-| Peak / Pool `7:518` | `Pool` | 显示资金比例，不是胜率。 |
-| Peak / Detail row `7:359` | `Detail` | 标签用 UI/Text secondary，数值用 Data/Body。 |
-| Peak / Order history `78:1980` | `.history`（`<table>`） | 地址用 Data/Mono。方向用图标表示，并附读屏文字。 |
-| Peak / Trade sheet `15:667` | `RoundScreen` 中的 `TradeSheet` | 分三步：下单、确认、等待签名。顶部圆角 30，把手 36 × 4，确认步骤可返回修改。 |
-| Peak / Asset pairs `12:181` | `Pair` | 等径，基准币在前。直径 24 时圆心距 16，直径 34 时圆心距 22，外加 1.5 px 白环。 |
-| Icon、Token（`7:362`、`58:874`） | `Icon`，`src/ui/assets.ts` | 只用设计提供的 SVG 或 PNG。同一字形不同尺寸时复用一个文件；颜色不同时才另存文件。 |
+| Peak / Button `7:511` | `.primary`, `PrimaryButton` | 358 × 52, fully rounded. Primary is brand, Pressed is `--active`, Secondary is `.tint`, Disabled is a smoke fill with secondary text. Only one primary action per screen. |
+| Peak / Direction `7:512` | `.primary.up` / `.down`, `SidePill` | Arrow, text and color always appear together. |
+| Peak / Amount `7:513`, Amount input `58:883` | `.amount-input` | Three states: empty, filled, over limit. Over the limit it shows a 1 px down-colored border and the hint changes to “余额不足” (insufficient balance). |
+| Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
+| Peak / Market row `7:515`, `82:1595` | `MarketRow` | Height 64. Change is shown with the ↗/↘ text glyphs. Divider inset 80 from the left. |
+| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | Price in Data/Hero with the `00` decimals in Data/Brand. The change is the text triangle “▲ 6.00%” followed by “+$30.00”, both Data/Small. |
+| Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
+| Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive (the sample chart does not change with the time range). |
+| Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
+| Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
+| Peak / Detail row `7:359` | `Detail` | Label in UI/Text secondary, value in Data/Body. |
+| Peak / Order history `78:1980` | `.history` (`<table>`) | Addresses in Data/Mono. Direction shown by an icon with screen-reader text. |
+| Peak / Trade sheet `15:667` (Peak App component set `123:4191`) | `TradeSheet` in `RoundScreen` | Three steps: order, confirm, waiting for signature. Top radius 30, handle 36 × 4; the confirm step can go back to edit. The order step shows the available balance as a wallet icon plus “320.00 USDT”, and a 12/16 notice. The confirm step shows a 44 px pair with a direction badge, then 目标价 (target price), 轮期 (round period), 手续费 (fee), 预估收益 (estimated payout), 网络费 (network fee, with a USD estimate) and the full payout address with the first and last 6 characters in bold and a copy button. |
+| Peak / Asset pairs `12:181`, Pair 44 `119:3187` | `Pair` | Equal diameters, base coin first. Center distance 16 at diameter 24, 22 at diameter 34 and 29 at diameter 44, plus a 1.5 px white ring. |
+| Icon, Token (`7:362`, `58:874`) | `Icon`, `src/ui/assets.ts` | Only SVGs or PNGs provided by the design. One file is reused when the same glyph appears at different sizes; a separate file is saved only when the color differs. |
 
-## 9. 交互与动效
+## 9. Interaction and motion
 
-- 页面切换：Figma 原型统一使用 Dissolve 200 ms ease-out。代码中由 `.phone` 的淡入实现，并在换页时滚回顶部。
-- 下单弹层：
-  - 260 ms 从底部上滑，遮罩 200 ms 淡入。
-  - 第 1、2 步可以点遮罩或按 Esc 关闭；第 3 步不能。
-  - 换步时焦点移到新标题。
-- 按压反馈：主按钮、资产卡、“最近浏览”行、本轮订单卡、规则标签按下时缩放到 0.98。主按钮同时变为 `--active`。
-- 资金池进度条 480 ms 展开，实时价格点的光晕呼吸一次 1.8 s。
-- `prefers-reduced-motion: reduce` 时关闭全部动画和过渡。
-- 原型中的自动跳转：
-  - **保留**：已封盘 → 结算中（10 s）→ 结算结果（5 s）。用于演示示例订单。
-  - **不实现**：等待签名 3 s 后自动进入“链上确认中”。原因是这样会模拟出一次并不存在的钱包签名。
-- 不调用 TonConnect 的 `sendTransaction` 或签名接口。“验证收款钱包”和“领取至原收款钱包”只切换到示例页面。
+- Page transitions: the Figma prototype uses Dissolve 200 ms ease-out throughout. In code this is a fade-in on `.phone`, and the page scrolls back to the top on navigation.
+- Trade sheet:
+  - Slides up from the bottom in 260 ms; the backdrop fades in over 200 ms.
+  - Steps 1 and 2 close on a backdrop click or Esc; step 3 does not.
+  - On a step change, focus moves to the new heading; going back to the order step focuses the amount input.
+  - The copy button on the confirm step writes the full payout address to the clipboard. While copying it is disabled with `aria-busy`; success or failure is announced in a `role="status"` line.
+- Press feedback: the primary button, asset card, “最近浏览” (recently viewed) row, my-order card in a round and the rules tag scale to 0.98 when pressed. The primary button also changes to `--active`.
+- The pool bars grow in over 480 ms; the halo on the live price point breathes once every 1.8 s.
+- Under `prefers-reduced-motion: reduce`, all animations and transitions are off.
+- Automatic transitions in the prototype:
+  - **Kept**: sealed → settling (10 s) → settlement result (5 s), to demo the sample order.
+  - **Not implemented**: after 3 s of waiting for the signature, automatically moving to “链上确认中” (confirming on chain), because that would simulate a wallet signature that never happened.
+- TonConnect's `sendTransaction` and signing APIs are never called. “验证收款钱包” (verify payout wallet) and “领取至原收款钱包” (claim to the original payout wallet) only switch to sample pages.
 
-## 10. 状态
+## 10. States
 
-- **订单状态**：使用同一个模板（`OrderScreen`），订单 id 在 `nav.tsx` 的 `orderIds` 中登记：
+- **Order states**: one template (`OrderScreen`); order ids are registered in `orderIds` in `nav.tsx`:
 
-  | 状态 | 圆底 / 图标 | 颜色 | 画板 | hash |
+  | State | Circle fill / icon | Color | Frames | hash |
   | --- | --- | --- | --- | --- |
-  | 已受理 | tint / 品牌勾 | brand | 06、32 | `#/order/accepted`、`#/order/accepted-down` |
-  | 链上确认中 | tint / 沙漏 | brand | 26、31 | `#/order/signed`、`#/order/confirming` |
-  | 已结算 | wash / 绿勾 | up | 09 | `#/order/settled` |
-  | 未押中 | hair / 叉 | secondary | 15 | `#/order/lost` |
-  | 待核对 | cream / 时钟 | warn | 21 | `#/order/pending` |
-  | 正在核对价格 | cream / 时钟 | warn | 27 | `#/order/review` |
-  | 未成交 | cream / 时钟 | warn | 22 | `#/order/missed` |
-  | 已退款 | tint / 刷新 | brand | 23 | `#/order/refunded` |
-  | 待领取 | tint / 钱包 | brand | 24 | `#/order/claimable` |
-  | 已到账 | wash / 绿勾 | up | 20、25 | `#/order/receipt`、`#/order/claimed` |
+  | 已受理 (accepted) | tint / brand check | brand | 06, 32 | `#/order/accepted`, `#/order/accepted-down` |
+  | 链上确认中 (confirming on chain) | tint / hourglass | brand | 26, 31 | `#/order/signed`, `#/order/confirming` |
+  | 已结算 (settled) | wash / green check | up | 09 | `#/order/settled` |
+  | 未押中 (lost) | hair / cross | secondary | 15 | `#/order/lost` |
+  | 待核对 (pending review) | cream / clock | warn | 21 | `#/order/pending` |
+  | 正在核对价格 (reviewing price) | cream / clock | warn | 27 | `#/order/review` |
+  | 未成交 (not filled) | cream / clock | warn | 22 | `#/order/missed` |
+  | 已退款 (refunded) | tint / refresh | brand | 23 | `#/order/refunded` |
+  | 待领取 (to claim) | tint / wallet | brand | 24 | `#/order/claimable` |
+  | 已到账 (paid) | wash / green check | up | 20, 25 | `#/order/receipt`, `#/order/claimed` |
 
-- **本轮阶段**：`#/round/open`（02）、`closed`（07）、`settling`（08）、`closed-down`（33）、`settling-down`（34）。
-- **金额输入**：
-  - 为空或为 0 时，“核对订单”不可用。
-  - 超过可用余额时显示“余额不足”，并设置 `aria-invalid`。
-  - 金额按字符串换算成整数分（bigint）后比较，见 `src/amount.ts`。
-  - 示例报价只对应 100 USDT；其他金额的手续费和收益显示“未知”。
-- **搜索**：没有匹配结果时显示“没有匹配的交易对”（`role="status"`）。
-- **钱包未连接**：“我的钱包”页地址显示“未连接”，连接入口为 `ConnectScreen`。
-- **未覆盖**：所有页面都是静态示例数据，没有异步请求，因此没有加载中和请求失败状态。设计里的 Button Loading 图标（circle-dashed）和图表 Pending（“行情同步中”）未导出，接入真实数据时再补。
+- **Round phases**: `#/round/open` (02), `closed` (07), `settling` (08), `closed-down` (33), `settling-down` (34).
+- **Amount input**:
+  - Empty or 0: “核对订单” (review order) is unavailable.
+  - Above the available balance: shows “余额不足” (insufficient balance) and sets `aria-invalid`.
+  - Amounts are converted from strings to integer cents (bigint) before comparison; see `src/amount.ts`.
+  - The sample quote covers only 100 USDT; for other amounts the fee and payout show “未知” (unknown).
+- **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
+- **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page shows the shortened `sampleAddress`, labeled “示例钱包地址” (sample wallet address) for screen readers; the connect entry point is `ConnectScreen`.
+- **Not covered**: every page uses static sample data with no async requests, so there are no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
 
-## 11. 无障碍
+## 11. Accessibility
 
-- 可点击元素一律用 `<button>`。纯图标按钮带 `aria-label`。每页只有一个 `h1`；市场页的 `h1` 只对读屏可见。
-- 新增的交互元素都并入 `peak.css` 中的 `:focus-visible` 规则组。卡片内的通栏行，焦点框画在内侧。
-- 点击区域至少 44 × 44。30 px 高的“5 分钟”标签用伪元素扩大点击区。
-- 对比度未达 WCAG AA 的组合（数值按 Figma 原值计算；按 AGENTS.md 需要设计确认）：
-  - `--hint` 在白底上为 4.37:1（坐标轴、交易对斜杠）。
-  - `--down` 在 `--blush` 上为 4.37:1（看跌标签）。
-  - `--secondary` 在 `--smoke` 上为 4.38:1（“本轮已封盘”进度条、搜索框占位文字）。
+- Every clickable element is a `<button>`. Icon-only buttons have an `aria-label`. Each page has exactly one `h1`; on the market page the `h1` is visible to screen readers only.
+- New interactive elements join the `:focus-visible` rule group in `peak.css`. For full-width rows inside cards, the focus ring is drawn inside.
+- Hit areas are at least 44 × 44. The 30 px tall “5 分钟” (5 minutes) tag uses a pseudo-element to enlarge its hit area.
+- Combinations below WCAG AA (computed from the original Figma values; per AGENTS.md they need design confirmation):
+  - `--hint` on white is 4.37:1 (chart axes, the slash in trading pairs).
+  - `--down` on `--blush` is 4.37:1 (bearish tag).
+  - `--secondary` on `--smoke` is 4.38:1 (the “本轮已封盘” (round sealed) progress pill, search placeholder text).
 
-## 12. 页面清单
+## 12. Page inventory
 
-| 画板 | 页面 | 代码 | hash |
+| Frame | Page | Code | hash |
 | --- | --- | --- | --- |
-| 01 市场首页 `4:72` | 市场 | `MarketScreen` | `#/market` |
-| 02 本轮走势 `4:73`；03–05、12–14 下单弹层 | 本轮走势与弹层 | `RoundScreen` | `#/round/open` |
-| 07 / 08 / 33 / 34 | 封盘、结算中 | `RoundScreen` | `#/round/closed` 等 |
-| 10 我的订单 `4:81` | 订单 | `OrdersScreen` | `#/orders` |
-| 11 选择交易对 `4:82` | 选择交易对 | `PairsScreen` | `#/pairs` |
-| 06、09、15、20–27、31、32 | 订单详情 / 收款凭证 | `OrderScreen` | 见第 10 节 |
-| 16 我的钱包 `4:87` | 探索 | `MeScreen` | `#/me` |
-| 17 付款钱包 `4:88` | 连接钱包 | `ConnectScreen` | `#/connect` |
-| 18 收款钱包 `4:89` | 收款钱包 | `PayoutScreen` | `#/payout` |
-| 19 预测规则 `4:90` | 预测规则 | `RulesScreen` | `#/rules` |
-| 28 下轮草稿 `8:555` | 下一轮 | `DraftScreen` | `#/draft` |
-| 29 / 30 `8:556`、`8:557` | 收款钱包验证 | `VerifyScreen` | `#/verify`、`#/verified` |
+| 01 市场首页 (market home) `4:72` | Market | `MarketScreen` | `#/market` |
+| 02 本轮走势 (this round) `4:73`; 03–05, 12–14 trade sheet | Round and trade sheet | `RoundScreen` | `#/round/open` |
+| 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed` and others |
+| 10 我的订单 (my orders) `4:81` | Orders | `OrdersScreen` | `#/orders` |
+| 11 选择交易对 (choose trading pair) `4:82` | Choose trading pair | `PairsScreen` | `#/pairs` |
+| 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |
+| 16 我的钱包 (my wallet) `4:87` | Explore tab; the market top-left entry | `MeScreen` | `#/me`, `#/settings` |
+| 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |
+| 18 收款钱包 (payout wallet) `4:89` | Payout wallet | `PayoutScreen` | `#/payout` |
+| 19 预测规则 (prediction rules) `4:90` | Prediction rules | `RulesScreen` | `#/rules` |
+| 28 下轮草稿 (next-round draft) `8:555` | Next round | `DraftScreen` | `#/draft` |
+| 29 / 30 `8:556`, `8:557` | Payout wallet verification | `VerifyScreen` | `#/verify`, `#/verified` |
 
-`71:11586`（演示探索稿）不实现。
+`71:11586` (demo exploration draft) is not implemented.
 
-## 13. 未确认项与差异
+## 13. Unconfirmed items and discrepancies
 
-1. **深色模式**：hair、smoke、active、blush、cream、warn 没有找到深色值；图标资源也没有深色版本。代码只实现了浅色模式。
-2. **品牌色绑定**：品牌页只有墨黑绑定了变量，其他品牌色都是原始值。深色主标中符号为 `#AA9AFE`，是根据截图推断的。
-3. **图表**：
-   - `chart/line` `#694BE9` 与 brand `#6448E7` 不一致。
-   - 实时十字线是 `#C5C0DB`，没有对应变量，代码中用 `--iris` 代替。
-   - “当前价格”是 `#808080`，代码中改用 `--hint`。
-   - 时间筛选底色 `#F3F3F5` 和表头 `#F3F4F6` 都没有变量，代码中统一用 `--soft`。
-4. **下单弹层**：
-   - 手续费图层名写的是“预计手续费 · 1%”，但看涨示例为 0.20、看跌示例为 2.00，两者对不上。
-   - 弹层 CTA 高 51，按钮组件高 52。
-   - 弹层右上角有 44 px 的关闭区但没有图标，代码保留为占位，关闭方式为点遮罩或按 Esc。
-   - Peak Design 没有定义遮罩。
-5. **封盘页**：
-   - 看涨画板（07/08）没有“本轮时间”胶囊，看跌画板（33/34）有。代码在四个阶段都显示。
-   - 返回目标：看涨回市场，看跌回订单，代码保持一致。
-6. **市场首页**：礼物按钮在原型中也进入“选择交易对”，含义不明，代码照原型实现。
-7. **交易对选择**：原型只连通了 SOL 行，其他交易对不可进入；“本轮涨跌”没有交互。
-8. **下轮草稿（28）**：分隔线宽 310，疑似笔误，代码改为整宽。画板 27 在原型中无法到达，代码通过 hash 访问。
-9. **图标说明**：组件说明写的是“Lucide · 20 px stroke”，但多数图标实际是 22 px 粗体或填充字形。Disabled 按钮的锁图标、Loading 图标都没有导出，代码中的禁用按钮不带图标。
-10. **资源体积**：`summit-mesh.svg` 有 2.3 MB（gzip 后 769 KB），是设计导出的原图，没有修改。
+1. **Dark mode**: no dark values were found for hair, smoke, active, blush, cream and warn, and the icon assets have no dark versions. Only light mode is implemented in code.
+2. **Brand color bindings**: on the brand page only ink black is bound to a variable; the other brand colors are raw values. The symbol color `#AA9AFE` in the dark primary lockup is inferred from a screenshot.
+3. **Chart**:
+   - `chart/line` `#694BE9` differs from brand `#6448E7`.
+   - The live crosshair is `#C5C0DB`, which has no variable; code uses `--iris` instead.
+   - “当前价格” (current price) is `#808080`; code uses `--hint` instead.
+   - The time filter fill `#F3F3F5` and the table header `#F3F4F6` have no variables; code uses `--soft` for both.
+4. **Trade sheet**:
+   - The fee layer is named “预计手续费 · 1%” (estimated fee · 1%), but the bullish sample shows 0.20 and the bearish sample shows 2.00; the two do not agree.
+   - The sheet CTA is 51 tall; the button component is 52.
+   - The top-right corner of the sheet has a 44 px close area with no icon; code keeps it as a placeholder and closes on a backdrop click or Esc.
+   - Peak Design does not define a backdrop.
+   - The target price is $102.00 on 02 and $100.00 in the sheet and order details; code uses $100.00 everywhere for the same round.
+5. **Sealed round pages**:
+   - None of 07, 08, 33 and 34 has the “本轮时间” (round time) pill any more; code no longer shows it.
+   - Back target: bullish returns to the market, bearish returns to orders; code matches.
+6. **Market home**:
+   - The gift button also opens “选择交易对” (choose trading pair) in the prototype; its meaning is unclear, and code follows the prototype.
+   - The top-left entry is the layer “钱包” (wallet) with a wallet icon and opens 16, the same frame as the “探索” (explore) tab. Code labels it “设置” (settings) and opens `#/settings`, which shows the 16 content without a selected tab. The final navigation, and settings beyond 语言 (language) and 默认货币 (default currency) such as notifications or theme, are not defined in Figma.
+   - The rows on 16 for 语言, 默认货币, 联系客服 (contact support), 用户协议 (terms), 隐私政策 (privacy) and 官方网站 (website) all link to the rules frame 19 in the prototype, as placeholders; code shows them as static rows.
+7. **Trading pair selection**: the prototype links only the SOL row; other pairs cannot be opened, and “本轮涨跌” (this round's change) is not interactive.
+8. **Next-round draft (28)**: the divider is 310 wide, probably a mistake; code makes it full width. Frame 27 cannot be reached in the prototype; code reaches it by hash.
+9. **Icon description**: the component description says “Lucide · 20 px stroke”, but most icons are actually 22 px bold or filled glyphs. The lock icon of the Disabled button and the Loading icon were not exported, so disabled buttons in code have no icon.
+10. **Asset size**: `summit-mesh.svg` is 2.3 MB (769 KB gzipped), the original design export, unmodified.

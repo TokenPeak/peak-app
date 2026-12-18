@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Detail, Pair, Phone, SidePill } from '../ui/chrome.tsx'
+import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { sampleAddress, sampleBalance } from '../sample.ts'
@@ -12,18 +12,18 @@ type Round = {
   price: string
   change: string
   delta: string
-  target: string
   pool: string
   up: [string, number]
   down: [string, number]
 }
 
 // Figma 02、07/08、33/34 的示例行情（SOL / USDT 5 分钟一轮）。
+// 02 和下单画板的目标价不同，同一轮统一采用确认单和订单详情中的价格。
+const sampleTarget = '$100.00'
 const sampleOpen: Round = {
   price: '$104.80',
   change: '+4.80%',
   delta: '+$4.80',
-  target: '$102.00',
   pool: '500.00 USDT',
   up: ['400.00', 80],
   down: ['100.00', 20],
@@ -32,7 +32,6 @@ const sampleClosed: Round = {
   price: '$103.00',
   change: '+3.00%',
   delta: '+3.00',
-  target: '$100.00',
   pool: '600.00 USDT',
   up: ['500.00', 83],
   down: ['100.00', 17],
@@ -141,9 +140,52 @@ function Pool({ round }: { round: Round }) {
 
 type Step = 'amount' | 'confirm' | 'wallet'
 
+function PayoutAddress() {
+  const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle')
+  const [first, last] = sampleAddress
+
+  async function copyAddress() {
+    setCopyState('copying')
+    try {
+      await navigator.clipboard.writeText(sampleAddress.join(''))
+      setCopyState('copied')
+    } catch {
+      setCopyState('failed')
+    }
+  }
+
+  return (
+    <div className="confirm-address">
+      <dt>收款地址</dt>
+      <dd>
+        <span>
+          <strong>{first.slice(0, 6)}</strong>{first.slice(6)}
+          <br />
+          {last.slice(0, -6)}<strong>{last.slice(-6)}</strong>
+        </span>
+        <button
+          type="button"
+          className="copy-address"
+          aria-label="复制完整收款地址"
+          disabled={copyState === 'copying'}
+          aria-busy={copyState === 'copying'}
+          onClick={copyAddress}
+        >
+          <Icon src={assets.iconCopy} size={16} />
+        </button>
+        <span className="copy-feedback" role="status">
+          {copyState === 'copied' && '收款地址已复制'}
+          {copyState === 'failed' && '复制失败，请重试或手动复制'}
+        </span>
+      </dd>
+    </div>
+  )
+}
+
 function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const amountRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>('amount')
   const [amount, setAmount] = useState('100')
 
@@ -152,10 +194,16 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
     if (dialog && !dialog.open) dialog.showModal()
   }, [])
 
-  // 换步后焦点移到新标题，读屏从新内容开始。
+  // 返回修改时直接聚焦金额，确认和等待步骤从标题开始。
   useEffect(() => {
-    if (step !== 'amount') titleRef.current?.focus()
+    if (step === 'amount') amountRef.current?.focus()
+    else titleRef.current?.focus()
   }, [step])
+
+  function closeSheet() {
+    ref.current?.close()
+    onClose()
+  }
 
   const cents = toCents(amount)
   const over = cents != null && cents > (toCents(sampleBalance) ?? 0n)
@@ -163,19 +211,18 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
   const amountText = cents == null ? '' : formatCents(cents)
   const quote = cents === 10000n ? sampleQuote[side] : null
   const short = amount.replace(/\.$/, '')
-  const title = `${sideLabel[side]} SOL`
 
   return (
     <dialog
       ref={ref}
-      className="sheet"
+      className={`sheet sheet-${step}`}
       aria-labelledby="sheet-title"
       onCancel={(event) => {
         event.preventDefault()
-        if (step !== 'wallet') onClose()
+        if (step !== 'wallet') closeSheet()
       }}
       onClick={(event) => {
-        if (event.target === ref.current && step !== 'wallet') onClose()
+        if (event.target === ref.current && step !== 'wallet') closeSheet()
       }}
     >
       <div className="sheet-body">
@@ -184,7 +231,9 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
           <>
             <header className="sheet-head">
               <span className="slot" />
-              <h2 id="sheet-title">{title}</h2>
+              <h2 id="sheet-title">
+                {sideLabel[side]} <span className="latin">SOL</span>
+              </h2>
               <span className="slot" />
             </header>
             <div className="sheet-main">
@@ -194,6 +243,7 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
               </p>
               <label className={over ? 'amount-input over' : 'amount-input'}>
                 <input
+                  ref={amountRef}
                   value={amount}
                   inputMode="decimal"
                   autoComplete="off"
@@ -209,17 +259,17 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
                   USDT
                 </span>
               </label>
-              <p className="sheet-line">
+              <p className="available">
+                <Icon src={assets.iconWalletMuted} size={17} />
                 <span id="amount-hint" className={over ? 'tone-down' : undefined} aria-live="polite">
-                  {over ? '余额不足' : `可用 ${sampleBalance} USDT`}
+                  {over ? '余额不足' : <><span className="sr-only">示例可用余额 </span>{sampleBalance} USDT</>}
                 </span>
-                <span>TON 网络</span>
               </p>
               <div className="divider full" />
               <dl className="sheet-rows">
                 <div>
                   <dt>目标价</dt>
-                  <dd>$100.00</dd>
+                  <dd>{sampleTarget}</dd>
                 </div>
                 <div>
                   <dt>下单网络</dt>
@@ -238,7 +288,7 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
                 </div>
               </dl>
               <p className="caution">
-                <Icon src={assets.iconWarning} size={15} />
+                <Icon src={assets.iconNotice} size={15} />
                 含本金，实际金额按封盘时的资金池计算。费率与收益为报价币种。
               </p>
             </div>
@@ -263,40 +313,33 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
               <span className="slot" />
             </header>
             <div className="sheet-main">
-              <p className="confirm-pair">
-                <Pair />
-                <span>SOL / USDT</span>
-                <b className={`tone-${side}`}>{sideLabel[side]}</b>
-              </p>
+              <div className="confirm-pair">
+                <div className="confirm-logo">
+                  <Pair size={44} />
+                  <span className={`confirm-direction ${side}`} role="img" aria-label={sideLabel[side]}>
+                    <Icon src={side === 'up' ? assets.confirmUp : assets.confirmDown} size={20} />
+                    <Icon src={assets.iconConfirmDirection} size={11} />
+                  </span>
+                </div>
+                SOL / USDT
+              </div>
               <p className="confirm-amount">
                 {amountText}
                 <span>USDT</span>
               </p>
-              <div className="confirm-rows">
-                <Detail k="目标价" v="$100.00" />
-                <Detail k="封盘 / 到期" v="12:04:50 / 12:05:00" />
-                <div className="detail">
-                  <span className="k">预估收益</span>
-                  <span className="v strong">{quote?.payout ?? '未知'}</span>
-                </div>
-                <Detail k="手续费" v={quote?.fee ?? '未知'} />
-                <Detail k="网络费" v="≈ 0.04 TON" />
-              </div>
               <div className="divider full" />
-              <p className="confirm-label">收款地址 · TON</p>
-              <p className="confirm-address">
-                {sampleAddress[0]}
-                <br />
-                {sampleAddress[1]}
-              </p>
-              <p className="risk">
-                <Icon src={assets.iconInfoMuted} size={15} />
-                最大损失 {short} USDT，网络费另计。
-              </p>
+              <dl className="sheet-rows confirm-rows">
+                <div><dt>目标价</dt><dd>{sampleTarget}</dd></div>
+                <div><dt>轮期</dt><dd>12:00:00 至 12:05:00</dd></div>
+                <div><dt>手续费</dt><dd>{quote?.fee ?? '未知'}</dd></div>
+                <div><dt>预估收益</dt><dd>{quote?.payout ?? '未知'}</dd></div>
+                <div><dt>网络费</dt><dd>≈ 0.04 TON <span>($0.08)</span></dd></div>
+                <PayoutAddress />
+              </dl>
             </div>
             <div className="sheet-dock">
               <button type="button" className={`primary ${side}`} onClick={() => setStep('wallet')}>
-                确认{sideLabel[side]} · {short} USDT
+                确认{sideLabel[side]} · <span className="latin">{short} USDT</span>
               </button>
             </div>
           </>
@@ -313,12 +356,14 @@ function TradeSheet({ side, onClose }: { side: Side; onClose: () => void }) {
                 <Icon src={assets.iconWallet} size={32} />
               </span>
               <p className="wait-amount">{amountText} USDT</p>
-              <p className="wait-meta">SOL / USDT  ·  {sideLabel[side]}  ·  TON</p>
+              <p className="wait-meta">
+                <span className="latin">SOL / USDT</span>  ·  {sideLabel[side]}  ·  <span className="latin">TON</span>
+              </p>
               <p className="wait-copy">请在钱包中确认，签名后等待链上受理。</p>
               <p className="fine">示例流程：不会唤起钱包，也不会发起交易。</p>
             </div>
             <div className="sheet-dock">
-              <button type="button" className="primary soft" onClick={onClose}>
+              <button type="button" className="primary soft" onClick={closeSheet}>
                 返回行情
               </button>
             </div>
@@ -371,7 +416,7 @@ export function RoundScreen({ phase }: { phase: RoundPhase }) {
 
   return (
     <Phone dock={dock}>
-      <div className="round-panel">
+      <div className={open ? 'round-panel' : 'round-panel sealed'}>
         <header className="round-head">
           <button
             type="button"
@@ -419,17 +464,6 @@ export function RoundScreen({ phase }: { phase: RoundPhase }) {
           </p>
           <Chart phase={phase} />
           <Ranges />
-          {!open && (
-            <p className="round-time">
-              <span>
-                状态 <b>已封盘</b>
-              </span>
-              <i />
-              <span>
-                {settling ? '距结算' : '距到期'} <b className="num">{settling ? '00:05' : '00:10'}</b>
-              </span>
-            </p>
-          )}
         </section>
       </div>
       <div className="phone-body round-body">
@@ -439,7 +473,7 @@ export function RoundScreen({ phase }: { phase: RoundPhase }) {
               <Icon src={assets.iconTarget} size={14} />
               目标价
             </span>
-            <b>{round.target}</b>
+            <b>{sampleTarget}</b>
           </p>
           <i />
           <p>

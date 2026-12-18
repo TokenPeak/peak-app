@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export type TabName = 'market' | 'orders' | 'me'
 
-const pages = ['connect', 'payout', 'rules', 'pairs', 'draft', 'verify', 'verified'] as const
+const pages = ['settings', 'connect', 'payout', 'rules', 'pairs', 'draft', 'verify', 'verified'] as const
 type Page = (typeof pages)[number]
 
 // 订单详情 / 收款凭证共用一个模板，id 对应 Figma 画板的订单状态。

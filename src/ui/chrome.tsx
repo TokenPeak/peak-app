@@ -14,7 +14,6 @@ export function Phone({
 }) {
   return (
     <div className="phone">
-      <p className="sample-flag">示例数据 · 不发起真实交易</p>
       {children}
       {dock}
     </div>
@@ -48,7 +47,7 @@ export function RoundButton({
   )
 }
 
-export function TabBar({ current }: { current: TabName }) {
+export function TabBar({ current }: { current: TabName | null }) {
   const { tab } = useNav()
   const items: { id: TabName; label: string; icon: string; active: string }[] = [
     { id: 'market', label: '市场', icon: assets.iconMarket, active: assets.iconMarketBrand },
@@ -142,10 +141,10 @@ const tokenIcon: Record<Base, string> = {
   bnb: assets.tokenBnb,
 }
 
-/** 交易对标志：基准币在前、USDT 在后，两枚等径（Figma Peak / Asset pairs：24/16、34/22）。 */
-export function Pair({ base = 'sol', size = 24 }: { base?: Base; size?: 24 | 34 }) {
+/** 交易对标志：基准币在前、USDT 在后，直径/圆心距为 24/16、34/22、44/29。 */
+export function Pair({ base = 'sol', size = 24 }: { base?: Base; size?: 24 | 34 | 44 }) {
   return (
-    <span className={size === 34 ? 'pair lg' : 'pair'}>
+    <span className={size === 44 ? 'pair xl' : size === 34 ? 'pair lg' : 'pair'}>
       <img className="usdt" src={assets.tokenUsdt} alt="" width={size} height={size} />
       <img className="dot" src={assets.pairDot} alt="" width={size + 3} height={size + 3} />
       <img className="base" src={tokenIcon[base]} alt="" width={size} height={size} />
