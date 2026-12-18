@@ -2,6 +2,10 @@
 
 This guide applies to Peak App. Engineering conventions are in [AGENTS.md](AGENTS.md), and the visual and interaction specification is in [DESIGN.md](DESIGN.md). Check code, docs and verification results against the actual scope of the change, and preserve unrelated changes in the working tree.
 
+## Branch workflow
+
+Start each change on a new branch. Merge the completed work into `dev`. Update `main` only through a GitHub pull request from `dev`.
+
 ## Commit messages
 
 Use Conventional Commits: `type(scope): summary`. The scope is optional. The subject line, including `type(scope): `, is at most 100 characters, and the summary must truthfully describe the commit. Write commit messages in English, like the project docs.
