@@ -1,4 +1,7 @@
 import { useEffect } from 'react'
+import { Analytics } from '@vercel/analytics/react'
+import { SpeedInsights } from '@vercel/speed-insights/react'
+import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { screenId, useNav } from './nav.tsx'
 import { ConnectScreen } from './screens/ConnectScreen.tsx'
@@ -55,8 +58,17 @@ function Shell() {
 
 export default function App() {
   return (
-    <NavProvider>
-      <Shell />
-    </NavProvider>
+    <>
+      <NavProvider>
+        <Shell />
+      </NavProvider>
+      {/* 开发模式下两个组件会从 va.vercel-scripts.com 加载调试脚本，只在生产构建（含 Vercel Preview）中挂载。 */}
+      {import.meta.env.PROD && (
+        <>
+          <Analytics beforeSend={routeOnly} />
+          <SpeedInsights beforeSend={routeOnly} />
+        </>
+      )}
+    </>
   )
 }

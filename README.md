@@ -21,6 +21,7 @@ The rules behind these boundaries are in [AGENTS.md](AGENTS.md#financial-data-an
 
 - Vite 8, React 19, TypeScript 6, ESLint 10 (see `package.json`).
 - `@tonconnect/ui-react` 6 for wallet connection.
+- `@vercel/analytics` 2 and `@vercel/speed-insights` 2 for page views and web vitals (see [Monitoring](#monitoring)).
 - Plain CSS with design tokens (`src/index.css`, `src/ui/peak.css`). No router, state, CSS, component, animation, i18n or test library.
 - Hash-based navigation implemented in `src/nav.tsx` and `src/NavProvider.tsx`.
 - Telegram Mini App support is limited to the native header back button: `src/telegram.ts` loads `telegram-web-app.js` before the first render (`index.html` only preloads it), and hands each page's back action to Telegram's BackButton (Bot API 6.1+), also while the trade sheet or the TON Connect modal is open; the sheet or modal closes as the page is left. The back button inside the trade sheet stays in the sheet and goes to its previous step. In an ordinary browser, or if the script fails or takes longer than 3 seconds, the pages keep their own back buttons.
@@ -103,6 +104,7 @@ src/
   NavProvider.tsx     Navigation stack
   theme.ts            Light/dark theme switching and persistence
   telegram.ts         Telegram native back button
+  monitoring.ts       Event filter for Vercel Web Analytics and Speed Insights
   sample.ts           Shared sample data
   amount.ts           Amount validation and cents conversion
   index.css           Design tokens and global reset
@@ -113,7 +115,22 @@ src/
 
 ## Network access
 
-At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails or is slower, the app starts with its own back buttons. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`.
+At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails or is slower, the app starts with its own back buttons. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`. Production builds also load Vercel's monitoring scripts (see [Monitoring](#monitoring)).
+
+## Monitoring
+
+`src/App.tsx` mounts Vercel's `<Analytics />` (page views) and `<SpeedInsights />` (web vitals) in production builds only. Vercel Preview deployments are production builds too, so they are monitored as well. `npm run dev` mounts neither, because in development mode the packages load debug scripts from `va.vercel-scripts.com`.
+
+The packages load `/_vercel/insights/script.js` and `/_vercel/speed-insights/script.js` from the app's own domain. Vercel serves these scripts and receives the data; elsewhere (including `npm run preview`) the scripts are missing and nothing is collected. Web Analytics must be enabled for the project in the Vercel dashboard.
+
+What this repository controls, and what it does not:
+
+- Event type and URL: `routeOnly` in `src/monitoring.ts` passes only page views and web vitals on `/` and `/index.html`, and reduces the event URL to origin, path and a known `#/` route. Query strings, Telegram launch data and unknown hashes are removed; custom events are dropped.
+- `Referer` request header: `<meta name="referrer" content="strict-origin">` in `index.html` limits it to the origin for requests made by this page. It does not filter the content of any request.
+- `document.referrer`: this is the address of the previous page, and that page's own policy decides how much of it arrives. Vercel lists the referrer among the Web Analytics fields, and `beforeSend` is documented only for the URL, so this repository does not filter it. A previous page of this app passes on only its origin.
+- Other fields: Vercel's hosted scripts are not in the npm packages. According to Vercel's docs (read 2026-12-19), Web Analytics also records location, device, operating system and browser, and identifies visitors by a hash of the request; Speed Insights also records network speed, device, operating system, browser and country.
+
+The app changes screens with `history.replaceState`. Whether Web Analytics counts those changes as separate page views is not confirmed.
 
 ## Known limitations
 

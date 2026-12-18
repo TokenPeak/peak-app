@@ -53,8 +53,8 @@ function oneOf<T extends string>(list: readonly T[], value: string | undefined):
   return list.includes(value as T)
 }
 
-export function screenFromHash(): Screen {
-  const [id, sub] = window.location.hash.replace(/^#\/?/, '').split('/')
+export function screenFromHash(hash = window.location.hash): Screen {
+  const [id, sub] = hash.replace(/^#\/?/, '').split('/')
   if (id === 'orders' || id === 'me' || id === 'market') return { kind: 'tab', tab: id }
   if (oneOf(pages, id)) return { kind: id }
   if (id === 'order' && oneOf(orderIds, sub)) return { kind: 'order', id: sub }
