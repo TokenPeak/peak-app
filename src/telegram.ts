@@ -1,0 +1,83 @@
+import { useEffect, useEffectEvent } from 'react'
+
+// Telegram Mini App 顶栏原生返回按钮（Bot API 6.1+）。脚本 telegram-web-app.js 由 startTelegram 在首次渲染前加载，
+// index.html 只预加载同一地址，加载失败或超时都不阻断应用启动。
+// https://core.telegram.org/bots/webapps#backbutton
+const telegramScript = 'https://telegram.org/js/telegram-web-app.js?65'
+// ponytail: 固定等待上限；Telegram 内网络更慢时会退回页面自带的返回按钮，届时再调。
+const telegramTimeout = 3000
+
+type TelegramBackButton = {
+  show: () => void
+  hide: () => void
+  onClick: (callback: () => void) => void
+}
+
+declare global {
+  interface Window {
+    Telegram?: { WebApp?: { platform?: string; isVersionAtLeast?: (version: string) => boolean; BackButton?: TelegramBackButton } }
+  }
+}
+
+// 普通浏览器里脚本也会定义 WebApp，但 platform 为 'unknown'，此时不用原生按钮。
+function nativeBackButton() {
+  const app = window.Telegram?.WebApp
+  if (!app || !app.platform || app.platform === 'unknown' || typeof app.isVersionAtLeast !== 'function') return null
+  return app.isVersionAtLeast('6.1') ? (app.BackButton ?? null) : null
+}
+
+let button: TelegramBackButton | null = null
+// 只登记页面级返回，最后注册的生效；弹层和弹窗内部的返回不在这里登记。
+const handlers: (() => void)[] = []
+
+function sync() {
+  if (handlers.length > 0) button?.show()
+  else button?.hide()
+}
+
+function loadScript(timeout: number) {
+  return new Promise<void>((resolve) => {
+    const script = document.createElement('script')
+    script.src = telegramScript
+    script.onload = () => resolve()
+    script.onerror = () => resolve()
+    setTimeout(resolve, timeout)
+    document.head.append(script)
+  })
+}
+
+/**
+ * main.tsx 在首次渲染前调用一次：等脚本加载、失败或超时后确定是否使用原生返回，此后不再改变。
+ * 原生返回只执行页面返回；交易弹层或 TON Connect 钱包弹窗打开时也一样。
+ */
+export async function startTelegram(timeout = telegramTimeout) {
+  await loadScript(timeout)
+  button = nativeBackButton()
+  if (!button) return
+  button.onClick(() => handlers[handlers.length - 1]?.())
+  sync()
+}
+
+/** 注册一个返回处理，返回注销函数；重复注销不会移除其他处理。 */
+export function addBackHandler(handler: () => void) {
+  handlers.push(handler)
+  sync()
+  return () => {
+    const index = handlers.indexOf(handler)
+    if (index >= 0) handlers.splice(index, 1)
+    sync()
+  }
+}
+
+/**
+ * Telegram 内把页面的 onBack 交给顶栏原生返回并返回 true，页面不再显示自己的返回按钮；普通浏览器返回 false。
+ * 弹层内部回到上一步的返回不用它。
+ */
+export function useTelegramBack(onBack: () => void) {
+  const run = useEffectEvent(onBack)
+  useEffect(() => {
+    if (!button) return
+    return addBackHandler(() => run())
+  }, [])
+  return button != null
+}

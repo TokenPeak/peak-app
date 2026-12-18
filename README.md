@@ -23,6 +23,7 @@ The rules behind these boundaries are in [AGENTS.md](AGENTS.md#financial-data-an
 - `@tonconnect/ui-react` 6 for wallet connection.
 - Plain CSS with design tokens (`src/index.css`, `src/ui/peak.css`). No router, state, CSS, component, animation, i18n or test library.
 - Hash-based navigation implemented in `src/nav.tsx` and `src/NavProvider.tsx`.
+- Telegram Mini App support is limited to the native header back button: `src/telegram.ts` loads `telegram-web-app.js` before the first render (`index.html` only preloads it), and hands each page's back action to Telegram's BackButton (Bot API 6.1+), also while the trade sheet or the TON Connect modal is open; the sheet or modal closes as the page is left. The back button inside the trade sheet stays in the sheet and goes to its previous step. In an ordinary browser, or if the script fails or takes longer than 3 seconds, the pages keep their own back buttons.
 
 ## Requirements
 
@@ -91,16 +92,17 @@ The mapping from Figma frames to screens and order states is in [DESIGN.md](DESI
 ## Project structure
 
 ```text
-index.html            Entry HTML; loads the Google Fonts used by the UI
+index.html            Entry HTML; loads the Google Fonts used by the UI and preloads Telegram's Mini App script
 vite.config.ts        Vite config and the TON Connect manifest plugin
 .env.example          Environment variable reference
 public/               Files published as-is (favicon, manifest icon)
 src/
-  main.tsx            Entry point; mounts TonConnectUIProvider
+  main.tsx            Entry point; starts the Telegram integration, mounts TonConnectUIProvider
   App.tsx             Page dispatch (Shell)
   nav.tsx             Screen types, hash parsing, useNav
   NavProvider.tsx     Navigation stack
   theme.ts            Light/dark theme switching and persistence
+  telegram.ts         Telegram native back button
   sample.ts           Shared sample data
   amount.ts           Amount validation and cents conversion
   index.css           Design tokens and global reset
@@ -111,7 +113,7 @@ src/
 
 ## Network access
 
-At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`). When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`.
+At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails or is slower, the app starts with its own back buttons. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`.
 
 ## Known limitations
 

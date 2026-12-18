@@ -8,7 +8,7 @@ import { useNav } from '../nav.tsx'
 export function ConnectScreen() {
   const { back } = useNav()
   const wallet = useTonWallet()
-  const { open } = useTonConnectModal()
+  const { open, close, state } = useTonConnectModal()
   const wasConnected = useRef(wallet != null)
 
   useEffect(() => {
@@ -23,12 +23,18 @@ export function ConnectScreen() {
     open()
   }
 
+  // 钱包弹窗挂在页面之外，不随页面卸载；它打开时按 Telegram 顶栏返回，离开页面的同时关掉它。
+  function leave() {
+    if (state.status === 'opened') close()
+    back()
+  }
+
   return (
     <Phone
       dock={<PrimaryButton onClick={connect}>连接钱包</PrimaryButton>}
     >
       <header className="topbar topbar-nav">
-        <BackButton onClick={back} />
+        <BackButton onClick={leave} />
         <h1 className="screen-title">付款钱包</h1>
         <div className="icon-button" />
       </header>

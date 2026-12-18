@@ -4,6 +4,7 @@ import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
 import { useNav } from '../nav.tsx'
 import type { TabName } from '../nav.tsx'
+import { useTelegramBack } from '../telegram.ts'
 
 export function Phone({
   children,
@@ -96,6 +97,9 @@ export function PrimaryButton({
 }
 
 export function BackButton({ onClick }: { onClick: () => void }) {
+  // Telegram 内由顶栏原生返回执行同一 onClick，这里只留 44px 占位，避免出现两个返回。
+  const isNativeBack = useTelegramBack(onClick)
+  if (isNativeBack) return <div className="icon-button" />
   return (
     <RoundButton label="返回" onClick={onClick}>
       <Icon src={assets.iconArrowLeft} size={20} />

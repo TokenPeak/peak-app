@@ -10,6 +10,8 @@
         if (localStorage.getItem('peak.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
       } catch {}
     </script>
+    <!-- Telegram Mini App 脚本由 src/telegram.ts 在首次渲染前注入（最多等 3 秒）；这里只预加载同一地址，不阻塞启动。 -->
+    <link rel="preload" as="script" href="https://telegram.org/js/telegram-web-app.js?65" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
