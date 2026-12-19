@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 const apiOrigin = 'https://api.vercel.com'
 const identifier = /^[A-Za-z0-9_-]{1,180}$/
 const hostname = /^(?=.{1,253}$)(?:[a-z0-9][a-z0-9-]{0,62}\.)+[a-z]{2,63}$/
@@ -41,6 +43,7 @@ function normalizeTicket(input, needsDeployment = true) {
     version: requireValue(input.version, 'release version', versionPattern),
     requestId: requireValue(input.requestId, 'release request ID'),
     ledgerBlobSha: requireValue(input.ledgerBlobSha, 'ledger blob SHA', commitPattern),
+    intentBlobSha: requireValue(input.intentBlobSha, 'creation intent', commitPattern),
   }
   if (ticket.channel === 'dev' && !/-dev\.[1-9]\d*$/.test(ticket.version)) {
     throw new Error('Dev releases require a dev version')
@@ -63,6 +66,7 @@ function getReleaseMeta(ticket) {
     peakRequest: ticket.requestId,
     peakVersion: ticket.version,
     peakLedger: ticket.ledgerBlobSha,
+    peakIntent: ticket.intentBlobSha,
     peakChannel: ticket.channel,
   }
 }
@@ -90,15 +94,19 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     return body
   }
 
-  async function getProject() {
+  async function getProject(acceptedFailure = null) {
     const project = await call('/v9/projects/' + encodeURIComponent(scope.projectId) + '?rollbackInfo=true')
     const link = project.link
     if (project.id !== scope.projectId || project.name !== scope.projectName || project.accountId !== scope.teamId ||
         project.autoAssignCustomDomains !== false || project.rollingRelease != null ||
-        (project.lastAliasRequest != null && project.lastAliasRequest.jobStatus !== 'succeeded') ||
         link?.type !== 'github' || link.org !== scope.repository.owner || link.repo !== scope.repository.repo ||
         String(link.repoId) !== scope.repoId || link.productionBranch !== 'main') {
       throw new Error('Vercel project identity or release controls do not match the trusted scope')
+    }
+    const job = project.lastAliasRequest
+    if (job != null && job.jobStatus !== 'succeeded' &&
+        !(job.jobStatus === 'failed' && acceptedFailure && matchesObject(job, acceptedFailure))) {
+      throw new Error('Project has an unresolved traffic request')
     }
     return project
   }
@@ -114,9 +122,9 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     return result.deploymentId
   }
 
-  async function traffic(channel) {
+  async function traffic(channel, acceptedFailure) {
     if (channel !== 'production' && channel !== 'dev') throw new Error('Invalid release channel')
-    const project = await getProject()
+    const project = await getProject(acceptedFailure)
     const aliases = channel === 'production' ? scope.productionAliases : [scope.devAlias]
     const deploymentIds = await Promise.all(aliases.map(getAliasDeployment))
     const [deploymentId] = deploymentIds
@@ -130,9 +138,9 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     return deploymentId
   }
 
-  async function create(ticketInput) {
+  async function create(ticketInput, acceptedFailure) {
     const ticket = normalizeTicket(ticketInput, false)
-    await getProject()
+    await getProject(acceptedFailure)
     const ref = ticket.channel === 'production' ? 'main' : 'dev'
     const body = {
       name: scope.projectName,
@@ -180,14 +188,57 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     return deployment
   }
 
-  async function switchTraffic(action, ticketInput, previous, recheck) {
+  // Recovery never accepts a caller-selected deployment. Scan to exhaustion,
+  // then verify the unique matching candidate through the full deployment API.
+  async function findCreated(ticketInput) {
+    const ticket = normalizeTicket(ticketInput, false)
+    const candidates = []
+    const seen = new Set()
+    let cursor
+    for (let pageNumber = 0; pageNumber < 20; pageNumber++) {
+      const params = new URLSearchParams({ projectId: scope.projectId, limit: '100' })
+      if (cursor != null) params.set('until', String(cursor))
+      const page = await call('/v6/deployments?' + params)
+      if (!Array.isArray(page.deployments) || page.pagination?.count !== page.deployments.length ||
+          page.deployments.length > 100) throw new Error('Incomplete deployment listing')
+      for (const item of page.deployments) {
+        const id = requireValue(item.uid ?? item.id, 'listed deployment ID', /^dpl_[a-zA-Z0-9]+$/)
+        if (seen.has(id) || (item.id && item.id !== id)) throw new Error('Ambiguous deployment pagination')
+        seen.add(id)
+        const meta = item.meta
+        if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('Incomplete deployment metadata')
+        if (meta?.peakRequest === ticket.requestId || meta?.peakIntent === ticket.intentBlobSha ||
+            meta?.peakLedger === ticket.ledgerBlobSha) {
+          if (!matchesObject(meta, getReleaseMeta(ticket))) throw new Error('Inconsistent creation metadata')
+          candidates.push(id)
+        }
+      }
+      const next = page.pagination.next
+      if (next === null) {
+        if (candidates.length !== 1) throw new Error('Cannot prove one deployment for this creation intent')
+        const candidate = await inspect({ ...ticket, deploymentId: candidates[0] })
+        if (!Number.isSafeInteger(candidate.createdAt) || candidate.createdAt < ticketInput.startedAt ||
+            candidate.aliasAssigned || candidate.readyState === 'READY') {
+          throw new Error('Candidate predates the creation intent or bypassed binding')
+        }
+        return candidate.id
+      }
+      if (!Number.isSafeInteger(next) || next <= 0 || (cursor != null && next >= cursor)) {
+        throw new Error('Unverifiable deployment pagination')
+      }
+      cursor = next
+    }
+    throw new Error('Deployment history exceeds reconciliation bound')
+  }
+
+  async function switchTraffic(action, ticketInput, previous, recheck, acceptedFailure) {
     const ticket = normalizeTicket(ticketInput)
     const deployment = await inspect(ticket)
     if (deployment.readyState !== 'READY' || (action === 'promote' && ticket.channel === 'production' &&
         (deployment.aliasAssigned !== false || deployment.readySubstate !== 'STAGED'))) {
       throw new Error('Deployment is not ready and staged without traffic')
     }
-    if (await traffic(ticket.channel) !== previous) throw new Error('Traffic drift before dispatch')
+    if (await traffic(ticket.channel, acceptedFailure) !== previous) throw new Error('Traffic drift before dispatch')
     await recheck()
     if (ticket.channel === 'dev') {
       if (action !== 'promote') throw new Error('Dev releases can only assign the configured dev alias')
@@ -211,13 +262,14 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     throw new Error('Invalid traffic action')
   }
 
-  async function assertServed(action, ticketInput, previousDeploymentId, claimedAt) {
+  async function assertServed(action, ticketInput, previousDeploymentId, claimedAt, priorFailure) {
     const ticket = normalizeTicket(ticketInput)
     if (ticket.channel === 'production' && !Number.isSafeInteger(claimedAt)) {
       throw new Error('Production reconciliation requires a claim timestamp')
     }
     const deployment = await inspect(ticket)
-    if (deployment.readyState !== 'READY' || await traffic(ticket.channel) !== ticket.deploymentId) {
+    if (deployment.readyState !== 'READY' ||
+        await traffic(ticket.channel, ticket.channel === 'dev' ? priorFailure : null) !== ticket.deploymentId) {
       throw new Error('Traffic does not serve the intended deployment')
     }
     if (ticket.channel === 'production') {
@@ -234,5 +286,26 @@ export function makeVercelProvider(scopeInput, token, request = fetch) {
     return ticket.deploymentId
   }
 
-  return { traffic, create, inspect, switchTraffic, assertServed }
+  async function confirmFailedSwitch(ticket, pending, priorFailure) {
+    if (ticket.channel !== 'production' || !pending.dispatched || !pending.acknowledged) {
+      throw new Error('Cannot prove failure without a production acknowledgement')
+    }
+    const expected = { type: pending.action, fromDeploymentId: pending.previous,
+      toDeploymentId: ticket.deploymentId, jobStatus: 'failed' }
+    async function observe() {
+      const { lastAliasRequest: job } = await getProject(expected)
+      if (!matchesObject(job, expected) || !Number.isSafeInteger(job.requestedAt) ||
+          job.requestedAt < pending.claimedAt || job.requestedAt <= (priorFailure?.requestedAt ?? 0) ||
+          job.fromRollingReleaseId) throw new Error('No fresh matching failed traffic job')
+      const candidate = await inspect(ticket)
+      if (candidate.readyState !== 'READY' || candidate.readySubstate !== 'STAGED' || candidate.aliasAssigned ||
+          await traffic('production', job) !== pending.previous) throw new Error('Cannot prove unchanged production traffic')
+      return job
+    }
+    const first = await observe()
+    if (!isDeepStrictEqual(first, await observe())) throw new Error('Unstable failed job')
+    return first.requestedAt
+  }
+
+  return { traffic, create, inspect, findCreated, switchTraffic, assertServed, confirmFailedSwitch }
 }

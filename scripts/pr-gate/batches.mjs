@@ -14,6 +14,10 @@ function envelope(manifest, number, total, files) {
 
 // Whole entries only. Budget for the longest batch numbers before issuing any request.
 export function makeBatches(manifest) {
+  if (!Array.isArray(manifest?.entries) || !manifest.entries.every(file =>
+    ['text', 'template', 'svg'].includes(file?.kind))) {
+    throw new ManifestError('Unsupported review input')
+  }
   const groups = []
   let group = []
   for (const file of manifest.entries) {

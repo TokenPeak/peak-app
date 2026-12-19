@@ -21,7 +21,11 @@ export function gitBlobSha(bytes) {
 
 function makeChannel(current) {
   requireDeploymentId(current)
-  return { current, releases: new Map(), promoted: new Set(), pending: null, active: null, latest: null }
+  return { current, releases: new Map(), promoted: new Set(), pending: null, active: null, latest: null, lastFailure: null }
+}
+
+function requireDigest(value) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new Error('Expected a SHA-256 digest')
 }
 
 export function makeLedger(initialVersion, scope, baseline) {
@@ -40,9 +44,27 @@ function makeReleaseState(ledger) {
   const operations = new Map()
   let nextPatch = patch
   let nextDev = 1
+  let currentPolicy = ledger.scope.policyDigest
+  const policies = new Set([currentPolicy])
 
   function apply(command, index) {
     const { type, channel, commit, requestId, deploymentId, operationId } = command
+    if (type === 'migrate-policy') {
+      const { previousPolicy, nextPolicy, previousBlobSha, reviewedCommit, evidenceDigest } = command
+      requireDigest(nextPolicy)
+      requireDigest(evidenceDigest)
+      requireCommit(reviewedCommit)
+      const prefix = { ...ledger, events: ledger.events.slice(0, index) }
+      if (previousPolicy !== currentPolicy || policies.has(nextPolicy) ||
+          previousBlobSha !== gitBlobSha(ledgerBytes(prefix)) ||
+          Object.values(channels).some(item => item.active || item.pending)) {
+        throw new Error('Unsafe or stale policy migration')
+      }
+      currentPolicy = nextPolicy
+      policies.add(nextPolicy)
+      for (const item of Object.values(channels)) item.latest = null
+      return { type, previousPolicy, nextPolicy, previousBlobSha, reviewedCommit, evidenceDigest }
+    }
     if (channel !== 'dev' && channel !== 'production') throw new Error('Invalid release channel')
     const state = channels[channel]
     requireId(requestId, 'request ID')
@@ -52,8 +74,11 @@ function makeReleaseState(ledger) {
     if (type === 'reserve') {
       requireCommit(commit)
       requireId(command.runId, 'verification run')
+      const { evidenceDigest } = command
+      requireDigest(evidenceDigest)
       if (ticket) {
-        if (commit !== ticket.commit || command.runId !== ticket.runId) throw new Error('Conflicting request')
+        if (commit !== ticket.commit || command.runId !== ticket.runId ||
+            ticket.evidenceDigest !== evidenceDigest) throw new Error('Conflicting request')
         return null
       }
       if (state.pending || state.active) throw new Error('Resolve the outstanding request first')
@@ -72,7 +97,7 @@ function makeReleaseState(ledger) {
         }
         state.releases.set(commit, version)
       }
-      const event = { type, channel, commit, version, requestId, runId: command.runId }
+      const event = { type, channel, commit, version, requestId, runId: command.runId, evidenceDigest }
       const reservation = { ...event, status: 'reserved', index }
       state.active = state.latest = reservation
       attempts.set(requestId, reservation)
@@ -80,11 +105,35 @@ function makeReleaseState(ledger) {
     }
 
     if (!ticket) throw new Error('Unknown reservation')
+    // An unstarted action can only be canceled before the durable dispatch
+    // marker. A racing worker has to win the same conditional append first.
+    if (type === 'cancel-unsent') {
+      if (operationId === null) {
+        if (state.active !== ticket || ticket.status !== 'reserved' || ticket.createIndex != null) {
+          throw new Error('Cannot cancel a creation that may have been sent')
+        }
+        ticket.status = 'canceled'
+        state.active = null
+      } else {
+        requireId(operationId, 'operation ID')
+        if (state.pending?.operationId !== operationId || state.pending.requestId !== requestId ||
+            state.pending.dispatched) throw new Error('Cannot cancel a switch that may have been sent')
+        state.pending = null
+      }
+      return { type, channel, requestId, operationId }
+    }
+    if (type === 'create-intent') {
+      if (ticket !== state.active || ticket.status !== 'reserved' || ticket.createIndex != null ||
+          !Number.isSafeInteger(command.startedAt) || command.startedAt <= 0) throw new Error('Invalid create intent')
+      ticket.createIndex = index
+      ticket.startedAt = command.startedAt
+      return { type, channel, requestId, startedAt: command.startedAt }
+    }
     requireDeploymentId(deploymentId)
     const identity = { channel, requestId, deploymentId }
     if (type === 'bind') {
       if (ticket.deploymentId === deploymentId) return null
-      if (state.active !== ticket || ticket.status !== 'reserved' || deployments.has(deploymentId) ||
+      if (state.active !== ticket || ticket.status !== 'reserved' || ticket.createIndex == null || deployments.has(deploymentId) ||
           Object.values(ledger.baseline).includes(deploymentId)) throw new Error('Invalid deployment binding')
       ticket.deploymentId = deploymentId
       ticket.status = 'building'
@@ -133,26 +182,41 @@ function makeReleaseState(ledger) {
       operation.dispatched = true
       return { type, ...identity, operationId }
     }
-    // Preview aliases lack the production lastAliasRequest audit record.
-    if (type === 'ack' && channel === 'dev' && operation?.dispatched &&
+    if (type === 'ack' && operation?.dispatched &&
         state.pending === operation && !operation.acknowledged) {
       operation.acknowledged = true
       return { type, ...identity, operationId }
     }
+    if (type === 'failed-switch') {
+      const { requestedAt, observedDeploymentId } = command
+      if (channel !== 'production' || !operation?.acknowledged || state.pending !== operation ||
+          observedDeploymentId !== operation.previous || observedDeploymentId !== state.current ||
+          !Number.isSafeInteger(requestedAt) || requestedAt < operation.claimedAt ||
+          requestedAt <= (state.lastFailure?.requestedAt ?? 0)) throw new Error('Unproved traffic failure')
+      state.lastFailure = { fromDeploymentId: state.current, toDeploymentId: deploymentId,
+        type: operation.action, requestedAt, jobStatus: 'failed' }
+      state.pending = null
+      return { type, ...identity, operationId, observedDeploymentId, requestedAt }
+    }
     if (type !== 'finish' || !operation?.dispatched || state.pending !== operation ||
         (channel === 'dev' && !operation.acknowledged) ||
         command.observedDeploymentId !== deploymentId) throw new Error('No matching pending traffic change')
+    const { observedHead } = command
+    if (operation.action === 'promote') requireCommit(observedHead)
+    else if (observedHead !== null) throw new Error('Rollback cannot authorize a new head')
     state.current = deploymentId
     state.promoted.add(deploymentId)
-    if (operation.action === 'rollback') state.latest = null
+    if (operation.action === 'rollback' || observedHead !== ticket.commit) state.latest = null
     state.pending = null
-    return { type, ...identity, operationId, observedDeploymentId: deploymentId }
+    state.lastFailure = null
+    return { type, ...identity, operationId, observedDeploymentId: deploymentId, observedHead }
   }
-  return { apply, channels, attempts, deployments, operations }
+  return { apply, channels, attempts, deployments, operations, getPolicy: () => currentPolicy }
 }
 
 export function readLedger(ledger, initialVersion, scope) {
-  const expected = makeLedger(initialVersion, scope, ledger.baseline)
+  const expected = makeLedger(initialVersion, { ...scope, policyDigest: ledger.scope.policyDigest }, ledger.baseline)
+  requireDigest(ledger.scope.policyDigest)
   if (!Array.isArray(ledger.events) || !isDeepStrictEqual({ ...ledger, events: [] }, expected)) {
     throw new Error('Unexpected ledger schema, scope or version series')
   }
@@ -160,13 +224,19 @@ export function readLedger(ledger, initialVersion, scope) {
   for (const [index, event] of ledger.events.entries()) {
     if (!isDeepStrictEqual(state.apply(event, index), event)) throw new Error('Inconsistent release history')
   }
+  if (state.getPolicy() !== scope.policyDigest) throw new Error('Unexpected active ledger policy')
   // The revision recorded in provider metadata is the blob immediately after
   // this reservation, never the latest mutable tip or a caller-provided hash.
   function getTicket(requestId) {
     const ticket = state.attempts.get(requestId)
     if (!ticket) throw new Error('Unknown reservation')
     const prefix = { ...ledger, events: ledger.events.slice(0, ticket.index + 1) }
-    return { ...ticket, ledgerBlobSha: gitBlobSha(ledgerBytes(prefix)) }
+    const result = { ...ticket, ledgerBlobSha: gitBlobSha(ledgerBytes(prefix)) }
+    if (ticket.createIndex != null) {
+      const intent = { ...ledger, events: ledger.events.slice(0, ticket.createIndex + 1) }
+      result.intentBlobSha = gitBlobSha(ledgerBytes(intent))
+    }
+    return result
   }
   return { ...state, getTicket }
 }
@@ -179,9 +249,11 @@ export async function readSnapshot(store) {
 
 // Only an acknowledged conditional append can authorize a new external action.
 // A later observer can reconcile, but cannot resend, an uncertain side effect.
-export async function appendEvent(store, command) {
+export async function appendEvent(store, command, expectedRevision) {
+  if (command.type === 'migrate-policy') throw new Error('Migration requires separate review')
   for (let retry = 0; retry < 12; retry++) {
     const snapshot = await readSnapshot(store)
+    if (expectedRevision && snapshot.revision !== expectedRevision) throw new Error('Stale recovery snapshot')
     const event = snapshot.apply(command, snapshot.ledger.events.length)
     if (!event) return false
     const next = { ...snapshot.ledger, events: [...snapshot.ledger.events, event] }

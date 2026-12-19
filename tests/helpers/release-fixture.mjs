@@ -5,6 +5,7 @@ import { gitBlobSha, ledgerBytes, makeLedger, readSnapshot } from '../../scripts
 import { resolveBuildVersion } from '../../scripts/build-version.mjs'
 import { formatVersionLabel } from '../../scripts/version.ts'
 import { makeVercelProvider } from '../../scripts/vercel.mjs'
+import { makePrEvidence, makePushRun } from './pr-evidence-fixture.mjs'
 
 export const config = { initialVersion: '2.4.8', localVersion: '1.0.1' }
 export const firstCommit = 'a'.repeat(40)
@@ -15,11 +16,13 @@ export function makeFixture() {
   const tree = ['.github/workflows/verify.yml', 'package.json', 'vercel.json', 'vite.config.ts', 'release.config.json']
     .map(path => ({ path, mode: '100644', type: 'blob', sha: thirdCommit }))
   const scope = {
+    gateAppBotId: '808', mainGateWorkflowId: '346',
     gateDigest: getGateDigest(tree),
     repository: 'sample/app', repoId: '12', workflowId: '345', projectId: 'prj_mock',
     projectName: 'app', teamId: 'team_example', creatorId: 'user_mock',
     productionAliases: ['one.invalid', 'two.invalid'], devAlias: 'dev.invalid',
   }
+  makePrEvidence(scope, makePushRun(scope))
   const baseline = { production: 'dpl_original', dev: 'dpl_test' }
   const aliases = { 'one.invalid': baseline.production, 'two.invalid': baseline.production, 'dev.invalid': baseline.dev }
   const project = {
@@ -30,6 +33,7 @@ export function makeFixture() {
   const heads = { main: firstCommit, dev: firstCommit }
   const ledger = makeLedger(config.initialVersion, getLedgerScope(scope), baseline)
   const state = {
+    evidence: {}, tree, comparisons: new Map(), listing: null,
     ledger, aliases, project, heads, deployments: new Map(), files: new Map(), runs: new Map(),
     conflicts: 0, creates: 0, switches: 0, hook: null, loseReply: null, unavailable: false,
   }
@@ -37,10 +41,10 @@ export function makeFixture() {
   function source(commit = firstCommit, channel = 'production') {
     const runId = String(state.runs.size + 1)
     const ref = channel === 'production' ? 'main' : 'dev'
-    state.runs.set(runId, {
-      id: Number(runId), workflow_id: 345, event: 'push', status: 'completed', conclusion: 'success',
-      head_branch: ref, head_sha: commit, repository: { id: 12 }, head_repository: { id: 12 },
-    })
+    const run = { ...makePushRun(scope, channel), id: Number(runId), head_sha: commit,
+      head_branch: ref, display_title: 'peak-push-' + commit }
+    state.runs.set(runId, run)
+    Object.assign(state.evidence, makePrEvidence(scope, run).data)
     return { commit, channel, requestId: 'build-' + runId, runId }
   }
 
@@ -63,9 +67,13 @@ export function makeFixture() {
     if (url.host === 'api.github.com') {
       assert.ok(path.startsWith('/repos/sample/app/'))
       assert.ok(auth === 'Bearer mock-writer' || (auth === 'Bearer mock-reader' && method === 'GET'))
-      if (path.includes('/git/commits/')) return Response.json({ sha: path.split('/').at(-1), tree: { sha: firstCommit } })
-      if (path.includes('/git/trees/')) return Response.json({ sha: firstCommit, truncated: false, tree })
-      if (path.includes('/actions/runs/')) return Response.json(state.runs.get(path.split('/').at(-1)))
+      if (path.includes('/compare/')) {
+        const comparison = state.comparisons.get(path.split('/').at(-1))
+        return comparison ? Response.json(comparison) : new Response(null, { status: 404 })
+      }
+      const key = path.slice('/repos/sample/app/'.length) + url.search
+      if (Object.hasOwn(state.evidence, key)) return Response.json(state.evidence[key])
+      if (path.includes('/git/trees/')) return Response.json({ sha: path.split('/').at(-1), truncated: false, tree })
       if (path.includes('/git/ref/heads/')) {
         const ref = path.split('/').at(-1)
         return Response.json({ ref: 'refs/heads/' + ref, object: { type: 'commit', sha: heads[ref] } })
@@ -99,6 +107,12 @@ export function makeFixture() {
     }
     assert.equal(auth, 'Bearer mock-provider')
     assert.equal(url.searchParams.get('teamId'), scope.teamId)
+    if (path === '/v6/deployments' && method === 'GET') {
+      assert.equal(url.searchParams.get('projectId'), scope.projectId)
+      const deployments = [...state.deployments.values()].map(item => ({ uid: item.id, meta: item.meta }))
+      if (state.listing) return Response.json(state.listing(url, deployments))
+      return Response.json({ deployments, pagination: { count: deployments.length, next: null } })
+    }
     if (path === '/v9/projects/prj_mock') {
       assert.equal(url.searchParams.get('rollbackInfo'), 'true')
       return Response.json(project)
@@ -115,7 +129,7 @@ export function makeFixture() {
       assert.equal(data.gitSource.sha, heads[data.gitSource.ref])
       const id = 'dpl_mock' + ++state.creates
       const deployment = {
-        id, url: 'test-' + state.creates + '.vercel.app', ownerId: scope.teamId, projectId: data.project,
+        id, createdAt: Date.now(), url: 'test-' + state.creates + '.vercel.app', ownerId: scope.teamId, projectId: data.project,
         creator: { uid: scope.creatorId }, gitSource: data.gitSource, meta: data.meta, target: data.target ?? null,
         aliasAssigned: false, readyState: 'BUILDING', projectSettings: { framework: 'vite', buildCommand: 'npm run build' },
       }
@@ -137,6 +151,10 @@ export function makeFixture() {
     const toDeploymentId = path.split('/').at(-1)
     const fromDeploymentId = project.targets.production.id
     const type = path.split('/').at(-2)
+    if (state.failTraffic) {
+      project.lastAliasRequest = { type, fromDeploymentId, toDeploymentId, jobStatus: 'failed', requestedAt: Date.now() }
+      return reply('switch', {}, 201)
+    }
     project.lastAliasRequest = { type, fromDeploymentId, toDeploymentId, jobStatus: 'succeeded', requestedAt: Date.now() }
     project.targets.production.id = toDeploymentId
     for (const alias of scope.productionAliases) aliases[alias] = toDeploymentId
@@ -179,6 +197,6 @@ export function makeFixture() {
   }
   const change = (ticket, operationId, action = 'promote') =>
     coordinator.changeTraffic({ ...ticket, operationId, action })
-  return { scope, store, request, state, coordinator, source, buildEnv, completeBuild, ready, change,
+  return { scope, store, provider, request, state, coordinator, source, buildEnv, completeBuild, ready, change,
     snapshot: () => readSnapshot(store) }
 }

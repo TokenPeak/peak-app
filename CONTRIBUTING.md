@@ -6,7 +6,7 @@ This guide applies to Peak App. Engineering conventions are in [AGENTS.md](AGENT
 
 - Keep `main` and `dev` as the long-lived remote branches.
 - For each development change, create a new branch, commit on it, and merge it into `dev`.
-- Update `main` only through a GitHub pull request from `dev`.
+- Update `main` only through a GitHub pull request from `dev`. See the [activation block](#release-review) before relying on the review gate.
 
 ## Commit messages
 
@@ -36,16 +36,20 @@ GitHub Actions verifies pushes and pull requests targeting `dev` or `main`. Verc
 
 The release workflow is an inactive review draft. When updating either workflow, compare workflow names, triggers, permissions and status checks, then reconcile the verification scripts and command tables in README.md and AGENTS.md. Recheck the approved gate digest after merging. Keep provider secrets out of PR code and leave release activation to a separate authorized change.
 
+The release verifier consumes the exact PR gate status context, pending description, success text, bot identity, workflow paths, job names, CI steps and merge strategy. Compare these contracts and the release policy digests when integrating a separately hardened gate. A stale, missing or incompatible proof must block. Do not grant the release job permission to publish PR review statuses.
+
 Changes to code ownership or engineering rules update AGENTS.md; changes to visual tokens, components or interaction contracts update DESIGN.md; changes to startup, configuration, feature boundaries or verification update README.md and the related examples. Check that links still work, and state why a doc needed no update.
 
 When finishing, keep local verification, commits, remote pushes, CI, publishing and deployment separate; never treat success in one as completion of another.
 
 ## Release review
 
-Release through a same-repository `dev` to `main` PR. The [release gate](README.md#release-review-gate) requires successful Node 24 and 26 checks from one full CI attempt and two independent reviews of the same proposed merge. Use a fresh revision after any successful status, even a subsequently revoked success. Before the first success, retry the entire CI matrix together and verify the current attempt and status source. [A retry cannot instantly invalidate a previous success](README.md#reruns-and-status-ownership).
+**Activation is blocked.** Do not merge on the strength of this candidate or an inherited green App status. The [release gate](README.md#release-review-gate) requires a same-repository `dev` to `main` PR, successful Node 24 and 26 checks from one full CI attempt and two independent reviews of the same proposed merge. Use a fresh revision after any possible successful status, even a subsequently revoked success. Before the first success, retry the entire CI matrix together and verify the current attempt and status source. [A retry cannot instantly invalidate a previous success](README.md#reruns-and-status-ownership).
 
 Each CLI must finish successfully with a schema-valid PASS for every assigned file in every batch. Multi-batch changes also require both summary passes. [Unsupported changes](README.md#special-files) block the full PR before external review. P0 or P1 findings block even if the verdict says PASS. Treat money and wallet safety issues as at least P1. P2 and P3 are advisory. A BLOCK verdict, malformed result, partial coverage, skip, timeout, cancellation or unavailable provider cannot authorize merging. Review logs identify file positions in GitHub's PR files list and severity without printing patch text or model prose.
 
-Run `node --test tests/pr-gate.test.mjs` for changes to the gate. The synthetic suite is separate from live verification. Require the App status after pilot validation, never a comment, reaction, skipped job or generic workflow completion. Only merge manually after all repository rules pass.
+Run `node --test tests/pr-gate.test.mjs` for changes to the gate. Its simulated approvals exercise the verifier. The workflow can only publish blocking states. Neither a passing test nor a successful pilot establishes [exclusive enforcement at merge time](README.md#merge-authority-and-cutover). A manual check, comment, reaction, skipped job or workflow completion cannot authorize a merge. A future protected path must still require manual initiation and all existing repository rules.
 
 Unexpected job SHAs, incomplete status history, missing reviewer preflight, repeated JSON fields and suspected release credential assignments all block the candidate. A local failure alone does not revoke an existing GitHub approval.
+
+The [offline image experiment](README.md#offline-png-and-ico-experiment) can verify synthetic file and pixel hashes. It cannot approve a raster change. Keep changes to either side of a PNG or ICO blocked, even if all text reviews pass.

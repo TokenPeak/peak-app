@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { gitBlobSha, ledgerBytes } from './release.mjs'
 import { parseVersion, requireCommit } from './version.ts'
+import { verifyReleaseEvidence } from './release-evidence.mjs'
 
 const branch = 'release-ledger'
 
@@ -36,7 +37,13 @@ export function getLedgerScope(scope) {
       new Set([...productionAliases, devAlias]).size !== productionAliases.length + 1) {
     throw new Error('Invalid ledger policy')
   }
-  const policy = [workflowId, gateDigest, creatorId, projectName, devAlias, [...productionAliases].sort()]
+  const { mainGateWorkflowId, gateAppBotId, verifySha256, mainGateSha256 } = scope
+  if (![mainGateWorkflowId, gateAppBotId].every(value => typeof value === 'string' && /^[1-9]\d*$/.test(value)) ||
+      ![verifySha256, mainGateSha256].every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value))) {
+    throw new Error('Missing approved PR evidence policy')
+  }
+  const policy = [workflowId, gateDigest, creatorId, projectName, devAlias, [...productionAliases].sort(),
+    mainGateWorkflowId, gateAppBotId, verifySha256, mainGateSha256]
   const policyDigest = createHash('sha256').update(JSON.stringify(policy)).digest('hex')
   return getSourceScope({ ...scope, policyDigest })
 }
@@ -52,7 +59,18 @@ function makeGitApi(repository, token, request) {
     })
     if (body && response.status === 409) return null
     if (response.status !== 200) throw new Error(`Git request failed (${response.status}). Do not reset the ledger.`)
-    return response.json()
+    const data = await response.json()
+    const links = response.headers.get('link') ?? ''
+    // The post-dispatch compare reads only the ancestry summary. Its list
+    // of individual commits may span pages and is never used as evidence.
+    const summaryOnly = /^compare\/[a-f0-9]{40}\.\.\.[a-f0-9]{40}\?per_page=1$/.test(path)
+    if (!summaryOnly && /\brel\s*=\s*(?:"[^"]*\bnext\b|next\b)/i.test(links)) {
+      if (!/^commits\/[a-f0-9]{40}\/statuses\?/.test(path) || !Array.isArray(data) || data.length !== 100) {
+        throw new Error('Unexpected evidence pagination')
+      }
+      Object.defineProperty(data, 'hasNextPage', { value: true })
+    }
+    return data
   }
 }
 
@@ -79,7 +97,16 @@ export function makeGitLedger(scope, initialVersion, token, request = fetch) {
   const git = makeGitApi(reader.scope.repository, token, request)
   const verifiedTrees = new Set()
 
-  async function verifySource({ commit, channel, runId }) {
+  async function readHead(channel) {
+    const ref = channel === 'production' ? 'main' : 'dev'
+    const head = await git('git/ref/heads/' + ref)
+    if (head.ref !== 'refs/heads/' + ref || head.object?.type !== 'commit') throw new Error('Unconfirmed branch head')
+    requireCommit(head.object.sha)
+    return head.object.sha
+  }
+
+  async function verifySource(ticket, { afterDispatch = false } = {}) {
+    const { commit, channel, runId } = ticket
     requireCommit(commit)
     if (!/^[1-9]\d*$/.test(runId)) throw new Error('Invalid verification run ID')
     const ref = channel === 'production' ? 'main' : 'dev'
@@ -98,10 +125,21 @@ export function makeGitLedger(scope, initialVersion, token, request = fetch) {
         run.status !== 'completed' || run.conclusion !== 'success') {
       throw new Error('Expected a successful trusted verification run for the exact source')
     }
-    const head = await git('git/ref/heads/' + ref)
-    if (head.ref !== 'refs/heads/' + ref || head.object?.type !== 'commit' || head.object.sha !== commit) {
-      throw new Error('Source no longer matches the branch head')
+    const evidenceDigest = await verifyReleaseEvidence(git, scope, ticket, run)
+    if (ticket.evidenceDigest && ticket.evidenceDigest !== evidenceDigest) throw new Error('Release evidence changed')
+    const observedHead = await readHead(channel)
+    if (observedHead !== commit) {
+      if (!afterDispatch) throw new Error('Source no longer matches the branch head')
+      // This is observation only. Never authorize dispatch against an ancestor.
+      const comparison = await git('compare/' + commit + '...' + observedHead + '?per_page=1')
+      if (comparison.status !== 'ahead' || comparison.merge_base_commit?.sha !== commit ||
+          comparison.base_commit?.sha !== commit || comparison.behind_by !== 0 ||
+          !Number.isSafeInteger(comparison.ahead_by) || comparison.ahead_by < 1 ||
+          await readHead(channel) !== observedHead) {
+        throw new Error('Cannot prove a stable fast-forward after dispatch')
+      }
     }
+    return { evidenceDigest, observedHead }
   }
 
   return {

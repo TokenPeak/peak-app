@@ -52,6 +52,21 @@ async function statusToken(env) {
   return result.token
 }
 
+// A workflow_run delivery cannot exclude a new CI attempt before a merge.
+// Keep the real App transport negative-only, including on a clean first pass.
+// The verifier will try its normal blocking error write and reject the run.
+export function runWorkflowGate({ publish, ...options }) {
+  return runGate({
+    ...options,
+    publish(sha, state, description) {
+      if (!['pending', 'failure', 'error'].includes(state)) {
+        throw new Error('Merge authorization unavailable')
+      }
+      return publish(sha, state, description)
+    },
+  })
+}
+
 async function main(env) {
   if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_EVENT_NAME !== 'workflow_run' ||
       env.GITHUB_REPOSITORY !== 'TokenPeak/peak-app' || env.GITHUB_REF !== 'refs/heads/main' ||
@@ -66,7 +81,7 @@ async function main(env) {
         : ['in_progress', 'completed'].includes(event.action) && event.action === run.status)) {
     throw new Error('Invalid workflow event')
   }
-  await runGate({
+  await runWorkflowGate({
     run,
     base: env.GITHUB_SHA,
     getPolicyId: () => preflightReviewers(env),
@@ -91,7 +106,7 @@ async function main(env) {
 
 if (import.meta.main) {
   main(process.env).catch(() => {
-    console.error('Main gate did not pass. Check the CI attempt, review availability and trusted configuration.')
+    console.error('Main gate did not pass. Merge authorization is disabled in this workflow.')
     process.exitCode = 1
   })
 }

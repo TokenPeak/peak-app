@@ -26,6 +26,9 @@ export async function runReleaseJob(config, env, request = fetch) {
   const store = makeGitLedger(scope, config.initialVersion, env.PEAK_LEDGER_TOKEN, request)
   const provider = makeVercelProvider(scope, env.PEAK_VERCEL_TOKEN, request)
   const coordinator = makeCoordinator(store, provider, request)
+  if (action === 'audit-queue') {
+    return coordinator.auditQueue({ channel, commit: env.RELEASE_COMMIT, runId: env.VERIFY_RUN_ID })
+  }
   const requestId = action === 'stage' ? 'build-' + env.GITHUB_RUN_ID : env.RELEASE_REQUEST_ID
   requireId(requestId, 'request ID')
 
@@ -44,6 +47,9 @@ export async function runReleaseJob(config, env, request = fetch) {
     return coordinator.changeTraffic({ channel, action, requestId, operationId: 'traffic-' + env.GITHUB_RUN_ID })
   }
   if (action === 'reconcile') return coordinator.reconcile(channel, env.RELEASE_OPERATION_ID, requestId)
+  if (action === 'recover-binding') return coordinator.recoverBinding(channel, requestId)
+  if (action === 'cancel-unsent') return coordinator.cancelUnsent(channel, requestId, env.RELEASE_OPERATION_ID || null)
+  if (action === 'confirm-failure') return coordinator.resolveFailure(channel, env.RELEASE_OPERATION_ID, requestId)
   throw new Error('Unknown release job')
 }
 

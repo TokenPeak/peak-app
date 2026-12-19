@@ -40,8 +40,26 @@ async function verifyArtifact(ticket, deployment, request) {
 export function makeCoordinator(store, provider, request = fetch) {
   async function requireCurrent(snapshot, channel) {
     const current = snapshot.channels[channel].current
-    if (await provider.traffic(channel) !== current) throw new Error('Traffic disagrees with the release ledger')
+    if (await provider.traffic(channel, snapshot.channels.production.lastFailure) !== current) {
+      throw new Error('Traffic disagrees with the release ledger')
+    }
     return current
+  }
+
+  // An operator can inspect a dropped or replaced queue entry. This never
+  // creates a reservation, synthesizes a CI run or replays a provider POST.
+  async function auditQueue({ channel, commit, runId }) {
+    const before = await readSnapshot(store)
+    await requireCurrent(before, channel)
+    const { evidenceDigest } = await store.verifySource({ channel, commit, runId })
+    const state = before.channels[channel]
+    const matched = [...before.attempts.values()].filter(item => item.channel === channel && item.commit === commit).at(-1)
+    if ((await readSnapshot(store)).revision !== before.revision) throw new Error('Queue changed during audit')
+    if (state.pending) return { status: 'blocked', operationId: state.pending.operationId }
+    if (state.active) return { status: 'blocked', requestId: state.active.requestId }
+    if (!matched) return { status: 'missing', channel, commit, runId, evidenceDigest }
+    if (matched.evidenceDigest !== evidenceDigest) throw new Error('Queued evidence differs from the recorded request')
+    return { status: matched.status, requestId: matched.requestId, isLatest: state.latest === matched }
   }
 
   async function stage({ channel, commit, requestId, runId }) {
@@ -49,7 +67,8 @@ export function makeCoordinator(store, provider, request = fetch) {
     requireId(requestId, 'request ID')
     const before = await readSnapshot(store)
     await requireCurrent(before, channel)
-    const reservation = { type: 'reserve', channel, commit, requestId, runId }
+    const { evidenceDigest } = await store.verifySource({ channel, commit, runId })
+    const reservation = { type: 'reserve', channel, commit, requestId, runId, evidenceDigest }
     const applied = await appendEvent(store, reservation)
     const snapshot = await readSnapshot(store)
     const ticket = snapshot.getTicket(requestId)
@@ -58,15 +77,44 @@ export function makeCoordinator(store, provider, request = fetch) {
     }
     await requireCurrent(snapshot, channel)
     await store.verifySource(ticket)
-    const deploymentId = await provider.create(ticket)
+    await appendEvent(store, { type: 'create-intent', requestId, channel, startedAt: Date.now() })
+    const intent = await readSnapshot(store)
+    const creating = intent.getTicket(requestId)
+    await requireCurrent(intent, channel)
+    await store.verifySource(creating)
+    const deploymentId = await provider.create(creating, intent.channels.production.lastFailure)
     requireDeploymentId(deploymentId)
-    const observed = await provider.inspect({ ...ticket, deploymentId })
+    const observed = await provider.inspect({ ...creating, deploymentId })
     if (observed.aliasAssigned || observed.readyState === 'READY') {
       throw new Error('Deployment bypassed its build binding')
     }
     await requireCurrent(snapshot, channel)
     await appendEvent(store, { type: 'bind', channel, requestId, deploymentId })
     return { requestId, deploymentId, version: ticket.version }
+  }
+
+  async function recoverBinding(channel, requestId) {
+    const snapshot = await readSnapshot(store)
+    const ticket = snapshot.getTicket(requestId)
+    if (ticket.channel !== channel || ticket.status !== 'reserved' || !ticket.intentBlobSha ||
+        snapshot.channels[channel].active?.requestId !== requestId) throw new Error('No unbound creation intent')
+    await requireCurrent(snapshot, channel)
+    const deploymentId = await provider.findCreated(ticket)
+    const observed = await provider.inspect({ ...ticket, deploymentId })
+    if (!['ERROR', 'CANCELED'].includes(observed.readyState)) await store.verifySource(ticket)
+    if (deploymentId !== await provider.findCreated(ticket)) throw new Error('Deployment identity changed')
+    await requireCurrent(snapshot, channel)
+    await appendEvent(store, { type: 'bind', channel, requestId, deploymentId }, snapshot.revision)
+    return { requestId, deploymentId, version: ticket.version }
+  }
+
+  async function cancelUnsent(channel, requestId, operationId = null) {
+    const snapshot = await readSnapshot(store)
+    const ticket = snapshot.getTicket(requestId)
+    if (ticket.channel !== channel) throw new Error('Wrong release channel')
+    await requireCurrent(snapshot, channel)
+    await appendEvent(store, { type: 'cancel-unsent', channel, requestId, operationId }, snapshot.revision)
+    return { status: 'canceled-before-dispatch', requestId, operationId }
   }
 
   async function checkBuild(requestId, expectedChannel) {
@@ -110,10 +158,33 @@ export function makeCoordinator(store, provider, request = fetch) {
     const { requestId, deploymentId, action, previous, claimedAt } = pending
     const ticket = snapshot.getTicket(requestId)
     await verifyCandidate(ticket, 'observe')
-    const observedDeploymentId = await provider.assertServed(action, ticket, previous, claimedAt)
-    if (action === 'promote') await store.verifySource(ticket)
-    await appendEvent(store, { type: 'finish', channel, requestId, deploymentId, operationId, observedDeploymentId })
-    return { status: 'confirmed', channel, deploymentId, version: ticket.version }
+    const observedHead = action === 'promote'
+      ? (await store.verifySource(ticket, { afterDispatch: true })).observedHead
+      : null
+    const observedDeploymentId = await provider.assertServed(action, ticket, previous, claimedAt,
+      snapshot.channels.production.lastFailure)
+    await appendEvent(store, {
+      type: 'finish', channel, requestId, deploymentId, operationId, observedDeploymentId, observedHead,
+    }, snapshot.revision)
+    return { status: 'confirmed', channel, deploymentId, version: ticket.version,
+      superseded: action === 'promote' && observedHead !== ticket.commit }
+  }
+
+  async function resolveFailure(channel, operationId, requestId) {
+    const snapshot = await readSnapshot(store)
+    const state = snapshot.channels[channel]
+    const pending = state?.pending
+    if (!pending || pending.operationId !== operationId || pending.requestId !== requestId) {
+      throw new Error('No matching pending claim')
+    }
+    const ticket = snapshot.getTicket(requestId)
+    await verifyCandidate(ticket, 'observe')
+    const requestedAt = await provider.confirmFailedSwitch(ticket, pending, state.lastFailure)
+    await appendEvent(store, {
+      type: 'failed-switch', requestId, channel, operationId, deploymentId: ticket.deploymentId,
+      requestedAt, observedDeploymentId: pending.previous,
+    }, snapshot.revision)
+    return { status: 'confirmed-failure', channel, unchanged: pending.previous }
   }
 
   async function changeTraffic({ channel, action, requestId, operationId }) {
@@ -127,7 +198,11 @@ export function makeCoordinator(store, provider, request = fetch) {
     await verifyCandidate(ticket, action)
     const previous = await requireCurrent(snapshot, channel)
     const identity = { channel, operationId, requestId, deploymentId }
+    const priorFailure = snapshot.channels.production.lastFailure
     const claimedAt = Date.now()
+    if (channel === 'production' && priorFailure && claimedAt <= priorFailure.requestedAt) {
+      throw new Error('Release clock has not advanced past the previous job')
+    }
     if (!await appendEvent(store, { type: 'begin', ...identity, action, previous, claimedAt })) {
       throw new Error('Duplicate claim. Reconcile without resending.')
     }
@@ -141,10 +216,10 @@ export function makeCoordinator(store, provider, request = fetch) {
         throw new Error('Lost traffic claim')
       }
       if (action === 'promote') await store.verifySource(ticket)
-    })
-    if (channel === 'dev') await appendEvent(store, { type: 'ack', ...identity })
+    }, priorFailure)
+    await appendEvent(store, { type: 'ack', ...identity })
     return reconcile(channel, operationId, requestId)
   }
 
-  return { stage, checkBuild, changeTraffic, reconcile }
+  return { stage, checkBuild, changeTraffic, reconcile, resolveFailure, recoverBinding, cancelUnsent, auditQueue }
 }

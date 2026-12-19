@@ -31,7 +31,7 @@ async function listFiles(pr, get) {
 
 async function commitTree(commit, get) {
   const record = await get('/git/commits/' + commit)
-  ensure(record.sha === commit && sha.test(record.tree?.sha), 'Missing commit tree')
+  ensure(record.sha === commit && typeof record.tree?.sha === 'string' && sha.test(record.tree.sha), 'Missing commit tree')
   return record.tree.sha
 }
 
@@ -41,7 +41,8 @@ async function readTree(id, get) {
   const entries = new Map()
   for (const entry of result.tree) {
     if (entry.type === 'tree' && entry.mode === '040000') continue
-    ensure(typeof entry.path === 'string' && !entries.has(entry.path) && sha.test(entry.sha), 'Invalid tree entry')
+    ensure(typeof entry.path === 'string' && !entries.has(entry.path) &&
+      typeof entry.sha === 'string' && sha.test(entry.sha), 'Invalid tree entry')
     entries.set(entry.path, entry)
   }
   return entries
@@ -72,7 +73,9 @@ function classify(path) {
   if (path === '.env.example') return 'template'
   ensure(!/(^|\/)(?:\.env(?:\.|$)|\.npmrc$|\.ssh\/|\.netrc$|\.aws\/|id_(?:rsa|ed25519)$|credentials(?:\.|$)|.*\.(?:pem|key|p12|pfx)$)/i.test(path),
     'Sensitive path requires separate handling')
-  ensure(!/\.(?:png|ico|jpe?g|webp|gif|bmp|avif|heic|tiff?|psd|pdf)$/i.test(path),
+  const rasterExtension = /\.(png|ico)$/i.exec(path)
+  if (rasterExtension) return rasterExtension[1].toLowerCase()
+  ensure(!/\.(?:jpe?g|webp|gif|bmp|avif|heic|tiff?|psd|pdf)$/i.test(path),
     'Image or document requires visual review')
   if (path === '.github/drafts/peak-release.yml.example') return 'text'
   if (/\.svg$/i.test(path)) return 'svg'
@@ -114,14 +117,23 @@ function linkFiles(files, before, after) {
   return records
 }
 
-async function readText(entry, get) {
-  if (!entry) return ''
+export async function readBlob(entry, get) {
+  if (!entry) return null
   const blob = await get('/git/blobs/' + entry.sha)
+  const encodedLength = 4 * Math.ceil(entry.size / 3)
   ensure(blob.sha === entry.sha && blob.size === entry.size && blob.encoding === 'base64' &&
-    typeof blob.content === 'string', 'Missing Git blob')
-  const bytes = Buffer.from(blob.content, 'base64')
+    typeof blob.content === 'string' && blob.content.length <= encodedLength * 2 + 2, 'Missing Git blob')
+  const encoded = blob.content.replace(/\r?\n/g, '')
+  ensure(encoded.length === encodedLength, 'Invalid Git blob length')
+  const bytes = Buffer.from(encoded, 'base64')
+  ensure(encoded === bytes.toString('base64'), 'Invalid Git blob encoding')
   const hash = createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex')
   ensure(bytes.length === entry.size && hash === entry.sha, 'Blob digest mismatch')
+  return bytes
+}
+
+function readText(bytes) {
+  if (!bytes) return ''
   const text = bytes.toString('utf8')
   ensure(Buffer.from(text).equals(bytes) && !/\p{Cc}/u.test(text.replace(/[\r\n\t]/g, '')) &&
     !text.startsWith('version https://git-lfs.github.com/spec/'), 'Binary or unsupported content')
@@ -234,44 +246,61 @@ function publicTemplate(text) {
   })
 }
 
-export async function makeManifest(pr, run, pendingId, get, evidence) {
+// Shared structure only. A raw change set is never a review manifest.
+export async function readChangeSet(pr, get) {
   const files = await listFiles(pr, get)
   const baseTree = await commitTree(pr.base.sha, get)
   const headTree = await commitTree(pr.head.sha, get)
   const mergeTree = await commitTree(pr.merge_commit_sha, get)
   ensure(headTree === mergeTree, 'Update dev before review')
   const records = linkFiles(files, await readTree(baseTree, get), await readTree(mergeTree, get))
-  const entries = []
   let additions = 0
   let deletions = 0
-  for (const record of records) {
-    const { index, filename, previous, status, kind, left, right } = record
-    const file = files[index - 1]
-    const before = await readText(left, get)
-    const after = await readText(right, get)
-    verifyPatch(file, before, after)
-    if (kind !== 'template') {
-      ensure(!hasReleaseKey(before, previous ?? filename) && !hasReleaseKey(after, filename) &&
-        !hasReleaseKey(file.patch.replace(/^[ +-]/gm, ''), filename),
-        'Sensitive release assignment')
-    }
-    if (kind === 'svg') {
-      for (const text of [before, after]) {
-        if (!text) continue
-        ensure(/^\s*<svg\b[^>]*>[\s\S]*<\/svg>\s*$/i.test(text) &&
-          !/<!|<\?|<\s*(?:[\w.-]+:)?(?:script|foreignObject|image|use|style|a|animate\w*|set)\b|\bon\w+\s*=|href\s*=|url\s*\(|javascript:|data:|&|\\|\bstyle\s*=/i.test(text),
-          'Unrecognized, active or external SVG content')
-      }
-    }
-    const content = kind === 'template'
-      ? { before: publicTemplate(before), after: publicTemplate(after) }
-      : file.patch
-    entries.push({ index, filename, previous, status, kind, from: left?.sha ?? null, to: right?.sha ?? null,
-      additions: file.additions, deletions: file.deletions, content })
+  for (const file of files) {
+    ensure([file.additions, file.deletions].every(n => Number.isSafeInteger(n) && n >= 0), 'Invalid line totals')
     additions += file.additions
     deletions += file.deletions
   }
   ensure(additions === pr.additions && deletions === pr.deletions, 'PR totals differ')
+  return { files, records, baseTree, headTree, mergeTree }
+}
+
+export function verifyTextChange(record, file, left, right) {
+  const { kind, filename, previous } = record
+  ensure(['text', 'template', 'svg'].includes(kind), 'Image or document requires visual review')
+  const before = readText(left)
+  const after = readText(right)
+  verifyPatch(file, before, after)
+  if (kind !== 'template') {
+    ensure(!hasReleaseKey(before, previous ?? filename) && !hasReleaseKey(after, filename) &&
+      !hasReleaseKey(file.patch.replace(/^[ +-]/gm, ''), filename),
+      'Sensitive release assignment')
+  }
+  if (kind === 'svg') {
+    for (const text of [before, after]) {
+      if (!text) continue
+      ensure(/^\s*<svg\b[^>]*>[\s\S]*<\/svg>\s*$/i.test(text) &&
+        !/<!|<\?|<\s*(?:[\w.-]+:)?(?:script|foreignObject|image|use|style|a|animate\w*|set)\b|\bon\w+\s*=|href\s*=|url\s*\(|javascript:|data:|&|\\|\bstyle\s*=/i.test(text),
+        'Unrecognized, active or external SVG content')
+    }
+  }
+  return kind === 'template'
+    ? { before: publicTemplate(before), after: publicTemplate(after) }
+    : file.patch
+}
+
+export async function makeManifest(pr, run, pendingId, get, evidence) {
+  const { files, records, baseTree, mergeTree } = await readChangeSet(pr, get)
+  ensure(records.every(record => ['text', 'template', 'svg'].includes(record.kind)),
+    'Image or document requires visual review')
+  const entries = []
+  for (const record of records) {
+    const { index, filename, previous, status, kind, left, right } = record
+    const file = files[index - 1]
+    const content = verifyTextChange(record, file, await readBlob(left, get), await readBlob(right, get))
+    entries.push({ index, filename, previous, status, kind, from: left?.sha ?? null, to: right?.sha ?? null,
+      additions: file.additions, deletions: file.deletions, content })
+  }
   const version = {
     repository: pr.base.repo.full_name, number: pr.number,
     base: pr.base.sha, head: pr.head.sha, merge: pr.merge_commit_sha, baseTree, mergeTree,

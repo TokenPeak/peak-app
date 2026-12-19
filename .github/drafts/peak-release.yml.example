@@ -9,23 +9,23 @@ on:
     inputs:
       action:
         type: choice
-        options: [stage, check, promote, rollback, reconcile]
+        options: [stage, check, audit-queue, recover-binding, cancel-unsent, promote, rollback, reconcile, confirm-failure]
         required: true
       channel:
         type: choice
         options: [dev, production]
         required: true
       commit:
-        description: "Full source SHA for manual staging"
+        description: "Full source SHA for manual staging or queue audit"
         type: string
       verify_run:
-        description: "Successful push verification run ID for staging"
+        description: "Successful push verification run ID for staging or queue audit"
         type: string
       request_id:
-        description: "Existing build-<run id> for all non-stage actions"
+        description: "Existing build-<run id> except for stage and audit-queue"
         type: string
       operation_id:
-        description: "Existing traffic-<run id> for reconciliation"
+        description: "Original traffic-<run id> for traffic recovery, empty for unstarted build cancellation"
         type: string
 
 permissions:
@@ -34,6 +34,7 @@ permissions:
 # A queue is an optimization. The ledger guards against races and duplicates.
 concurrency:
   group: peak-trusted-release
+  queue: max
   cancel-in-progress: false
 
 jobs:

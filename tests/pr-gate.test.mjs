@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
+import { deflateSync } from 'node:zlib'
+import { chunk, dib, ico, pattern, png } from './visual-fixtures.mjs'
+import { decodeRaster, inspectVisualChanges } from '../scripts/pr-gate/visual.mjs'
 import { getGateDigest } from '../scripts/git-ledger.mjs'
 import { runGate, statusContext } from '../scripts/pr-gate/gate.mjs'
 import { digest, makeManifest } from '../scripts/pr-gate/manifest.mjs'
 import { forProvider, makeBatches } from '../scripts/pr-gate/batches.mjs'
-import { verifyPage } from '../scripts/pr-gate/main.mjs'
+import { runWorkflowGate, verifyPage } from '../scripts/pr-gate/main.mjs'
 import { assess, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
 
 const base = 'a'.repeat(40)
@@ -105,6 +108,13 @@ function fixture(specs = changes(1)) {
   const files = specs.map(({ filename, previous, before = 'old\n', after = 'new\n', patch }) => {
     const left = before === null ? null : gitFile(data, data[oldTreePath].tree, previous ?? filename, before)
     const right = after === null ? null : gitFile(data, data[newTreePath].tree, filename, after)
+    if (Buffer.isBuffer(before) || Buffer.isBuffer(after)) {
+      return {
+        filename, previous_filename: previous, sha: right ?? left, additions: 0, deletions: 0,
+        status: previous ? 'renamed' : !left ? 'added' : !right ? 'removed' : 'modified',
+        ...(patch === undefined ? {} : { patch }),
+      }
+    }
     const oldLines = before === null ? [] : before.split('\n').slice(0, -1)
     const newLines = after === null ? [] : after.split('\n').slice(0, -1)
     const range = lines => (lines.length ? '1,' : '0,') + lines.length
@@ -1249,4 +1259,440 @@ test('a late early event cannot revoke confirmed success when only matching hist
   await assert.rejects(runGate(f.options), /Superseded/)
   assert.deepEqual(f.states, [])
   assert.deepEqual(f.calls, [])
+})
+
+// The data store and the delivered event are separate. Advance CI without
+// invoking the downstream workflow, even for the first pending write.
+function retryWithoutDelivery(f) {
+  const previous = structuredClone(f.run)
+  Object.assign(f.run, { run_attempt: previous.run_attempt + 1, status: 'in_progress', conclusion: null })
+  const early = structuredClone(f.run)
+  function finish() {
+    const jobs = f.jobs.map(job => ({ ...job, id: job.id + 100, run_attempt: f.run.run_attempt }))
+    f.data['/actions/runs/' + f.run.id + '/attempts/' + f.run.run_attempt + '/jobs'] = { total_count: 2, jobs }
+    Object.assign(f.run, { status: 'completed', conclusion: 'success' })
+    return jobs
+  }
+  return { previous, early, finish }
+}
+
+test('counterexample: the negative-only workflow inherits an old green until it can invalidate', async () => {
+  const f = fixture()
+  // Use the V2 verifier and synthetic publisher to create a real fixture
+  // approval. Only the negative-only workflow handles subsequent deliveries.
+  assert.equal(await runGate(f.options), 'success')
+  const prior = structuredClone(f.data[statusPath][0])
+  const { previous, early, finish } = retryWithoutDelivery(f)
+  assert.equal(f.run.status, 'in_progress')
+  assert.equal(f.run.run_attempt, 3)
+  assert.deepEqual(f.data[statusPath][0], prior)
+  const jobs = finish()
+  assert.deepEqual(jobs.map(job => [job.name, job.run_attempt, job.conclusion]),
+    [['verify (24)', 3, 'success'], ['verify (26)', 3, 'success']])
+  // Even a rule requiring two *current* Node passes plus the pinned App
+  // context would see all three here. This is a projection, not a GitHub API.
+  assert.equal(prior.context, statusContext)
+  assert.equal(prior.state, 'success')
+  assert.deepEqual(prior.creator, { type: 'Bot', id: 7 })
+  assert.deepEqual(f.requests.map(r => r.payload.version.attempt), [2, 2])
+  assert.deepEqual(f.states, ['pending', 'success'])
+  assert.deepEqual(f.data[statusPath][0], prior)
+  for (const run of [previous, early]) {
+    await assert.rejects(runWorkflowGate({ ...f.options, run }), /Superseded/)
+    assert.deepEqual(f.data[statusPath][0], prior)
+  }
+  // The completed delivery can retire this success, but only afterwards.
+  await assert.rejects(runWorkflowGate({ ...f.options, run: structuredClone(f.run) }), /fresh revision/)
+  assert.deepEqual(f.states, ['pending', 'success', 'pending', 'error'])
+  assert.deepEqual(f.calls, ['codex', 'claude'])
+})
+
+test('counterexample: receiving a retry cannot revoke a prior success if the first write fails', async () => {
+  const f = fixture()
+  seedStatus(f, 39, 'success')
+  const { early } = retryWithoutDelivery(f)
+  const attempted = []
+  await assert.rejects(runWorkflowGate({
+    ...f.options, run: early,
+    publish(sha, state) {
+      attempted.push([sha, state])
+      throw new Error('offline write failure')
+    },
+  }), /offline write failure/)
+  assert.deepEqual(attempted, [[merge, 'pending']])
+  assert.equal(f.data[statusPath][0].state, 'success')
+  assert.deepEqual(f.calls, [])
+})
+
+test('counterexample: an outstanding V2 success can arrive after the new workflow wrote pending', async () => {
+  const f = fixture()
+  const publish = f.options.publish
+  await assert.rejects(runGate({
+    ...f.options,
+    async publish(sha, state) {
+      if (state === 'success') {
+        const { early } = retryWithoutDelivery(f)
+        assert.equal(await runWorkflowGate({ ...f.options, run: early }), 'pending')
+        assert.deepEqual(f.states, ['pending', 'pending'])
+      }
+      if (state === 'error') throw new Error('old writer unavailable')
+      return publish(sha, state)
+    },
+  }), /old writer unavailable/)
+  assert.deepEqual(f.states, ['pending', 'pending', 'success'])
+  assert.equal(f.data[statusPath][0].state, 'success')
+  assert.equal(f.run.run_attempt, 3)
+})
+
+test('a new same-SHA run remains blocked with completion first and duplicate late deliveries', async () => {
+  const f = fixture()
+  seedStatus(f, 39, 'success')
+  const current = { ...f.run, id: 14, run_number: 9, run_attempt: 1 }
+  f.data['/actions/runs/14'] = current
+  f.data[historyPath] = { total_count: 2, workflow_runs: [current, f.run] }
+  const early = { ...current, status: 'in_progress', conclusion: null }
+  assert.equal(f.data[statusPath][0].state, 'success')
+  await assert.rejects(runWorkflowGate({ ...f.options, run: current }), /fresh revision/)
+  const blocked = structuredClone(f.data[statusPath][0])
+  assert.equal(blocked.state, 'error')
+  for (const run of [early, f.options.run, early]) {
+    await assert.rejects(runWorkflowGate({ ...f.options, run }), /Superseded/)
+    assert.deepEqual(f.data[statusPath][0], blocked)
+  }
+  assert.deepEqual(f.states, ['pending', 'error'])
+  assert.deepEqual(f.calls, [])
+})
+
+test('the trusted workflow entry point uses the guarded publisher', () => {
+  const workflowText = readFileSync(new URL('../.github/workflows/main-gate.yml', import.meta.url), 'utf8')
+  const controller = readFileSync(new URL('../scripts/pr-gate/main.mjs', import.meta.url), 'utf8')
+  assert.match(workflowText, /^ +run: node scripts\/pr-gate\/main\.mjs$/m)
+  const entry = controller.slice(controller.indexOf('async function main(env)'))
+  assert.match(entry, /await runWorkflowGate\(\{/)
+  assert.doesNotMatch(entry, /\brunGate\(/)
+})
+
+test('the workflow withholds success after valid CI and both reviews, even on a fresh SHA', async () => {
+  const f = fixture()
+  const completed = structuredClone(f.run)
+  for (const status of ['queued', 'in_progress']) {
+    Object.assign(f.run, { status, conclusion: null })
+    assert.equal(await runWorkflowGate({ ...f.options, run: structuredClone(f.run) }), 'pending')
+    assert.deepEqual(f.calls, [])
+  }
+  Object.assign(f.run, completed)
+  await assert.rejects(runWorkflowGate(f.options), /Merge authorization unavailable/)
+  assert.deepEqual(f.calls, ['codex', 'claude'])
+  assert.deepEqual(f.states, ['pending', 'pending', 'pending', 'error'])
+  assert.equal(f.data[statusPath][0].state, 'error')
+})
+
+test('even stale CI and history reads cannot make this workflow send a fresh success', async () => {
+  const f = fixture()
+  seedStatus(f, 39, 'success')
+  const { previous } = retryWithoutDelivery(f)
+  const get = f.options.get
+  f.options.get = path => {
+    if (path === '/actions/runs/13') return structuredClone(previous)
+    if (path === historyPath) return { total_count: 1, workflow_runs: [structuredClone(previous)] }
+    if (path === statusPath) return get(path).filter(status => status.id !== 39)
+    return get(path)
+  }
+  await assert.rejects(runWorkflowGate(f.options), /Merge authorization unavailable/)
+  assert.deepEqual(f.calls, ['codex', 'claude'])
+  assert.equal(f.run.run_attempt, 3)
+  assert.deepEqual(f.states, ['pending', 'error'])
+  assert.deepEqual(f.data[statusPath].map(status => status.state), ['error', 'pending', 'success'])
+})
+
+test('the workflow keeps early invalidation, failed CI and each independent veto', async () => {
+  const early = fixture()
+  seedStatus(early, 39, 'success')
+  for (const run of [early.run, early.options.run]) Object.assign(run, { status: 'in_progress', conclusion: null })
+  assert.equal(await runWorkflowGate(early.options), 'pending')
+  assert.deepEqual(early.states, ['pending'])
+  assert.deepEqual(early.calls, [])
+
+  const failed = fixture()
+  failed.jobs[1].conclusion = 'cancelled'
+  await assert.rejects(runWorkflowGate(failed.options))
+  assert.deepEqual(failed.states, ['pending', 'error'])
+  assert.deepEqual(failed.calls, [])
+
+  for (const provider of ['codex', 'claude']) {
+    const f = fixture()
+    f.reports[provider].verdict = 'BLOCK'
+    await assert.rejects(runWorkflowGate(f.options), /blocked/)
+    assert.deepEqual(f.calls, ['codex', 'claude'])
+    assert.deepEqual(f.states, ['pending', 'failure'])
+  }
+})
+
+test('an unavailable blocking write cannot turn a withheld approval into success', async () => {
+  const f = fixture()
+  const publish = f.options.publish
+  const attempted = []
+  f.options.publish = async (sha, state) => {
+    attempted.push(state)
+    if (state === 'error') throw new Error('offline write failure')
+    return publish(sha, state)
+  }
+  await assert.rejects(runWorkflowGate(f.options), /offline write failure/)
+  assert.deepEqual(attempted, ['pending', 'error'])
+  assert.deepEqual(f.states, ['pending'])
+})
+
+const newPng = { filename: 'public/a.png', before: null, after: png() }
+const oldIco = { filename: 'public/a.ico', before: ico(), after: null }
+const visualChanges = [
+  newPng, oldIco,
+  { filename: 'public/b.png', before: png(), after: png(8, { pixels: pattern(8, 1) }) },
+  { filename: 'public/c.ico', previous: 'public/old.ico', before: ico(), after: ico() },
+  { filename: 'public/d.ico', previous: 'public/other.ico', before: ico(), after: ico([[16, png(16)]]) },
+]
+const rejectedImages = [
+  ['metadata', 'png', png(8, { extra: [chunk('tEXt', Buffer.from('offline-marker'))] })],
+  ['animation', 'png', png(8, { extra: [chunk('acTL', Buffer.alloc(8))] })],
+  ['truncated', 'png', png().subarray(0, -1)],
+  ['trailing', 'png', Buffer.concat([png(), Buffer.of(1)])],
+  ['text masquerading as image', 'png', Buffer.from('offline-marker')],
+  ['wrong extension', 'ico', png()],
+  ['binary in text', 'ts', png()],
+  ['undocumented type', 'unknown', png()],
+  ['other raster', 'jpg', png()],
+  ['oversized blob', 'png', Buffer.alloc(512001)],
+  ['oversized dimensions', 'png', png(513, { rows: Buffer.of(0) })],
+  ['bad final frame', 'ico', ico([[32, dib(32)], [16, Buffer.alloc(40)]])],
+  ['duplicate size', 'ico', ico([[16, dib(16)], [16, png(16)]])],
+  ['unlisted data', 'ico', Buffer.concat([ico(), Buffer.of(0)])],
+  ['empty', 'png', Buffer.alloc(0)],
+]
+for (const [scenario, spec] of [
+  ...visualChanges.map((item, index) => ['operation ' + index, item]),
+  ...rejectedImages.map(([name, ext, after]) => [name, { ...newPng, filename: 'public/blocked.' + ext, after }]),
+]) {
+  test('V2 visual barrier before any text batch: ' + scenario, async () => {
+    const f = fixture([...changes(33), spec])
+    await assert.rejects(runGate(f.options))
+    assert.deepEqual(f.states, ['pending', 'error'])
+    assert.deepEqual(f.calls, [])
+    assert.deepEqual(f.requests, [])
+    assert.doesNotMatch(f.logs.join(' '), /offline-marker|public\/|base64/i)
+  })
+}
+
+function inspect(f, { pending = 41, jobs = [['verify (24)', 1024], ['verify (26)', 1026]],
+  policyId = digest('offline-policy'), workflowDigest = digest(workflow) } = {}) {
+  return inspectVisualChanges(f.pr, f.run, pending, f.options.get, { jobs, policyId, workflowDigest })
+}
+
+test('the blocked visual inventory binds every old and new side, including unchanged rename frames', async () => {
+  const f = fixture([...visualChanges, ...changes(1)])
+  const plan = await inspect(f)
+  assert.equal(plan.state, 'blocked')
+  assert.equal(plan.frameCount, 16)
+  assert.notEqual(plan.bindings.codex, plan.bindings.claude)
+  assert.deepEqual(plan.inventory.map(item => item.status),
+    ['added', 'removed', 'modified', 'renamed', 'renamed', 'modified'])
+  for (const [i, spec] of visualChanges.entries()) {
+    const item = plan.inventory[i]
+    for (const side of ['before', 'after']) {
+      const original = spec[side]
+      if (!original) {
+        assert.equal(item[side], null)
+        continue
+      }
+      const entry = item[side]
+      assert.equal(entry.pathSha256, digest(side === 'before' ? spec.previous ?? spec.filename : spec.filename))
+      assert.equal(entry.sha256, digest(original))
+      assert.equal(entry.length, original.length)
+      assert.equal(entry.blob, createHash('sha1').update('blob ' + original.length + '\0').update(original).digest('hex'))
+      assert.equal(entry.mode, '100644')
+      assert.deepEqual(entry.frames.map(frame => frame.index), entry.frames.map((_, index) => index))
+    }
+  }
+  const frames = plan.inventory[1].before.frames
+  assert.deepEqual(frames.map(frame => frame.width), [48, 32, 16])
+  for (const frame of frames) {
+    assert.equal(frame.rgbaSha256, digest(pattern(frame.width)))
+    assert.equal(frame.sourceSha256, digest(dib(frame.width)))
+    assert.equal(frame.pngSha256, digest(png(frame.width)))
+  }
+  assert.doesNotMatch(JSON.stringify(plan), /public\/|src\/|base64|iVBOR|example-0|@@|old\\n/)
+  assert.throws(() => makeBatches(plan), /Unsupported/)
+  assert.throws(() => makeBatches({ entries: plan.inventory }), /Unsupported/)
+  assert.deepEqual(f.calls, [])
+})
+
+test('provider bindings change with either side, paths, non-first frames, other files and attempt evidence', async () => {
+  const specs = [...visualChanges, ...changes(1)]
+  const original = await inspect(fixture(specs))
+  const ids = new Set([original.changeId])
+  async function different(f, options) {
+    const plan = await inspect(f, options)
+    assert.equal(plan.state, 'blocked')
+    assert.ok(!ids.has(plan.changeId))
+    ids.add(plan.changeId)
+    for (const provider of ['codex', 'claude']) assert.notEqual(plan.bindings[provider], original.bindings[provider])
+    return plan
+  }
+  const edit = (i, change) => fixture(specs.map((spec, n) => n === i ? { ...spec, ...change } : spec))
+  const recompressed = await different(edit(0, { after: png(8, { level: 0 }) }))
+  assert.deepEqual(recompressed.inventory[0].after.frames[0].rgbaSha256, original.inventory[0].after.frames[0].rgbaSha256)
+  assert.notEqual(recompressed.inventory[0].after.sha256, original.inventory[0].after.sha256)
+  await different(edit(0, { filename: 'public/new.png' }))
+  await different(edit(3, { previous: 'public/prior.ico' }))
+  const changedFrame = ico([[48, dib(48)], [32, dib(32)], [16, dib(16, pattern(16, 17))]])
+  await different(edit(1, { before: changedFrame }))
+  await different(edit(3, { after: changedFrame }))
+  await different(edit(2, { before: png(8, { pixels: pattern(8, 5) }) }))
+  await different(edit(5, { after: 'different\n' }))
+  await different(fixture([...specs].reverse()))
+  const retry = fixture(specs)
+  retry.run.run_attempt++
+  await different(retry)
+  for (const options of [{ pending: 42 }, { jobs: [['verify (24)', 1024], ['verify (26)', 2026]] },
+    { policyId: digest('other-policy') }, { workflowDigest: digest('other-workflow') }]) {
+    await different(fixture(specs), options)
+  }
+})
+
+function mutate(bytes, pos, value) {
+  const copy = Buffer.from(bytes)
+  copy[pos] = value ?? (copy[pos] ^ 1)
+  return copy
+}
+
+for (const [name, ext, data] of [
+  ...rejectedImages,
+  ['damaged CRC', 'png', mutate(png(), 29)],
+  ['invalid zlib', 'png', png(8, { compressed: Buffer.of(1, 2, 3) })],
+  ['extra deflate data', 'png', png(8, { compressed: Buffer.concat([deflateSync(Buffer.alloc(264, 1)), Buffer.of(9)]) })],
+  ['inflation beyond declared size', 'png', png(1, { rows: Buffer.alloc(100000) })],
+  ['short decoded stream', 'png', png(8, { rows: Buffer.of(0, 1, 2) })],
+  ['invalid row filter', 'png', png(1, { rows: Buffer.of(5, 1, 2, 3, 255) })],
+  ['hidden RGB', 'png', png(2, { pixels: mutate(pattern(2), 3, 0) })],
+  ['all transparent', 'png', png(1, { pixels: Buffer.alloc(4) })],
+  ['private unknown chunk', 'png', png(8, { extra: [chunk('aaAa', Buffer.of(1))] })],
+  ['ICO overlap', 'ico', mutate(ico(), 34, 54)],
+  ['ICO count mismatch', 'ico', mutate(ico(), 4, 4)],
+  ['ICO aliased offset', 'ico', mutate(mutate(ico(), 34, 54), 35, 0)],
+  ['ICO header cut short', 'ico', ico().subarray(0, 22)],
+  ['ICO cursor header', 'ico', mutate(ico(), 2, 2)],
+  ['ICO PNG size mismatch', 'ico', ico([[16, png(32)]])],
+  ['ICO nested metadata', 'ico', ico([[16, png(16, { extra: [chunk('iTXt')] })]])],
+  ['ICO invalid mask', 'ico', mutate(ico(), 15085)],
+  ['ICO compressed DIB', 'ico', mutate(ico(), 54 + 16)],
+  ['ICO hidden header', 'ico', mutate(ico(), 54 + 32)],
+  ['ICO too many frames', 'ico', ico(Array.from({ length: 9 }, (_, i) => [i + 1, dib(i + 1)]))],
+  ['ICO disguised as PNG', 'png', ico()],
+]) {
+  test('offline inventory rejects either side: ' + name, async () => {
+    for (const side of ['before', 'after']) {
+      const spec = { filename: 'public/sample.' + ext, before: null, after: null, [side]: data }
+      const f = fixture([newPng, spec])
+      await assert.rejects(inspect(f), /^Error: Visual inspection blocked$/)
+      assert.deepEqual(f.calls, [])
+      assert.deepEqual(f.logs, [])
+    }
+  })
+}
+
+for (const [name, change] of Object.entries({
+  'absent old icon': f => { delete f.data['/git/blobs/' + f.files[1].sha] },
+  'absent new PNG': f => { delete f.data['/git/blobs/' + f.files[0].sha] },
+  'missing previous path': f => { delete f.files[3].previous_filename },
+  'unaccounted tree path': f => { gitFile(f.data, f.data[newTreePath].tree, 'public/unseen.png', png()) },
+  'malformed base64': f => { f.data['/git/blobs/' + f.files[0].sha].content += '!' },
+  'noncanonical padding': f => {
+    const blob = f.data['/git/blobs/' + f.files[0].sha]
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    blob.content = blob.content.slice(0, -2) + alphabet[alphabet.indexOf(blob.content.at(-2)) + 1] + '='
+  },
+  'array masquerading as a tree id': f => { f.data['/git/commits/' + base].tree.sha = [baseTree] },
+  'unexpected file change count': f => { f.files[0].changes = 1 },
+  'wrong hash': f => { f.data['/git/blobs/' + f.files[0].sha].content = mutate(png(), 20).toString('base64') },
+  'wrong file ID': f => { f.files[0].sha = other },
+  'truncated base tree': f => { f.data[oldTreePath].truncated = true },
+  'symlink': f => { f.data[newTreePath].tree[0].mode = '120000' },
+  'unexpected patch': f => { f.files[0].patch = 'offline-marker' },
+  'unexpected line count': f => { f.files[0].additions = f.pr.additions = 1 },
+  'incomplete listing': f => { f.data[pagePath(1)].pop() },
+  'wrong head tree': f => { f.data['/git/commits/' + head].tree.sha = other },
+})) {
+  test('visual coverage fails closed on ' + name, async () => {
+    const f = fixture(visualChanges)
+    change(f)
+    await assert.rejects(inspect(f), /Visual inspection blocked/)
+    await assert.rejects(runGate(f.options))
+    assert.deepEqual(f.calls, [])
+    assert.deepEqual(f.states, ['pending', 'error'])
+  })
+}
+
+test('the offline path cannot skip text, sensitive paths or old-name privacy checks', async () => {
+  for (const spec of [
+    { filename: 'public/b.png', previous: '.env.local', before: png(), after: png() },
+    { filename: 'public/c.png', previous: 'public/c.ico', before: ico(), after: png() },
+    { filename: 'unapproved/b.png', before: null, after: png() },
+    { filename: 'public/b.ico', previous: 'private/b.ico', before: ico(), after: ico() },
+    { filename: 'file.ts', after: 'password' + ' = "offline-marker"\n' },
+    { filename: 'x.svg', after: '<svg onload="offline-marker"></svg>\n' },
+    { filename: 'file.ts', patch: '@@ -1 +1 @@\n-old\n+contradiction' },
+    { filename: '.env.example', before: 'UNREVIEWED=offline-marker\n', after: 'VITE_APP_URL=\n' },
+    { filename: 'x.ts', before: protectedKeys[0] + '\n' },
+  ]) {
+    const f = fixture([newPng, spec])
+    await assert.rejects(inspect(f), /^Error: Visual inspection blocked$/)
+    await assert.rejects(runGate(f.options))
+    assert.deepEqual(f.calls, [])
+    assert.doesNotMatch(f.logs.join(' '), /offline-marker|UNREVIEWED|public\//)
+  }
+})
+
+test('missing, ambiguous and fake visual capability claims never enable review', async () => {
+  for (const options of [{ jobs: [] }, { pending: 0 }, { jobs: [['verify (24)', 1], ['verify (26)', 1]] },
+    { policyId: null }, { workflowDigest: 'untrusted' }]) await assert.rejects(inspect(fixture([newPng]), options))
+  const f = fixture([newPng])
+  const plan = await inspect(f)
+  Object.assign(f.options, { supportsVision: true, imageReceipts: plan.bindings, visualPlan: plan })
+  let submissions = 0
+  f.options.review = () => { submissions++; throw new Error('Unexpected review') }
+  await assert.rejects(runGate(f.options), /requires visual review/)
+  assert.equal(submissions, 0)
+  assert.deepEqual(f.states, ['pending', 'error'])
+  assert.deepEqual(f.calls, [])
+})
+
+test('visual bindings cannot be computed for uncertain PR identity or CI state', async () => {
+  for (const change of [
+    f => { f.pr.draft = true },
+    f => { f.run.pull_requests = [] },
+    f => { f.run.conclusion = 'cancelled' },
+    f => { f.run.repository = { full_name: 'unknown' } },
+    f => { f.run.head_sha = other },
+  ]) {
+    const f = fixture([newPng])
+    change(f)
+    await assert.rejects(inspect(f), /Visual inspection blocked/)
+  }
+})
+
+test('aggregate frame and pixel budgets are enforced across the whole change without sampling', async () => {
+  for (const [limit, data] of [[32, png()], [8, png(512)]]) {
+    const specs = Array.from({ length: limit + 1 }, (_, i) =>
+      ({ filename: 'public/a' + i + '.png', before: null, after: data }))
+    assert.equal((await inspect(fixture(specs.slice(0, limit)))).frameCount, limit)
+    await assert.rejects(inspect(fixture(specs)), /Visual inspection blocked/)
+  }
+})
+
+test('the decoder handles split data and every frame of a mixed ICO', () => {
+  const frames = decodeRaster('ico', ico([[16, png(16, { split: true })], [8, dib(8)]]))
+  assert.deepEqual(frames.map(frame => frame.evidence.encoding), ['png', 'dib32'])
+  for (const { png: bytes, evidence } of frames) {
+    assert.equal(evidence.rgbaSha256, digest(pattern(evidence.width)))
+    assert.equal(digest(bytes), evidence.pngSha256)
+    assert.deepEqual(bytes, png(evidence.width))
+  }
 })

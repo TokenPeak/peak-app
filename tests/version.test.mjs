@@ -80,7 +80,7 @@ test('a builder that starts before bind waits only for the same reservation and 
 test('concurrent same-source requests use CAS and create one deployment only', async () => {
   const fixture = makeFixture()
   const input = fixture.source()
-  const commands = [input, input, fixture.source(), fixture.source()]
+  const commands = [input, input, { ...input, requestId: 'concurrent-1' }, { ...input, requestId: 'concurrent-2' }]
   const results = await Promise.allSettled(commands.map(command => fixture.coordinator.stage(command)))
   assert.ok(fixture.state.conflicts > 0)
   assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
