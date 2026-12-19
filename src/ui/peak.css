@@ -314,6 +314,11 @@
   cursor: not-allowed;
 }
 
+.row:disabled {
+  color: var(--secondary);
+  cursor: not-allowed;
+}
+
 .primary:focus-visible,
 .tab:focus-visible,
 .row:focus-visible,
@@ -423,6 +428,30 @@
   font-size: 17px;
   font-weight: 500;
   line-height: 24px;
+}
+
+/* 钱包网络标签与提示：Figma 暂无对应设计（见 DESIGN.md 第 13 节），沿用现有色板。 */
+.network-tag {
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  font: 500 12px/18px var(--sans);
+  white-space: nowrap;
+}
+
+.network-tag.mainnet { background: var(--wash); color: var(--up); }
+.network-tag.testnet { background: var(--caution); color: var(--warn); }
+
+.network-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--caution);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 21px;
 }
 
 .detail {

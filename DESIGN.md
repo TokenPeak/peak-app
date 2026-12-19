@@ -136,7 +136,7 @@ Text styles (`7:2`, `8:88`):
 - **Direct text not replaced in Figma** (code follows the style, not these overrides):
   - The price `$103.00` on 07, 33 and 34 is still Inter Semi Bold 36 with no style; 02 and 08 use Display/Market price. Code uses Display/Market price in every phase.
   - On 11 the percentages are Manrope Regular 14 with no style, while the arrows and the market rows on 01 stay Data/Regular (Inter). Code uses Data/Regular for every market row.
-  - The digits in the time filter (“1分钟” to “1天”), “USD” and “© 2026 TokenPeak” on 16 are still Noto Sans SC; code keeps them in `--sans`.
+  - The digits in the time filter (“1分钟” to “1天”), “USD” and the copyright on 16 use Noto Sans SC (`--sans`). The footer (`120:3395`) appends a centered dot and the build version in the same 12/18 secondary text. The design value is an example. Local, dev and feature previews carry explicit labels.
 - The brand presentation boards use Roboto Mono and other fonts; they are for brand presentation only and do not enter the product UI.
 
 ## 4. Spacing
@@ -205,6 +205,7 @@ Text styles (`7:2`, `8:88`):
 | Peak / Order history `78:1980` | `.history` (`<table>`) | Addresses in Data/Mono. Direction shown by an icon with screen-reader text. |
 | Peak / Trade sheet `15:667` (Peak App component set `123:4191`) | `TradeSheet` in `RoundScreen` | Three steps: order, confirm, waiting for signature. Top radius 30, handle 36 × 4; the confirm step can go back to edit. The order step shows the available balance as a wallet icon plus “320.00 USDT”, and a 12/16 notice. The confirm step shows a 44 px pair with a direction badge, then 目标价 (target price), 轮期 (round period), 手续费 (fee), 预估收益 (estimated payout), 网络费 (network fee, with a USD estimate) and the full payout address with the first and last 6 characters in bold and a copy button. |
 | Peak / Asset pairs `12:181`, Pair 44 `119:3187` | `Pair` | Equal diameters, base coin first. Center distance 16 at diameter 24, 22 at diameter 34 and 29 at diameter 44, plus a 1.5 px ring in `--paper` (white in light mode), bound to color/paper. |
+| None (added in code, see 13) | `NetworkTag`, `WalletNetworkNotice` (`.network-tag`, `.network-notice`) | Wallet network. The tag is 20 tall, fully rounded, 12/18 Noto Sans SC 500: “主网” (mainnet) on `--wash` with `--up` text, “测试网” (testnet) on `--caution` with `--warn` text. The notice is a 12-radius block on `--caution` with 14/21 `--ink` text and `role="alert"`. |
 | Icon, Token (`7:362`, `58:874`) | `Icon`, `src/ui/assets.ts` | Only SVGs or PNGs provided by the design. One file is reused when the same glyph appears at different sizes; a separate file is saved only when the color differs. Single-color icons are registered in `iconColor` and painted through a mask (see 2). |
 
 ## 9. Interaction and motion
@@ -252,6 +253,11 @@ Text styles (`7:2`, `8:88`):
   - The sample quote covers only 100 USDT; for other amounts the fee and payout show “未知” (unknown).
 - **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
 - **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page shows the shortened `sampleAddress`, labeled “示例钱包地址” (sample wallet address) for screen readers; the connect entry point is `ConnectScreen`.
+- **Wallet network** (target set by `VITE_TON_NETWORK`, see README):
+  - Connected on the target network: the address chip and the payout card show a `NetworkTag`; the chip's screen-reader label ends with the network, for example “TON 测试网”.
+  - Wrong or unknown network: TON Connect rejects the wallet. The connect, my-wallet and payout pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). The address falls back to `sampleAddress`.
+  - Missing or invalid configuration: the notice reads “钱包网络配置缺失或无效，暂不能连接钱包。” and the connect page disables “连接钱包” and the “选择钱包” row.
+  - The connect page lists the target as a “网络” (network) row, for example “TON 主网”.
 - **Not covered**: every page uses static sample data with no async requests, so there are no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
 
 ## 11. Accessibility
@@ -274,7 +280,7 @@ Text styles (`7:2`, `8:88`):
 | 10 我的订单 (my orders) `4:81` | Orders | `OrdersScreen` | `#/orders` |
 | 11 选择交易对 (choose trading pair) `4:82` | Choose trading pair | `PairsScreen` | `#/pairs` |
 | 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |
-| 16 我的钱包 (my wallet) `4:87` | Explore tab; the market top-left entry | `MeScreen` | `#/me`, `#/settings` |
+| 16 我的 (profile) `4:87` | Explore tab and market top-left entry | `MeScreen` | `#/me`, `#/settings` |
 | 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |
 | 18 收款钱包 (payout wallet) `4:89` | Payout wallet | `PayoutScreen` | `#/payout` |
 | 19 预测规则 (prediction rules) `4:90` | Prediction rules | `RulesScreen` | `#/rules` |
@@ -318,3 +324,4 @@ Text styles (`7:2`, `8:88`):
 8. **Next-round draft (28)**: the divider is 310 wide, probably a mistake; code makes it full width. Frame 27 cannot be reached in the prototype; code reaches it by hash.
 9. **Icon description**: the component description says “Lucide · 20 px stroke”, but most icons are actually 22 px bold or filled glyphs. The lock icon of the Disabled button and the Loading icon were not exported, so disabled buttons in code have no icon.
 10. **Asset size**: `summit-mesh.svg` is 2.3 MB (769 KB gzipped), the original design export, unmodified.
+11. **Wallet network**: Figma has no network tag, network notice or “网络” row on 17. Code adds them with existing tokens: the tag reuses the wash/up and caution/warn pairs, the notice reuses the trade-sheet notice fill, and the row uses the website globe in a cream badge as on 16. The disabled “选择钱包” row uses secondary text.

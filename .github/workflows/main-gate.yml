@@ -1,0 +1,58 @@
+name: Peak release review
+
+on:
+  workflow_run:
+    workflows: ["Verify Peak"]
+    branches: [dev]
+    types: [requested, in_progress, completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  statuses: read
+
+# Require the App's commit status, never this job. This workflow runs on the default
+# branch and never checks out PR files, downloads artifacts or runs PR commands.
+concurrency:
+  # A rerun must be able to mark pending while an earlier pair of reviews is still running.
+  group: peak-main-review-${{ github.event.workflow_run.head_sha }}-${{ github.event.action == 'completed' && 'review' || 'invalidate' }}
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: >-
+      github.repository == 'TokenPeak/peak-app' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/verify.yml'
+    runs-on: ubuntu-latest
+    environment: peak-main-review
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/pr-gate
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify PR evidence and publish the App status
+        run: node scripts/pr-gate/main.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PEAK_VERIFY_SHA256: ${{ vars.PEAK_VERIFY_SHA256 }}
+          PEAK_CODEX_IMAGE: ${{ vars.PEAK_CODEX_IMAGE }}
+          PEAK_CLAUDE_IMAGE: ${{ vars.PEAK_CLAUDE_IMAGE }}
+          PEAK_CODEX_MODEL: ${{ vars.PEAK_CODEX_MODEL }}
+          PEAK_CLAUDE_MODEL: ${{ vars.PEAK_CLAUDE_MODEL }}
+          PEAK_REVIEW_TARGETS_SHA256: ${{ vars.PEAK_REVIEW_TARGETS_SHA256 }}
+          PEAK_APP_ID: ${{ vars.PEAK_APP_ID }}
+          PEAK_INSTALLATION_ID: ${{ vars.PEAK_INSTALLATION_ID }}
+          PEAK_APP_PRIVATE_KEY: ${{ secrets.PEAK_APP_PRIVATE_KEY }}
+          CODEX_API_KEY: ${{ github.event.action == 'completed' && secrets.CODEX_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ github.event.action == 'completed' && secrets.ANTHROPIC_API_KEY || '' }}

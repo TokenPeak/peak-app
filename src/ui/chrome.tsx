@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Quote } from '../sample.ts'
+import { getNetworkNotice, networkLabel } from '../network.ts'
+import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
 import { useNav } from '../nav.tsx'
@@ -82,17 +84,35 @@ export function PrimaryButton({
   children,
   onClick,
   tone = 'brand',
+  disabled,
 }: {
   children: ReactNode
   onClick: () => void
   tone?: 'brand' | 'tint'
+  disabled?: boolean
 }) {
   return (
     <div className="dock action-dock">
-      <button type="button" className={`primary ${tone}`} onClick={onClick}>
+      <button type="button" className={`primary ${tone}`} onClick={onClick} disabled={disabled}>
         {children}
       </button>
     </div>
+  )
+}
+
+/** 已连接钱包所在的 TON 网络（只在网络与本次构建的目标一致时显示）。 */
+export function NetworkTag({ network }: { network: TonNetwork }) {
+  return <span className={`network-tag ${network}`}>{networkLabel[network]}</span>
+}
+
+/** 网络配置无效或钱包网络不符时的提示；可正常连接时不渲染。 */
+export function WalletNetworkNotice({ state }: { state: WalletNetworkState }) {
+  const notice = getNetworkNotice(state)
+  if (!notice) return null
+  return (
+    <p className="network-notice" role="alert">
+      {notice}
+    </p>
   )
 }
 

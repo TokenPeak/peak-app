@@ -1,26 +1,34 @@
 import { useEffect, useRef } from 'react'
-import { useTonConnectModal, useTonWallet } from '@tonconnect/ui-react'
+import { useTonConnectModal, useTonConnectUI } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { BackButton, Phone, PrimaryButton } from '../ui/chrome.tsx'
+import { BackButton, Phone, PrimaryButton, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
+import { networkLabel, useWalletNetwork } from '../network.ts'
 
 export function ConnectScreen() {
   const { back } = useNav()
-  const wallet = useTonWallet()
+  const network = useWalletNetwork()
   const { open, close, state } = useTonConnectModal()
-  const wasConnected = useRef(wallet != null)
+  const [tonConnectUI] = useTonConnectUI()
+  const isConnected = network.status === 'connected'
+  const wasConnected = useRef(isConnected)
+  const mustDisconnect = network.status === 'mismatch' && network.isConnected
+  const canChooseWallet =
+    network.status === 'disconnected' || (network.status === 'mismatch' && !network.isConnected)
 
   useEffect(() => {
-    if (!wasConnected.current && wallet) back()
-  }, [wallet, back])
+    if (!wasConnected.current && isConnected) back()
+  }, [isConnected, back])
 
   function connect() {
-    if (wallet) {
-      back()
-      return
-    }
-    open()
+    if (isConnected) back()
+    else if (canChooseWallet) open()
+  }
+
+  function disconnect() {
+    // SDK 先清除本地会话再通知钱包；通知失败时页面也已回到未连接状态。
+    tonConnectUI.disconnect().catch(() => {})
   }
 
   // 钱包弹窗挂在页面之外，不随页面卸载；它打开时按 Telegram 顶栏返回，离开页面的同时关掉它。
@@ -31,7 +39,15 @@ export function ConnectScreen() {
 
   return (
     <Phone
-      dock={<PrimaryButton onClick={connect}>连接钱包</PrimaryButton>}
+      dock={
+        mustDisconnect ? (
+          <PrimaryButton onClick={disconnect}>断开钱包</PrimaryButton>
+        ) : (
+          <PrimaryButton onClick={connect} disabled={network.status === 'invalid-config'}>
+            {network.status === 'mismatch' ? '重新连接' : '连接钱包'}
+          </PrimaryButton>
+        )
+      }
     >
       <header className="topbar topbar-nav">
         <BackButton onClick={leave} />
@@ -50,8 +66,9 @@ export function ConnectScreen() {
             通过 <span>TON Connect</span> 验证当前钱包
           </p>
         </section>
+        <WalletNetworkNotice state={network} />
         <section className="card">
-          <button type="button" className="row" onClick={connect}>
+          <button type="button" className="row" onClick={connect} disabled={!isConnected && !canChooseWallet}>
             <span className="row-main">
               <span className="badge tint">
                 <Icon src={assets.iconWallet} size={20} />
@@ -63,6 +80,24 @@ export function ConnectScreen() {
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>
+          <div className="divider" />
+          <div className="row">
+            <span className="row-main">
+              <span className="badge cream">
+                <Icon src={assets.iconWebsite} size={24} />
+              </span>
+              网络
+            </span>
+            <span className="row-side">
+              {network.status === 'invalid-config' ? (
+                '配置无效'
+              ) : (
+                <>
+                  <span className="latin">TON</span> {networkLabel[network.target]}
+                </>
+              )}
+            </span>
+          </div>
           <div className="divider" />
           <div className="row">
             <span className="row-main">

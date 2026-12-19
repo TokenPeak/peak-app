@@ -1,0 +1,194 @@
+import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { parseVersion, requireCommit } from './version.ts'
+
+export function requireId(value, name) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error(`Invalid ${name}`)
+}
+
+export function requireDeploymentId(value) {
+  if (typeof value !== 'string' || !/^dpl_[A-Za-z0-9]+$/.test(value)) throw new Error('Invalid deployment ID')
+}
+
+export function ledgerBytes(ledger) {
+  return Buffer.from(JSON.stringify(ledger) + '\n')
+}
+
+// GitHub Contents uses Git blob IDs, not commit IDs. Keep the exact bytes for CAS.
+export function gitBlobSha(bytes) {
+  return createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex')
+}
+
+function makeChannel(current) {
+  requireDeploymentId(current)
+  return { current, releases: new Map(), promoted: new Set(), pending: null, active: null, latest: null }
+}
+
+export function makeLedger(initialVersion, scope, baseline) {
+  parseVersion(initialVersion)
+  requireDeploymentId(baseline.production)
+  requireDeploymentId(baseline.dev)
+  if (baseline.production === baseline.dev) throw new Error('Separate traffic baselines required')
+  return { schema: 2, initialVersion, scope, baseline, events: [] }
+}
+
+function makeReleaseState(ledger) {
+  const [major, minor, patch] = parseVersion(ledger.initialVersion)
+  const channels = { production: makeChannel(ledger.baseline.production), dev: makeChannel(ledger.baseline.dev) }
+  const attempts = new Map()
+  const deployments = new Map()
+  const operations = new Map()
+  let nextPatch = patch
+  let nextDev = 1
+
+  function apply(command, index) {
+    const { type, channel, commit, requestId, deploymentId, operationId } = command
+    if (channel !== 'dev' && channel !== 'production') throw new Error('Invalid release channel')
+    const state = channels[channel]
+    requireId(requestId, 'request ID')
+    const ticket = attempts.get(requestId)
+    if (ticket && ticket.channel !== channel) throw new Error('Conflicting request channel')
+
+    if (type === 'reserve') {
+      requireCommit(commit)
+      requireId(command.runId, 'verification run')
+      if (ticket) {
+        if (commit !== ticket.commit || command.runId !== ticket.runId) throw new Error('Conflicting request')
+        return null
+      }
+      if (state.pending || state.active) throw new Error('Resolve the outstanding request first')
+      let version = state.releases.get(commit)
+      if (version) {
+        if (state.latest?.commit !== commit || !['failed', 'canceled'].includes(state.latest.status)) {
+          throw new Error('Only a failed latest build may be retried')
+        }
+      } else {
+        if (!Number.isSafeInteger(nextPatch)) throw new Error('Patch number out of range')
+        const base = `${major}.${minor}.${nextPatch}`
+        version = channel === 'dev' ? `${base}-dev.${nextDev++}` : base
+        if (channel === 'production') {
+          nextPatch++
+          nextDev = 1
+        }
+        state.releases.set(commit, version)
+      }
+      const event = { type, channel, commit, version, requestId, runId: command.runId }
+      const reservation = { ...event, status: 'reserved', index }
+      state.active = state.latest = reservation
+      attempts.set(requestId, reservation)
+      return event
+    }
+
+    if (!ticket) throw new Error('Unknown reservation')
+    requireDeploymentId(deploymentId)
+    const identity = { channel, requestId, deploymentId }
+    if (type === 'bind') {
+      if (ticket.deploymentId === deploymentId) return null
+      if (state.active !== ticket || ticket.status !== 'reserved' || deployments.has(deploymentId) ||
+          Object.values(ledger.baseline).includes(deploymentId)) throw new Error('Invalid deployment binding')
+      ticket.deploymentId = deploymentId
+      ticket.status = 'building'
+      deployments.set(deploymentId, ticket)
+      return { type, ...identity }
+    }
+
+    if (deployments.get(deploymentId) !== ticket) throw new Error('Deployment does not match reservation')
+    if (type === 'build') {
+      const { status, digest } = command
+      if (!['ready', 'failed', 'canceled'].includes(status)) throw new Error('Not a terminal build state')
+      if (status === 'ready' ? !/^[a-f0-9]{64}$/.test(digest) : digest !== null) throw new Error('Invalid artifact digest')
+      if (ticket.status === status && ticket.digest === digest) return null
+      if (state.active !== ticket || ticket.status !== 'building') throw new Error('Conflicting build outcome')
+      Object.assign(ticket, { status, digest })
+      state.active = null
+      return { type, ...identity, status, digest }
+    }
+
+    if (ticket.status !== 'ready') throw new Error('Expected a verified artifact')
+    requireId(operationId, 'operation ID')
+    const operation = operations.get(operationId)
+    if (operation && operation.requestId !== requestId) throw new Error('Conflicting operation ID')
+    if (type === 'begin') {
+      const { action, previous, claimedAt } = command
+      if (operation) {
+        if (operation.action !== action) throw new Error('Conflicting action')
+        return null
+      }
+      if (state.active || state.pending) throw new Error('Resolve the outstanding request first')
+      if (previous !== state.current || previous === deploymentId) throw new Error('Traffic changed or already active')
+      if (!Number.isSafeInteger(claimedAt) || claimedAt <= 0) throw new Error('Invalid claim time')
+      if (action === 'promote') {
+        if (state.latest !== ticket) throw new Error('Stale release cannot be promoted')
+      } else if (action === 'rollback') {
+        if (channel !== 'production' || !state.promoted.has(deploymentId)) {
+          throw new Error('Rollback requires a previously live production deployment')
+        }
+      } else throw new Error('Invalid action')
+      const event = { type, ...identity, operationId, action, previous, claimedAt }
+      state.pending = { ...event, dispatched: false }
+      operations.set(operationId, state.pending)
+      return event
+    }
+    if (type === 'dispatch' && operation && state.pending === operation && !operation.dispatched) {
+      operation.dispatched = true
+      return { type, ...identity, operationId }
+    }
+    // Preview aliases lack the production lastAliasRequest audit record.
+    if (type === 'ack' && channel === 'dev' && operation?.dispatched &&
+        state.pending === operation && !operation.acknowledged) {
+      operation.acknowledged = true
+      return { type, ...identity, operationId }
+    }
+    if (type !== 'finish' || !operation?.dispatched || state.pending !== operation ||
+        (channel === 'dev' && !operation.acknowledged) ||
+        command.observedDeploymentId !== deploymentId) throw new Error('No matching pending traffic change')
+    state.current = deploymentId
+    state.promoted.add(deploymentId)
+    if (operation.action === 'rollback') state.latest = null
+    state.pending = null
+    return { type, ...identity, operationId, observedDeploymentId: deploymentId }
+  }
+  return { apply, channels, attempts, deployments, operations }
+}
+
+export function readLedger(ledger, initialVersion, scope) {
+  const expected = makeLedger(initialVersion, scope, ledger.baseline)
+  if (!Array.isArray(ledger.events) || !isDeepStrictEqual({ ...ledger, events: [] }, expected)) {
+    throw new Error('Unexpected ledger schema, scope or version series')
+  }
+  const state = makeReleaseState(ledger)
+  for (const [index, event] of ledger.events.entries()) {
+    if (!isDeepStrictEqual(state.apply(event, index), event)) throw new Error('Inconsistent release history')
+  }
+  // The revision recorded in provider metadata is the blob immediately after
+  // this reservation, never the latest mutable tip or a caller-provided hash.
+  function getTicket(requestId) {
+    const ticket = state.attempts.get(requestId)
+    if (!ticket) throw new Error('Unknown reservation')
+    const prefix = { ...ledger, events: ledger.events.slice(0, ticket.index + 1) }
+    return { ...ticket, ledgerBlobSha: gitBlobSha(ledgerBytes(prefix)) }
+  }
+  return { ...state, getTicket }
+}
+
+export async function readSnapshot(store) {
+  const { ledger, revision } = await store.read()
+  if (revision !== gitBlobSha(ledgerBytes(ledger))) throw new Error('Ledger blob does not match its contents')
+  return { ledger, revision, ...readLedger(ledger, store.initialVersion, store.scope) }
+}
+
+// Only an acknowledged conditional append can authorize a new external action.
+// A later observer can reconcile, but cannot resend, an uncertain side effect.
+export async function appendEvent(store, command) {
+  for (let retry = 0; retry < 12; retry++) {
+    const snapshot = await readSnapshot(store)
+    const event = snapshot.apply(command, snapshot.ledger.events.length)
+    if (!event) return false
+    const next = { ...snapshot.ledger, events: [...snapshot.ledger.events, event] }
+    const revision = await store.compareAndSwap(snapshot.revision, next)
+    if (revision === null) continue
+    if (revision !== gitBlobSha(ledgerBytes(next))) throw new Error('Unconfirmed ledger write')
+    return true
+  }
+  throw new Error('Release ledger contention limit reached')
+}

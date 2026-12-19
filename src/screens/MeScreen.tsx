@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { useTonAddress } from '@tonconnect/ui-react'
 import { sampleAddress } from '../sample.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { InfoButton, Lockup, Phone, TabBar } from '../ui/chrome.tsx'
+import { InfoButton, Lockup, NetworkTag, Phone, TabBar, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
+import { networkLabel, useWalletNetwork } from '../network.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
+
+declare const peakVersionLabel: string
 
 function shortAddress(address: string) {
   if (address.length <= 12) return address
@@ -58,7 +60,9 @@ function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; 
 
 export function MeScreen() {
   const { screen, push, tab } = useNav()
-  const address = useTonAddress()
+  const network = useWalletNetwork()
+  // 只有网络与目标一致的钱包才显示真实地址，否则回到示例地址。
+  const address = network.status === 'connected' ? network.address : ''
   const sampleWalletAddress = sampleAddress.join('')
   const walletAddress = address || sampleWalletAddress
   const openRules = () => push({ kind: 'rules' })
@@ -76,14 +80,20 @@ export function MeScreen() {
           <button
             type="button"
             className="address-chip"
-            aria-label={address ? `钱包地址 ${walletAddress}` : `示例钱包地址 ${walletAddress}`}
+            aria-label={
+              network.status === 'connected'
+                ? `钱包地址 ${walletAddress}，TON ${networkLabel[network.target]}`
+                : `示例钱包地址 ${walletAddress}`
+            }
             onClick={() => push({ kind: 'payout' })}
           >
             <Icon src={assets.tokenTon} size={19} />
             {shortAddress(walletAddress)}
+            {network.status === 'connected' && <NetworkTag network={network.target} />}
             <Icon src={assets.iconCaretMuted} size={13} />
           </button>
         </section>
+        <WalletNetworkNotice state={network} />
 
         <h2 className="section-label">设置</h2>
         <section className="card">
@@ -157,7 +167,7 @@ export function MeScreen() {
           <br />
           页面信息仅供参考，不构成投资建议。
         </p>
-        <p className="profile-note">© 2026 TokenPeak</p>
+        <p className="profile-note">© 2026 TokenPeak · {peakVersionLabel}</p>
       </div>
     </Phone>
   )
