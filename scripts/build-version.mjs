@@ -28,8 +28,9 @@ export async function resolveBuildVersion(config, env, request = fetch, wait = d
     throw new Error('Unexpected hosted environment or source branch')
   }
   requireCommit(commit)
-  if (environment === 'preview' && ref !== 'dev') {
-    if (env.PEAK_LEDGER_READ_TOKEN) throw new Error('Do not grant ledger access to feature previews')
+  // No numbered release exists until initialVersion is set, so dev and production builds are unnumbered too.
+  if (config.initialVersion === null || (environment === 'preview' && ref !== 'dev')) {
+    if (env.PEAK_LEDGER_READ_TOKEN) throw new Error('Do not grant ledger access to unnumbered builds')
     const base = config.initialVersion ?? config.localVersion
     return { version: base + '-preview.g' + commit.slice(0, 12), channel: 'preview', commit }
   }

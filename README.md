@@ -99,16 +99,17 @@ Run `npm run check` before handing off code. It calls `npm run build` once. Sour
 
 The profile footer, build log and `dist/version.json` come from the same build inputs. The page uses its embedded label, so switching back to a previous artifact also restores its label. The public JSON contains the version, channel and source commit SHA (null locally). Deployment IDs stay in the private release ledger.
 
-[release.config.json](release.config.json) separates the local example (`localVersion`) from the first production patch (`initialVersion`). The latter is intentionally unset. Configure a numeric `major.minor.patch` before initializing the ledger. Never replace an existing ledger with a seed. A different series requires a coordinated migration.
+[release.config.json](release.config.json) separates the local example (`localVersion`) from the first production patch (`initialVersion`). The latter is intentionally unset, so every Vercel build, including `dev` and `main`, uses the unnumbered preview label and needs no ledger. Setting it turns on numbered builds for `dev` and `main`, which then fail without a reservation. Configure a numeric `major.minor.patch` before initializing the ledger. Never replace an existing ledger with a seed. A different series requires a coordinated migration.
 
 | Source | Display | Allocation |
 | --- | --- | --- |
 | Local development and ordinary CI | `v<localVersion>-local（本地）` | None |
 | Preview from a feature branch | `v<base>-preview.g<short-sha>（预览）` | None. Uses the initial series or the local example if unset |
+| Any Vercel build while `initialVersion` is unset | `v<localVersion>-preview.g<short-sha>（预览）` | None |
 | Preview from `dev` | `v<next-patch>-dev.N（测试）` | Independent sequence for the next unallocated patch |
 | Production from `main` | `v<major.minor.patch>` | One patch per distinct source revision |
 
-**Numbered builds require a Git reservation and a deployment binding.** Neither production nor dev can use a locally supplied version. The builder reads the protected Git ledger using independent read-only authorization. It checks the full revision, branch, repository, project, team, policy digest and platform deployment ID. A direct build with a different ID fails even when its source matches. If the builder starts before the coordinator binds the ID it can wait five times for two seconds each, only for the same pending reservation. Conflicts, missing records and timeouts fail the build. The output check repeats the lookup. Feature previews and local checks need no release credentials.
+**Numbered builds require a Git reservation and a deployment binding.** Once `initialVersion` is set, neither production nor dev can use a locally supplied version. The builder reads the protected Git ledger using independent read-only authorization. It checks the full revision, branch, repository, project, team, policy digest and platform deployment ID. A direct build with a different ID fails even when its source matches. If the builder starts before the coordinator binds the ID it can wait five times for two seconds each, only for the same pending reservation. Conflicts, missing records and timeouts fail the build. The output check repeats the lookup. Feature previews and local checks need no release credentials.
 
 ### Release coordination
 

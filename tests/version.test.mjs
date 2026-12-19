@@ -14,6 +14,14 @@ test('local example and unnumbered previews never claim a release or fetch a led
   assert.equal(preview.commit, firstCommit)
   assert.equal((await resolveBuildVersion(config, env, offline)).version, '2.4.8-preview.gaaaaaaaaaaaa')
   await assert.rejects(resolveBuildVersion(config, { ...env, PEAK_LEDGER_READ_TOKEN: 'mock-reader' }, offline))
+  for (const hosted of [
+    { ...env, VERCEL_GIT_COMMIT_REF: 'dev' },
+    { ...env, VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main' },
+  ]) {
+    assert.deepEqual(await resolveBuildVersion(local, hosted, offline), preview)
+    await assert.rejects(resolveBuildVersion(local, { ...hosted, PEAK_LEDGER_READ_TOKEN: 'mock-reader' }, offline))
+    await assert.rejects(resolveBuildVersion(config, hosted, offline), /approved GitHub source branch/)
+  }
   for (const invalid of [null, '', '1.01.0', 'v1.2.3', '1.2.3-dev.1', '1.0.9007199254740992']) {
     assert.throws(() => parseVersion(invalid))
   }
