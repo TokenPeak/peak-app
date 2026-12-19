@@ -3,7 +3,7 @@ import type { Quote } from '../sample.ts'
 import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
 import { useNav } from '../nav.tsx'
-import type { TabName } from '../nav.tsx'
+import type { TabName } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 
 export function Phone({

@@ -229,7 +229,7 @@ Text styles (`7:2`, `8:88`):
 
 ## 10. States
 
-- **Order states**: one template (`OrderScreen`); order ids are registered in `orderIds` in `nav.tsx`:
+- **Order states**: one template (`OrderScreen`); order ids are registered in `orderIds` in `src/routes.ts`:
 
   | State | Circle fill / icon | Color | Frames | hash |
   | --- | --- | --- | --- | --- |
@@ -270,7 +270,7 @@ Text styles (`7:2`, `8:88`):
 | --- | --- | --- | --- |
 | 01 市场首页 (market home) `4:72` | Market | `MarketScreen` | `#/market` |
 | 02 本轮走势 (this round) `4:73`; 03–05, 12–14 trade sheet | Round and trade sheet | `RoundScreen` | `#/round/open` |
-| 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed` and others |
+| 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed`, `#/round/settling`, `#/round/closed-down`, `#/round/settling-down` |
 | 10 我的订单 (my orders) `4:81` | Orders | `OrdersScreen` | `#/orders` |
 | 11 选择交易对 (choose trading pair) `4:82` | Choose trading pair | `PairsScreen` | `#/pairs` |
 | 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |

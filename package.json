@@ -7,7 +7,11 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check": "npm run lint && npm test && npm run check:privacy && npm run check:docs && npm run build"
   },
   "dependencies": {
     "@tonconnect/ui-react": "^6.1.2",

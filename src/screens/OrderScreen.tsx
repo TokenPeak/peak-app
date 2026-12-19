@@ -3,7 +3,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { Detail, NavBar, Pair, PairName, Phone, PrimaryButton, SidePill } from '../ui/chrome.tsx'
 import type { Side, Tone } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
-import type { OrderId, Screen } from '../nav.tsx'
+import type { OrderId, Screen } from '../routes.ts'
 
 type Row = { k: string; v: string; tone?: Tone }
 

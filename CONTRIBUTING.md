@@ -28,7 +28,7 @@ This repository has no commit-message linter, Git hooks or release automation (n
 
 ## Verification and documentation
 
-For doc changes, check links, paths and Markdown, and check the diff for whitespace errors; for code changes, run `npm run lint` and `npm run build`. UI changes are also checked at a 390px viewport for layout, keyboard focus and the relevant states. There is no test script, so do not claim tests passed; for checks you could not run, state why and what they would have covered.
+For doc changes, check links, paths and Markdown, and check the diff for whitespace errors; for code changes, run `npm run check` on Node 24. UI changes are also checked at a 390px viewport for layout, keyboard focus and the relevant states. For checks you could not run, state why and what they would have covered.
 
 Changes to code ownership or engineering rules update AGENTS.md; changes to visual tokens, components or interaction contracts update DESIGN.md; changes to startup, configuration, feature boundaries or verification update README.md and the related examples. Check that links still work, and state why a doc needed no update.
 

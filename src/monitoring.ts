@@ -1,4 +1,4 @@
-import { screenFromHash, screenId } from './nav.tsx'
+import { screenFromHash, screenId } from './routes.ts'
 
 // 只保留应用认可的路由，避免将 Telegram 启动数据或任意输入作为 hash 上报。
 export function routeOnly<T extends string>({ type, url }: { type: T; url: string }) {

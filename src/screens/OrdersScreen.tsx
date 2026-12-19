@@ -1,7 +1,7 @@
 import { InfoButton, Pair, Phone, TabBar } from '../ui/chrome.tsx'
 import type { Tone } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
-import type { OrderId } from '../nav.tsx'
+import type { OrderId } from '../routes.ts'
 
 type OrderRow = { id: OrderId; time: string; amount: string; status: string; tone: Tone }
 

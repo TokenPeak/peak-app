@@ -23,7 +23,7 @@ The rules behind these boundaries are in [AGENTS.md](AGENTS.md#financial-data-an
 - `@tonconnect/ui-react` 6 for wallet connection.
 - `@vercel/analytics` 2 and `@vercel/speed-insights` 2 for page views and web vitals (see [Monitoring](#monitoring)).
 - Plain CSS with design tokens (`src/index.css`, `src/ui/peak.css`). No router, state, CSS, component, animation, i18n or test library.
-- Hash-based navigation implemented in `src/nav.tsx` and `src/NavProvider.tsx`.
+- Hash-based navigation uses `src/routes.ts`, `src/nav.tsx` and `src/NavProvider.tsx`.
 - Telegram Mini App support is limited to the native header back button: `src/telegram.ts` loads `telegram-web-app.js` before the first render (`index.html` only preloads it), and hands each page's back action to Telegram's BackButton (Bot API 6.1+), also while the trade sheet or the TON Connect modal is open; the sheet or modal closes as the page is left. The back button inside the trade sheet stays in the sheet and goes to its previous step. In an ordinary browser, or if the script fails or takes longer than 3 seconds, the pages keep their own back buttons.
 
 ## Requirements
@@ -62,16 +62,20 @@ Vite exposes only `VITE_`-prefixed variables to browser code, so treat every `VI
 
 | Command | What it does |
 | --- | --- |
+| `npm run check` | Run lint, offline tests, privacy and documentation checks, then build |
+| `npm test` | Run offline amount, route and monitoring tests with Node 24 |
+| `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
+| `npm run check:docs` | Check documented scripts, public variables, routes and local links |
 | `npm run dev` | Vite dev server on `0.0.0.0`, default port 5173 |
 | `npm run build` | `tsc -b` type check, then a production build into `dist/` |
 | `npm run lint` | ESLint over the project |
 | `npm run preview` | Serves the existing `dist/` build, default port 4173 (run `npm run build` first) |
 
-There is no test script. The build warns that the main chunk is larger than 500 kB, which is a known warning caused by the TON Connect UI. No deployment configuration, CI workflow or release automation exists in this repository; the build output in `dist/` is plain static files.
+Use Node 24 for the offline tests and checks. The build warns that the main chunk is larger than 500 kB, which is a known warning caused by the TON Connect UI. No deployment configuration, CI workflow or release automation exists in this repository; the build output in `dist/` is plain static files.
 
 ## Screens and routes
 
-Navigation uses the URL hash. Unknown or invalid hashes fall back to the market screen.
+Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen.
 
 | Hash | Screen |
 | --- | --- |
@@ -100,7 +104,8 @@ public/               Files published as-is (favicon, manifest icon)
 src/
   main.tsx            Entry point; starts the Telegram integration, mounts TonConnectUIProvider
   App.tsx             Page dispatch (Shell)
-  nav.tsx             Screen types, hash parsing, useNav
+  routes.ts           Screen types, hash parsing and screen IDs
+  nav.tsx             Navigation context and useNav
   NavProvider.tsx     Navigation stack
   theme.ts            Light/dark theme switching and persistence
   telegram.ts         Telegram native back button

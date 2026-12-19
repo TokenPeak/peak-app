@@ -6,7 +6,7 @@ import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { sampleAddress, sampleBalance } from '../sample.ts'
 import { useNav } from '../nav.tsx'
-import type { RoundPhase, Screen } from '../nav.tsx'
+import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 
 type Round = {
