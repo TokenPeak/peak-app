@@ -203,7 +203,7 @@ What this repository controls, and what it does not:
 - `document.referrer`: this is the address of the previous page, and that page's own policy decides how much of it arrives. Vercel lists the referrer among the Web Analytics fields, and `beforeSend` is documented only for the URL, so this repository does not filter it. A previous page of this app passes on only its origin.
 - Other fields: Vercel's hosted scripts are not in the npm packages. According to Vercel's docs (read 2026-12-19), Web Analytics also records location, device, operating system and browser, and identifies visitors by a hash of the request; Speed Insights also records network speed, device, operating system, browser and country.
 
-The app changes screens with `history.replaceState`. Whether Web Analytics counts those changes as separate page views is not confirmed.
+The app uses `history.replaceState` to update the hash when switching screens. `Shell` passes `<Analytics />` a `route` derived only from the known screen ID and a fixed `path` of `/`. Deployment verification is still pending. On Vercel, check whether automatic tracking is disabled, whether Web Analytics records exactly one page view on initial load and on each screen ID change, and whether the dashboard lists the routes as separate pages.
 
 ## Known limitations
 

@@ -54,7 +54,13 @@ function Shell() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [id])
-  return <Page key={id} />
+  return (
+    <>
+      <Page key={id} />
+      {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
+      {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
+    </>
+  )
 }
 
 export default function App() {
@@ -64,12 +70,7 @@ export default function App() {
         <Shell />
       </NavProvider>
       {/* 开发模式下两个组件会从 va.vercel-scripts.com 加载调试脚本，只在生产构建（含 Vercel Preview）中挂载。 */}
-      {import.meta.env.PROD && (
-        <>
-          <Analytics beforeSend={routeOnly} />
-          <SpeedInsights beforeSend={routeOnly} />
-        </>
-      )}
+      {import.meta.env.PROD && <SpeedInsights beforeSend={routeOnly} />}
     </>
   )
 }
