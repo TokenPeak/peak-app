@@ -45,6 +45,79 @@
   height: 36px;
 }
 
+/* 00 / 登录 · 方案 1。844px 高时三处弹性留白分别为 168、82、81px。 */
+.login {
+  --ink: var(--login-word);
+  --brand: var(--action);
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px;
+  background: linear-gradient(var(--login-from), var(--login-to));
+  color: var(--login-title);
+  text-align: center;
+  color-scheme: light;
+}
+
+.login::before,
+.login::after { content: ''; }
+.login::before { flex: 168 0 0px; min-height: max(24px, env(safe-area-inset-top)); }
+.login::after { flex: 81 0 0px; min-height: max(24px, env(safe-area-inset-bottom)); }
+
+.login .lockup {
+  width: 112px;
+  margin-right: 8px;
+  box-sizing: border-box;
+  padding-left: 0.65px;
+}
+
+.login-visual {
+  position: relative;
+  width: min(299px, 100%, 36svh);
+  margin-top: 36px;
+}
+
+.login-visual img { width: 100%; height: auto; }
+
+/* 175:6992 的路径框 55 × 29.464 不含描边。以原始 SVG 的完整描边框定位。 */
+.login-coin {
+  --brand: var(--white);
+  position: absolute;
+  left: 47.1572%;
+  top: 54.7599%;
+  max-width: 21.2415%;
+  max-height: 12.7012%;
+  transform: translate(-50%, -50%);
+}
+
+.login h1 {
+  margin: 11px 0 0;
+  font: 500 24px/32px var(--sans);
+}
+
+.login-notice {
+  flex: 82 0 0px;
+  min-height: 48px;
+  display: grid;
+  align-items: center;
+  margin: 0;
+  font: 500 14px/20px var(--sans);
+}
+
+.login .primary:disabled {
+  color: var(--white);
+  background: var(--action);
+  cursor: wait;
+}
+
+.login-terms {
+  margin: 29px 0 0;
+  color: var(--login-caption);
+  font: 500 12px/18px var(--sans);
+}
+
 .icon-button {
   width: 44px;
   height: 44px;
@@ -208,8 +281,14 @@
 
 .profile h1 {
   margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
   font: 400 17px/24px var(--sans);
 }
+
+.profile .link { margin: 0; }
+.profile .link:disabled { color: var(--secondary); cursor: wait; }
 
 .profile-note {
   margin: 0;

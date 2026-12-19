@@ -64,6 +64,8 @@ function setRejectedNetwork(network: WalletNetwork | null) {
   listeners.forEach((listener) => listener())
 }
 
+const readRejectedNetwork = () => rejectedNetwork
+
 function subscribeRejection(listener: () => void) {
   listeners.add(listener)
   return () => {
@@ -111,6 +113,6 @@ export function getWalletNetworkState(
 export function useWalletNetwork(): WalletNetworkState {
   const wallet = useTonWallet()
   const address = useTonAddress()
-  const rejected = useSyncExternalStore(subscribeRejection, () => rejectedNetwork)
+  const rejected = useSyncExternalStore(subscribeRejection, readRejectedNetwork, readRejectedNetwork)
   return getWalletNetworkState(targetNetwork, wallet && { chain: wallet.account.chain, address }, rejected)
 }

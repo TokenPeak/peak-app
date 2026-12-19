@@ -175,6 +175,8 @@ Text styles (`7:2`, `8:88`):
 ## 7. Layout
 
 - Frames are 390 × 844. In code, `.phone` is `min(100%, 390px)` wide and centered, on an outer `--smoke` background.
+- [Login option 1](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) uses the same light gradient in both themes. At 390 × 844 the lockup starts at (135, 168), the 299 px blank illustration at (45.5, 240), the heading at y = 550, the 358 × 52 button at (16, 664) and the terms at y = 745. The separate white mark uses the existing `logo-mark.svg` mask. Its center is (186.5, 403.732) including the stroke. The illustration and mask scale together on narrow screens.
+- The login illustration is capped at 36svh. At 320 × 568 this leaves a 204.48 px square for the artwork and keeps the 52 px button and 12/18 terms text unchanged. Allow scrolling when larger text or safe areas require more room.
 - Top bar heights:
   - Top-level pages 65–68.
   - Second-level pages `.topbar-nav` 62.
@@ -184,7 +186,7 @@ Text styles (`7:2`, `8:88`):
   - Second-level pages use `PrimaryButton` (358 × 52).
   - The round screen uses two direction buttons (173 × 52 each, 12 apart).
   - Every sticky bottom area includes `env(safe-area-inset-bottom)`.
-- No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The pages still show only sample data and request no real transaction or signature.
+- No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The trade preview uses samples and requests no real transaction or signature.
 
 ## 8. Components
 
@@ -226,7 +228,7 @@ Text styles (`7:2`, `8:88`):
 - Automatic transitions in the prototype:
   - **Kept**: sealed → settling (10 s) → settlement result (5 s), to demo the sample order.
   - **Not implemented**: after 3 s of waiting for the signature, automatically moving to “链上确认中” (confirming on chain), because that would simulate a wallet signature that never happened.
-- TonConnect's `sendTransaction` and signing APIs are never called. “验证收款钱包” (verify payout wallet) and “领取至原收款钱包” (claim to the original payout wallet) only switch to sample pages.
+- Order claims remain sample navigation. Only the authenticated wallet binding flow requests a TON Connect ownership proof. No transfer is requested.
 
 ## 10. States
 
@@ -258,13 +260,18 @@ Text styles (`7:2`, `8:88`):
   - Wrong or unknown network: TON Connect rejects the wallet. The connect, my-wallet and payout pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). The address falls back to `sampleAddress`.
   - Missing or invalid configuration: the notice reads “钱包网络配置缺失或无效，暂不能连接钱包。” and the connect page disables “连接钱包” and the “选择钱包” row.
   - The connect page lists the target as a “网络” (network) row, for example “TON 主网”.
-- **Not covered**: every page uses static sample data with no async requests, so there are no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
+- **Not covered**: market, round and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
+- **Initial login** (only with a configured member API; otherwise the app opens without it) — The start button invokes the existing Telegram login operation once per attempt. Its accessible name stays stable while it is busy and disabled. Keep the shared `Loading` status mounted outside the button and update its text when a request starts. Announce failures above the button and keep the requested destination until the session is ready. The consent text describes the button through `aria-describedby`. Opening either document is blocked until approved destinations are available. The rules screen is a placeholder.
+- **Profile** — Both routes share one in-memory session. Use the local avatar and a wrapping nickname. The service check is independent of login.
+- **Saved wallets** — Show full raw addresses or explicit unbound states. A missing response has a retry action. No sample wallet fills a profile.
+- **Ownership proof** — Select the wallet role, check the TON network, explicitly connect and approve the proof, then verify the full address before confirming the change. A receiving wallet requires a different payment wallet. Show cancellation, network errors, expiry and rejection separately. An uncertain result permits a read-back only. Success requires a confirmed write or matching saved address. Existing accepted orders retain their original addresses. These states extend the static artboards.
 
 ## 11. Accessibility
 
 - Every clickable element is a `<button>`. Icon-only buttons have an `aria-label`. Each page has exactly one `h1`; on the market page the `h1` is visible to screen readers only.
 - New interactive elements join the `:focus-visible` rule group in `peak.css`. For full-width rows inside cards, the focus ring is drawn inside.
 - Hit areas are at least 44 × 44. The 30 px tall “5 分钟” (5 minutes) tag uses a pseudo-element to enlarge its hit area.
+- Login terms use `--login-caption` (#60606D) in place of the artboard's #6B6B78 so contrast stays above 4.5:1 across the gradient.
 - Combinations below WCAG AA (computed from the original Figma values; per AGENTS.md they need design confirmation):
   - `--hint` on white is 4.37:1 (chart axes, the slash in trading pairs).
   - `--down` on `--blush` is 4.37:1 (bearish tag).
@@ -274,6 +281,7 @@ Text styles (`7:2`, `8:88`):
 
 | Frame | Page | Code | hash |
 | --- | --- | --- | --- |
+| 00 登录 · 方案 1 `175:6957` | First screen until signed in | `LoginScreen` | Session state before routing |
 | 01 市场首页 (market home) `4:72` | Market | `MarketScreen` | `#/market` |
 | 02 本轮走势 (this round) `4:73`; 03–05, 12–14 trade sheet | Round and trade sheet | `RoundScreen` | `#/round/open` |
 | 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed`, `#/round/settling`, `#/round/closed-down`, `#/round/settling-down` |
@@ -282,10 +290,10 @@ Text styles (`7:2`, `8:88`):
 | 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |
 | 16 我的 (profile) `4:87` | Explore tab and market top-left entry | `MeScreen` | `#/me`, `#/settings` |
 | 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |
-| 18 收款钱包 (payout wallet) `4:89` | Payout wallet | `PayoutScreen` | `#/payout` |
+| 18 收款钱包 (payout wallet) `4:89` | Payout wallet (sample); saved payment and receiving wallets after login | `PayoutScreen`; `MemberWalletsScreen` | `#/payout` |
 | 19 预测规则 (prediction rules) `4:90` | Prediction rules | `RulesScreen` | `#/rules` |
 | 28 下轮草稿 (next-round draft) `8:555` | Next round | `DraftScreen` | `#/draft` |
-| 29 / 30 `8:556`, `8:557` | Payout wallet verification | `VerifyScreen` | `#/verify`, `#/verified` |
+| 29 / 30 `8:556`, `8:557` | Payout wallet verification (sample); wallet binding after login | `VerifyScreen`; `BindWalletScreen` | `#/verify`, `#/verified` |
 
 `71:11586` (demo exploration draft) is not implemented.
 

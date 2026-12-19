@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import ts from 'typescript'
 
 const walletActions = new Set(['sendTransaction', 'sendTransfer', 'signTransaction', 'signData', 'signMessage', 'tonProof'])
+// A wallet ownership proof belongs only to the member binding flow. It cannot move funds.
+const proofFiles = new Set(['src/tonProof.ts', 'src/walletFlow.ts'])
 const secretKey = /^VITE_.*(?:SECRET|PRIVATE_KEY|PASSWORD|PASSWD|TOKEN|API_?KEY|MNEMONIC|SEED|CREDENTIAL|SIGNING|ACCESS_?KEY)/i
 const monitoringComponents = new Map([
   ['@vercel/analytics/react', 'Analytics'],
@@ -46,7 +48,7 @@ function checkSource(file) {
     if (ts.isFunctionDeclaration(node) && node.name?.text === 'TradeSheet') inTradeSheet = true
     if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) {
       const name = node.text
-      if (walletActions.has(name)) report(node, `Static demo cannot use ${name}.`)
+      if (walletActions.has(name) && !(name === 'tonProof' && proofFiles.has(file))) report(node, `Static demo cannot use ${name}.`)
       if (secretKey.test(name)) report(node, 'Secret-like VITE_ names are forbidden in browser code.')
       if (inTradeSheet && ['setTimeout', 'setInterval', 'signed', 'confirming'].includes(name)) {
         report(node, 'TradeSheet must wait for the user and cannot simulate signing.')

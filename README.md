@@ -1,6 +1,6 @@
 # Peak App
 
-Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. This repository holds a **static prototype** of the Peak App screens, built from the Peak App and Peak Design Figma files with sample data. The UI is in Simplified Chinese; the project docs are in English.
+Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles and TON wallet binding use a separately configured HTTP service. The UI is in Simplified Chinese; the project docs are in English.
 
 The package is private and the repository has no license file. Its npm package version is independent of the [application version](#application-version).
 
@@ -8,9 +8,9 @@ The package is private and the repository has no license file. Its npm package v
 
 - All prices, balances, rounds, pools and orders are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
 - By the project owner's decision, the preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag. It is still a static sample with no real transactions.
-- There is no backend, no remote data and no real price feed; the app source makes no `fetch` or WebSocket calls.
+- This repository contains no backend and no real price feed. Member login and wallet binding call a separate HTTP service and are off until it is configured (see [Member login and wallet binding](#member-login-and-wallet-binding)). While off, the app opens without login, shows the sample profile and wallets, and the app source sends no requests of its own.
 - Wallet connection is real but read-only, and only on the TON network set in `VITE_TON_NETWORK` (see [Wallet network](#wallet-network)): the connect page opens the TON Connect modal, and the my-wallet and payout pages show the connected address with its network. When no wallet is connected, or the wallet is on another network, both pages show `sampleAddress`.
-- No transaction or signature is ever requested. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`; payout wallet verification only switches to a sample result page. The copy button on the confirm step writes the full sample payout address to the clipboard.
+- No transaction is ever requested. With the member service configured, the user can approve a TON Connect ownership proof to save a wallet address; it cannot move funds. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`; without the member service, payout wallet verification only switches to a sample result page. The copy button on the confirm step writes the full sample payout address to the clipboard.
 - Sealed round pages advance on demo timers taken from the Figma prototype: to settling after 10 s, then to a sample order result after 5 s. These do not reflect real settlement.
 - Amounts are compared as integer cents (`bigint`) via `src/amount.ts`, not as floating point. Values without sample data are shown as “未知” (unknown).
 - Never enter a mnemonic or private key anywhere in this app.
@@ -48,8 +48,33 @@ Configuration is read from environment variables. Copy `.env.example` to `.env` 
 | --- | --- | --- |
 | `VITE_APP_URL` | empty | Public app URL, without a trailing slash, used for the TON Connect manifest. When empty, the current page origin is used, which suits a browser-extension wallet on the same machine. Wallets on a real phone need a public HTTPS URL, for example `https://peak.example.com`. |
 | `VITE_TON_NETWORK` | none (wallet connection disabled) | The only TON network a wallet may connect on: `mainnet` or `testnet`. See [Wallet network](#wallet-network). |
+| `VITE_PEAK_ENV` | empty | Explicit `test` or `production` target |
+| `VITE_API_ORIGIN` | empty | Exact approved HTTPS API origin without a trailing slash |
+| `VITE_PEAK_EXPIRY_FORMAT` | empty | Confirmed positive integer login expiry in `unix-seconds` or `unix-milliseconds` |
+| `VITE_PEAK_PROFILE_FIELDS` | empty | Comma-separated top-level keys for member ID and nickname, in order |
+| `VITE_PEAK_WALLET_FIELDS` | empty | Comma-separated keys for payment and receiving raw addresses, in order. Only explicit null denotes an unbound address |
+| `VITE_TON_PROOF_DOMAIN` | empty | Exact server-approved hostname matching the app, without scheme, port or wildcard |
+| `VITE_PEAK_PAYLOAD_FIELD` | empty | Top-level challenge key, or `$` for a confirmed direct string |
+| `VITE_TON_PUBLIC_CHALLENGE` | empty | Set `true` only after confirming the challenge is an opaque public nonce suitable for a wallet link |
 
-Vite exposes only `VITE_`-prefixed variables to browser code, so treat every `VITE_` variable as public. Never put secrets in them.
+All `VITE_` inputs are public. Never configure a bot token, signing secret, launch data, member token, wallet proof or signature here. Use separate deployment scopes. The runtime checks the complete tuple and actual page origin in [apiConfig.ts](src/apiConfig.ts).
+
+| Scope | App | Network | API |
+| --- | --- | --- | --- |
+| Preview on branch `dev`, target `test` | `https://app.tokenpeak.online` | `testnet` | Candidate `https://api.tokenpeak.online`. Leave unset until the service operator confirms the instance and network |
+| Production, target `production` | `https://app.tokenpeak.io` | `mainnet` | Unknown. Production remains disabled until a verified origin is added to the allowlist and configured |
+
+The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) advertises an HTTP server. Do not use it or follow redirects. DNS and HTTPS documentation availability do not establish the API environment. Confirm the response shapes, expiry unit, unbound representation, challenge lifetime, exact signing allowlist and CORS support for each origin, JSON and the Authorization header. A field mapping only supports the shapes above. Tests supply synthetic names and values.
+
+### Member login and wallet binding
+
+1. Confirm the environment first. Without a complete configuration there is no login screen and the app shows its sample profile and wallet pages. With one, every route stays behind the login screen. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser, pressing the start button shows guidance and sends no login request.
+2. In the test Mini App, the account owner chooses 使用 Telegram 开始 on the initial screen. The existing session sends the raw launch string only in the JSON body of `POST /api/auth/telegram`. The server validates its signature and 24-hour freshness and can create or update a member. Only HTTP 200 with numeric code 0 can succeed. HTTP 401 takes priority over sample bodies. The UI never displays raw server errors.
+3. A valid login allows `GET /api/me` and `GET /api/ton/wallets` with the in-memory Bearer token. The profile's null token and zero expiry leave the login deadline unchanged. A 401, expiry, page exit or reset clears the session. The local avatar avoids unapproved image requests. The optional 检查服务连接 action only accepts `GET /api/ping` with data equal to `ok`. It proves neither login nor database access.
+4. Open 收款钱包, select the intended role, check the network and explicitly disconnect a previous connection if needed. After choosing to connect and prove ownership, the app requests `GET /api/ton/proof-payload`. A fresh challenge is usable once and locally limited to 15 minutes from request start. The owner approves the proof in their wallet and returns to Peak. A receiving wallet must differ from the saved payment wallet.
+5. Check the complete address and role, then explicitly confirm to submit `POST /api/ton/payment-wallet` or `POST /api/ton/receiving-wallet`. This changes the saved address. Only the service verifies the signature and key ownership. On an uncertain write use 刷新钱包核对结果, without resending a proof. If login expires, log back in and inspect saved addresses before attempting a new change.
+
+[TON Connect links and QR codes](https://github.com/ton-blockchain/ton-connect/blob/main/spec/deeplinks.md) encode the connect request, including the challenge. They must contain no login credentials, returned signatures or launch URL. The [HTTP bridge](https://github.com/ton-blockchain/ton-connect/blob/main/spec/bridge.md) carries encrypted responses. The app uses the standard wallet picker with return strategy `none`, so a manual switch back may be necessary on mobile. With the member service configured, SDK analytics, persistent connection storage and automatic restoration are disabled, and a Vite transform suppresses SDK diagnostics and launch caching for the installed ESM modules. Builds without `VITE_PEAK_ENV` keep the standard SDK behavior. Recheck those internals on upgrade.
 
 ### Wallet network
 
@@ -152,7 +177,7 @@ Run `node --test tests/integration/release.test.mjs` separately for offline Vite
 
 ## Screens and routes
 
-Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen.
+Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen. [Login option 1](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) has no separate URL: with a configured member service it covers every route until the session is ready, and the requested route opens after login.
 
 | Hash | Screen |
 | --- | --- |
@@ -165,8 +190,8 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/pairs` | Choose trading pair |
 | `#/draft` | Next-round draft |
 | `#/connect` | Connect wallet |
-| `#/payout` | Payout wallet |
-| `#/verify`, `#/verified` | Payout wallet verification (sample) |
+| `#/payout` | Payout wallet (sample), or the saved payment and receiving wallets after login |
+| `#/verify`, `#/verified` | Payout wallet verification (sample), or wallet binding after login, where the hash cannot establish success |
 | `#/rules` | Prediction rules |
 
 The mapping from Figma frames to screens and order states is in [DESIGN.md](DESIGN.md#12-page-inventory).
@@ -194,6 +219,11 @@ src/
   sample.ts           Shared sample data
   amount.ts           Amount validation and cents conversion
   network.ts          Target TON network, wallet chain checks and network notices
+  apiConfig.ts        Environment and response field checks
+  memberApi.ts        HTTPS member and TON endpoints
+  memberSession.ts    In-memory session, cancellation and expiry
+  tonProof.ts         TON Connect response validation
+  walletFlow.ts       Wallet discovery, proof and confirmation
   index.css           Design tokens and global reset
   screens/            One file per page
   ui/                 Shared shell and controls, icons, component styles
@@ -224,7 +254,7 @@ The app uses `history.replaceState` to update the hash when switching screens. `
 - Light is the default theme. The “深色模式” (dark mode) switch on `#/me` and `#/settings` switches the whole app and the TON Connect modal to dark mode and remembers the choice in this browser's `localStorage`. Figma has no dark artboards, so some parts are adapted in code; see [DESIGN.md](DESIGN.md#13-unconfirmed-items-and-discrepancies).
 - Three text/background pairs taken from Figma fall just below WCAG AA contrast; see [DESIGN.md](DESIGN.md#11-accessibility).
 - `src/assets/peak/summit-mesh.svg` is 2.3 MB (the original design export).
-- There are no loading or error states yet, because no data is fetched.
+- The static trading screens remain independent of the member and wallet APIs. Browser, device, CORS and wallet interoperability require separate owner-led verification.
 
 - TON Connect reports no network change during a session. If the user switches networks in the wallet after connecting, the app keeps the network checked at connection time until the wallet reconnects; future transaction requests must carry the target network so the wallet refuses a mismatch (see [AGENTS.md](AGENTS.md#financial-data-and-secrets-boundary)).
 
@@ -272,7 +302,7 @@ Each patch batch and the final pass use two parallel CLI calls. Pairs run sequen
 
 ### Special files
 
-- Only the root `.env.example` can use the public-template policy. Both complete versions must contain only approved guidance, blank lines and unique literal settings. `VITE_APP_URL` may be empty or the documented example HTTPS origin. `VITE_TON_NETWORK` may be empty, mainnet or testnet. Reviewers receive normalized labels, never raw defaults or comments. Unknown comments, substitutions, duplicate keys and unapproved values block. Review new guidance independently before extending the allowlist.
+- Only the root `.env.example` can use the public-template policy. Both complete versions must contain only approved guidance, blank lines and unique literal settings. `VITE_APP_URL` may be empty or the documented example HTTPS origin. `VITE_TON_NETWORK` may be empty, mainnet or testnet. The member login settings must stay empty. Reviewers receive normalized labels, never raw defaults or comments. Unknown comments, substitutions, duplicate keys and unapproved values block. Review new guidance independently before extending the allowlist.
 - Sensitive paths, suspected credentials, non-UTF-8 content, symlinks, executable changes, LFS pointers, unknown formats, raster images and other unsupported binaries block the entire review. This includes deletions and old rename paths. There is no visual or manual approval bypass. Simple SVGs are reviewed as source only. Suspicious active or external SVG content blocks. The release credential policy blocks even literal mentions of the three protected release token names in ordinary files, including either side of a diff. This can also block documentation or changes to old fixtures. Only the closed public template grammar and exact secret references in the inactive release draft get special handling. Pattern checks cannot certify arbitrary text as secret-free. Keep secrets out of source and approve the disclosure boundary before enabling any live reviewer.
 
 ### Offline PNG and ICO experiment

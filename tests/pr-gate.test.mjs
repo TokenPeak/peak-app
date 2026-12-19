@@ -824,6 +824,8 @@ for (const [name, line] of [
   ['duplicate placeholder', '# PEAK_RELEASE_SCOPE=\n# PEAK_RELEASE_SCOPE='],
   ['comment suffix', '# PEAK_RELEASE_BASELINE= '],
   ['unapproved public host', 'VITE_APP_URL=https://other.example.com'],
+  ['populated member setting', 'VITE_PEAK_ENV=test'],
+  ['duplicate member setting', 'VITE_API_ORIGIN=\nVITE_API_ORIGIN='],
 ]) {
   test('template rejects ' + name + ' without forwarding anything', async () => {
     const f = fixture([{ ...template, after: line + '\n' }])

@@ -1,5 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { apiConfig } from '../apiConfig.ts'
+import { ping } from '../memberApi.ts'
 import { sampleAddress } from '../sample.ts'
+import type { Wallets } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, NetworkTag, Phone, TabBar, WalletNetworkNotice } from '../ui/chrome.tsx'
@@ -58,7 +61,55 @@ function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; 
   )
 }
 
-export function MeScreen() {
+function ServiceCheck() {
+  const [state, setState] = useState<'idle' | 'loading' | 'responded' | 'error'>('idle')
+  const request = useRef<AbortController | null>(null)
+  useEffect(() => () => request.current?.abort(), [])
+
+  async function checkService() {
+    if (request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setState('loading')
+    const result = await ping(apiConfig, controller.signal)
+    if (controller.signal.aborted) return
+    request.current = null
+    setState(result === 'responded' ? result : 'error')
+  }
+
+  const isBusy = state === 'loading'
+  const notice = { idle: '', loading: '检查中…', responded: '服务已响应', error: '未收到正常响应，可重试' }
+  return (
+    <button type="button" className="row" disabled={isBusy} aria-busy={isBusy} onClick={checkService}>
+      <span className="row-main">检查服务连接</span>
+      <span className="row-side" role="status">{notice[state]}</span>
+    </button>
+  )
+}
+
+function MemberAddress({ wallets, onClick }: { wallets: Wallets | null; onClick: () => void }) {
+  const address = wallets?.payment
+  return (
+    <button
+      type="button"
+      className="address-chip"
+      aria-label={address ? `付款钱包地址 ${address}` : '查看钱包'}
+      onClick={onClick}
+    >
+      <Icon src={assets.tokenTon} size={19} />
+      {address ? shortAddress(address) : wallets ? '未绑定付款钱包' : '查看钱包'}
+      <Icon src={assets.iconCaretMuted} size={13} />
+    </button>
+  )
+}
+
+function receivingLabel(wallets: Wallets | null) {
+  if (!wallets) return '查看'
+  return wallets.receiving ? shortAddress(wallets.receiving) : '未绑定'
+}
+
+/** 没有 member 时是静态示例：昵称和地址都不是真实资料。 */
+export function MeScreen({ member }: { member?: { nickname: string; wallets: Wallets | null } }) {
   const { screen, push, tab } = useNav()
   const network = useWalletNetwork()
   // 只有网络与目标一致的钱包才显示真实地址，否则回到示例地址。
@@ -66,6 +117,7 @@ export function MeScreen() {
   const sampleWalletAddress = sampleAddress.join('')
   const walletAddress = address || sampleWalletAddress
   const openRules = () => push({ kind: 'rules' })
+  const openWallets = () => push({ kind: 'payout' })
 
   return (
     <Phone dock={<TabBar current={screen.kind === 'settings' ? null : 'me'} />}>
@@ -76,8 +128,8 @@ export function MeScreen() {
       <div className="phone-body profile-body">
         <section className="profile">
           <Icon src={assets.avatar} size={64} />
-          <h1><span className="sr-only">我的设置，</span>昵称</h1>
-          <button
+          <h1><span className="sr-only">我的设置，</span>{member ? <bdi>{member.nickname}</bdi> : '昵称'}</h1>
+          {member ? <MemberAddress wallets={member.wallets} onClick={openWallets} /> : <button
             type="button"
             className="address-chip"
             aria-label={
@@ -85,13 +137,13 @@ export function MeScreen() {
                 ? `钱包地址 ${walletAddress}，TON ${networkLabel[network.target]}`
                 : `示例钱包地址 ${walletAddress}`
             }
-            onClick={() => push({ kind: 'payout' })}
+            onClick={openWallets}
           >
             <Icon src={assets.tokenTon} size={19} />
             {shortAddress(walletAddress)}
             {network.status === 'connected' && <NetworkTag network={network.target} />}
             <Icon src={assets.iconCaretMuted} size={13} />
-          </button>
+          </button>}
         </section>
         <WalletNetworkNotice state={network} />
 
@@ -105,13 +157,13 @@ export function MeScreen() {
 
         <h2 className="section-label">资金</h2>
         <section className="card">
-          <button type="button" className="row" onClick={() => push({ kind: 'payout' })}>
+          <button type="button" className="row" onClick={openWallets}>
             <span className="row-main">
               <RowIcon src={assets.iconWalletGreen} tone="wash" size={20} />
               收款钱包
             </span>
             <span className="row-side">
-              同付款地址
+              {member ? receivingLabel(member.wallets) : '同付款地址'}
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>
@@ -159,6 +211,7 @@ export function MeScreen() {
           <StaticRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" />
           <div className="divider" />
           <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
+          {member && <><div className="divider" /><ServiceCheck /></>}
         </section>
 
         {/* Draft disclaimer copy from the current design. */}

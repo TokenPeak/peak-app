@@ -6,6 +6,18 @@ import { resolveBuildVersion } from './scripts/build-version.mjs'
 
 const APP_NAME = 'Peak'
 
+// Analytics opt-out leaves raw proof debug logs and launch-parameter caching enabled.
+// Only transform these installed ESM modules. Fail closed if their storage code changes.
+export function protectTonConnect(code: string, id: string) {
+  const module = /\/node_modules\/@tonconnect\/(sdk\/lib\/esm|ui\/lib)\/index\.mjs(?:\?|$)/.exec(id)
+  if (!module) return
+  const sanitized = module[1] === 'sdk/lib/esm'
+    ? code.replace(/\w+\.setItem\(LAUNCH_PARAMS_STORAGE_KEY, JSON\.stringify\(initParams\)\)/, 'void 0')
+    : code.replace('return localStorage;', 'return InMemoryStorage.getInstance();')
+  if (sanitized === code) throw new Error('Review TON Connect storage guards before upgrading')
+  return sanitized.replace(/\bconsole\.(?:log|debug|warn|error)\(/g, '(() => {})(')
+}
+
 function manifestBody(origin: string) {
   return JSON.stringify(
     {
@@ -80,11 +92,14 @@ export default defineConfig(async ({ mode }) => {
   if (networkError) throw new Error(networkError)
 
   const buildVersion = await resolveBuildVersion(readVersionConfig(), process.env)
+  // 只有接入会员接口的构建才有登录数据，其余构建的 SDK 保持原样。
+  const hasMemberApi = !!env.VITE_PEAK_ENV
   return {
     define: { peakVersionLabel: JSON.stringify(formatVersionLabel(buildVersion)) },
     plugins: [
       react(),
       tonconnectManifest(appUrl),
+      hasMemberApi && { name: 'tonconnect-privacy', enforce: 'pre', transform: protectTonConnect },
       {
         name: 'peak-build-version',
         apply: 'build',
@@ -102,6 +117,11 @@ export default defineConfig(async ({ mode }) => {
         },
       },
     ],
+    // Dev must run the same privacy transform as the production build.
+    optimizeDeps: hasMemberApi ? {
+      exclude: ['@tonconnect/ui-react', '@tonconnect/ui', '@tonconnect/sdk'],
+      include: ['classnames', 'deepmerge', 'ua-parser-js'],
+    } : {},
     server: {
       cors: true,
     },

@@ -8,6 +8,10 @@ import { useNav } from '../nav.tsx'
 import type { TabName } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 
+export function Loading({ children }: { children: ReactNode }) {
+  return <span role="status" aria-atomic="true">{children}</span>
+}
+
 export function Phone({
   children,
   dock,

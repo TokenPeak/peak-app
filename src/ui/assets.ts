@@ -1,5 +1,6 @@
 import logoMark from '../assets/peak/logo-mark.svg'
 import logoWord from '../assets/peak/logo-word.svg'
+import loginVisual from '../assets/peak/login-visual-1-blank.png'
 import tokenTon from '../assets/peak/token-ton.png'
 import tokenUsdt from '../assets/peak/token-usdt.svg'
 import tokenSol from '../assets/peak/token-sol.svg'
@@ -75,6 +76,7 @@ import confirmDown from '../assets/peak/confirm-down.svg'
 export const assets = {
   logoMark,
   logoWord,
+  loginVisual,
   tokenTon,
   tokenUsdt,
   tokenSol,
