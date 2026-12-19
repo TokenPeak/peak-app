@@ -1,0 +1,248 @@
+{
+  "cases": [
+    {
+      "condition": "normal",
+      "files": 1,
+      "id": "one-file"
+    },
+    {
+      "condition": "normal",
+      "files": 34,
+      "id": "multi-34"
+    },
+    {
+      "condition": "in_progress",
+      "files": 2,
+      "id": "waiting-ci"
+    },
+    {
+      "condition": "failed",
+      "files": 2,
+      "id": "failed-ci"
+    },
+    {
+      "condition": "veto",
+      "files": 2,
+      "id": "veto-codex"
+    },
+    {
+      "condition": "veto-final",
+      "files": 34,
+      "id": "veto-claude-final"
+    },
+    {
+      "condition": "pending-offline",
+      "files": 2,
+      "id": "initial-write-unavailable"
+    },
+    {
+      "condition": "platform-unavailable",
+      "files": 2,
+      "id": "missing-platform"
+    },
+    {
+      "condition": "receipt-lost",
+      "files": 2,
+      "id": "ack-lost"
+    },
+    {
+      "condition": "evidence-after-t1",
+      "files": 2,
+      "id": "before-confirm-outage"
+    },
+    {
+      "condition": "confirmation-offline",
+      "files": 2,
+      "id": "publisher-unavailable"
+    },
+    {
+      "condition": "final-jobs",
+      "files": 2,
+      "id": "final-ci-unavailable"
+    },
+    {
+      "condition": "new-version-t2",
+      "files": 34,
+      "id": "before-consume-revision"
+    },
+    {
+      "condition": "consumer-offline",
+      "files": 2,
+      "id": "consumer-offline"
+    }
+  ],
+  "changes": [
+    {
+      "after": "new1\n",
+      "before": "old1\n",
+      "file": "src/notes-1.ts"
+    },
+    {
+      "after": "new2\n",
+      "before": "old2\n",
+      "file": "src/notes-2.ts"
+    },
+    {
+      "after": "new3\n",
+      "before": "old3\n",
+      "file": "src/notes-3.ts"
+    },
+    {
+      "after": "new4\n",
+      "before": "old4\n",
+      "file": "src/notes-4.ts"
+    },
+    {
+      "after": "new5\n",
+      "before": "old5\n",
+      "file": "src/notes-5.ts"
+    },
+    {
+      "after": "new6\n",
+      "before": "old6\n",
+      "file": "src/notes-6.ts"
+    },
+    {
+      "after": "new7\n",
+      "before": "old7\n",
+      "file": "src/notes-7.ts"
+    },
+    {
+      "after": "new8\n",
+      "before": "old8\n",
+      "file": "src/notes-8.ts"
+    },
+    {
+      "after": "new9\n",
+      "before": "old9\n",
+      "file": "src/notes-9.ts"
+    },
+    {
+      "after": "new10\n",
+      "before": "old10\n",
+      "file": "src/notes-10.ts"
+    },
+    {
+      "after": "new11\n",
+      "before": "old11\n",
+      "file": "src/notes-11.ts"
+    },
+    {
+      "after": "new12\n",
+      "before": "old12\n",
+      "file": "src/notes-12.ts"
+    },
+    {
+      "after": "new13\n",
+      "before": "old13\n",
+      "file": "src/notes-13.ts"
+    },
+    {
+      "after": "new14\n",
+      "before": "old14\n",
+      "file": "src/notes-14.ts"
+    },
+    {
+      "after": "new15\n",
+      "before": "old15\n",
+      "file": "src/notes-15.ts"
+    },
+    {
+      "after": "new16\n",
+      "before": "old16\n",
+      "file": "src/notes-16.ts"
+    },
+    {
+      "after": "new17\n",
+      "before": "old17\n",
+      "file": "src/notes-17.ts"
+    },
+    {
+      "after": "new18\n",
+      "before": "old18\n",
+      "file": "src/notes-18.ts"
+    },
+    {
+      "after": "new19\n",
+      "before": "old19\n",
+      "file": "src/notes-19.ts"
+    },
+    {
+      "after": "new20\n",
+      "before": "old20\n",
+      "file": "src/notes-20.ts"
+    },
+    {
+      "after": "new21\n",
+      "before": "old21\n",
+      "file": "src/notes-21.ts"
+    },
+    {
+      "after": "new22\n",
+      "before": "old22\n",
+      "file": "src/notes-22.ts"
+    },
+    {
+      "after": "new23\n",
+      "before": "old23\n",
+      "file": "src/notes-23.ts"
+    },
+    {
+      "after": "new24\n",
+      "before": "old24\n",
+      "file": "src/notes-24.ts"
+    },
+    {
+      "after": "new25\n",
+      "before": "old25\n",
+      "file": "src/notes-25.ts"
+    },
+    {
+      "after": "new26\n",
+      "before": "old26\n",
+      "file": "src/notes-26.ts"
+    },
+    {
+      "after": "new27\n",
+      "before": "old27\n",
+      "file": "src/notes-27.ts"
+    },
+    {
+      "after": "new28\n",
+      "before": "old28\n",
+      "file": "src/notes-28.ts"
+    },
+    {
+      "after": "new29\n",
+      "before": "old29\n",
+      "file": "src/notes-29.ts"
+    },
+    {
+      "after": "new30\n",
+      "before": "old30\n",
+      "file": "src/notes-30.ts"
+    },
+    {
+      "after": "new31\n",
+      "before": "old31\n",
+      "file": "src/notes-31.ts"
+    },
+    {
+      "after": "new32\n",
+      "before": "old32\n",
+      "file": "src/notes-32.ts"
+    },
+    {
+      "after": "new33\n",
+      "before": "old33\n",
+      "file": "src/notes-33.ts"
+    },
+    {
+      "after": "new34\n",
+      "before": "old34\n",
+      "file": "src/notes-34.ts"
+    }
+  ],
+  "schema": "p01-fixtures-v1",
+  "synthetic": true
+}
