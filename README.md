@@ -107,7 +107,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 | `npm test` | Offline Node tests for amounts, routes, monitoring, wallet networks, release coordination and the PR gate |
 | `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
 | `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest and icons |
-| `npm run check:docs` | Compare commands, routes and public variable names with the docs and check local links |
+| `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format |
 | `npm run check:dist` | Validate the existing `dist/` HTML, JS/CSS links, manifests, icons and version against the build inputs |
 | `npm run preview` | Serves the existing `dist/` build, default port 4173 (run `npm run build` first) |
 
@@ -125,6 +125,8 @@ Run `npm run check` before handing off code. It calls `npm run build` once. Sour
 The profile footer, build log and `dist/version.json` come from the same build inputs. The page uses its embedded label, so switching back to a previous artifact also restores its label. The public JSON contains the version, channel and source commit SHA (null locally). Deployment IDs stay in the private release ledger.
 
 [release.config.json](release.config.json) separates the local example (`localVersion`) from the first production patch (`initialVersion`). The latter is intentionally unset, so every Vercel build, including `dev` and `main`, uses the unnumbered preview label and needs no ledger. Setting it turns on numbered builds for `dev` and `main`, which then fail without a reservation. Configure a numeric `major.minor.patch` before initializing the ledger. Never replace an existing ledger with a seed. A different series requires a coordinated migration.
+
+**Planned, not enabled:** CI/CD is to choose a major, minor or patch increment from the actual impact of a change, and no increment for docs-only changes. The [semantic versioning design](CONTRIBUTING.md#semantic-versioning) defines the rules. The table below describes the current code, which only increments the patch number.
 
 | Source | Display | Allocation |
 | --- | --- | --- |
@@ -201,6 +203,7 @@ The mapping from Figma frames to screens and order states is in [DESIGN.md](DESI
 ```text
 index.html            Entry HTML; loads the Google Fonts used by the UI and preloads Telegram's Mini App script
 vite.config.ts        Vite config and the TON Connect manifest plugin
+CHANGELOG.md          Notable changes by version
 release.config.json   Starting release series and example for local builds
 .env.example          Environment variable reference
 public/               Files published as-is (favicon set, site.webmanifest, TON Connect icon)
@@ -262,6 +265,7 @@ The app uses `history.replaceState` to update the hash when switching screens. `
 
 - [AGENTS.md](AGENTS.md): engineering rules for AI agents and human contributors.
 - [CONTRIBUTING.md](CONTRIBUTING.md): commit message format and verification.
+- [CHANGELOG.md](CHANGELOG.md): notable changes, with unreleased work first.
 - [DESIGN.md](DESIGN.md): design specification with Figma sources, tokens, components, states and unconfirmed items.
 - [CLAUDE.md](CLAUDE.md): Claude Code entry point; imports AGENTS.md.
 

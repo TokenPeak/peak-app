@@ -28,6 +28,42 @@ Before committing, check the staged diff and the candidate subject, and commit o
 
 Check commit format and length manually. The [release coordinator](README.md#release-coordination) is separate from PR verification. Ordinary builds and tests do not write to Git, tag releases or deploy.
 
+## Changelog
+
+Record each change that users or integrators notice under `Unreleased` in [CHANGELOG.md](CHANGELOG.md), in the same change. Leave out changes that only touch docs, tests or CI. The changelog is public, so never include credentials, personal data, private hosts or unannounced plans.
+
+- Write one plain sentence per entry under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` or `Security`. State what is off by default or not yet verified. Start each `Changed` entry with an [impact marker](#semantic-versioning).
+- When a numbered production release is confirmed live, move its entries to `## x.y.z - YYYY-MM-DD` below an empty `Unreleased` section, using the released version. Do not list `dev` or preview versions.
+- `npm run check:docs` checks the structure, dates and version order. It rejects any released version while `initialVersion` in [release.config.json](release.config.json) is unset. It cannot tell whether a version was deployed or an entry is missing.
+
+Today the changelog never sets a version or starts a release. Its groups are the planned input for [semantic versioning](#semantic-versioning).
+
+## Semantic versioning
+
+**Status: target design, not enabled.** Nothing allocates a production version today. `initialVersion` is unset, the release workflow is an inactive draft, and every hosted build shows an unnumbered preview label. The current [ledger code](scripts/release.mjs) can only raise the patch number. It gives each new revision a number, even for a docs-only commit, and does not read the changelog. Do not set `initialVersion` or activate the draft to try these rules.
+
+The target follows [Semantic Versioning 2.0.0](https://semver.org/). CI/CD, never a person or a commit subject, derives the next production version from what changed since the live production release. The highest impact applies once per release.
+
+| Actual effect on users or integrators | Changelog entry | Version |
+| --- | --- | --- |
+| Incompatible: they must act, or something they rely on stops working, such as a link, saved setting, required configuration or supported flow | `Removed`, or an entry in any group starting `**Breaking:**` | Major |
+| Compatible new capability or deprecation | `Added`, `Deprecated`, or `Changed` starting `**Feature:**` | Minor |
+| Compatible bug or security fix | `Fixed`, `Security`, or `Changed` starting `**Fix:**` | Patch |
+| Published files change with no observable difference, such as a pure refactor | `Changed` starting `**Internal:**` | None. It ships with the next release |
+| Only docs, tests, CI or other files that are not published | None | None |
+
+`Changed` says nothing about compatibility, so it has no default level. Each entry there needs exactly one of the four markers. Other groups need no marker. They accept `**Breaking:**`, or a marker that matches their own level. A missing, repeated, misplaced or contradictory marker is an error, as is the same unreleased text listed at two levels.
+
+Classify by compatibility and behavior, not by the commit type or the word "refactor". A refactor that fixes a bug is a patch, one that adds a capability is a minor change, and one that breaks an existing use is a major change. Use the markers now so that entries need no rewrite later. `npm run check:docs` does not check them yet.
+
+An implementation must meet these conditions before activation is considered:
+
+- **Fail closed.** Published files changed without a new entry, an edited or missing released entry, an unclear impact level or unreadable evidence blocks the release. None of them defaults to a patch.
+- **Idempotent.** Repeating a request, retrying a failed build or adding a docs-only commit to an unreleased candidate never consumes another number.
+- **Safe under concurrency.** The classification is tied to the live release it was compared with and is written in the same conditional ledger update. A changed live release rejects it. Numbers never go down or repeat, including after a rollback.
+
+Activation also needs the separate [release controls](README.md#before-any-live-use).
+
 ## Verification and documentation
 
 For docs, run `npm run check:docs` and check the diff for whitespace errors. For code, run `npm run check` to exercise the full build gate. For UI changes, also check layout, keyboard focus and relevant states at 390px. Report any checks you could not run.

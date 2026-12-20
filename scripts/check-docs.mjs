@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { checkChangelog } from './changelog.mjs'
+import { readVersionConfig } from './version.ts'
 import { orderIds, pageNames, roundPhases, tabNames } from '../src/routes.ts'
 
 const errors = []
 const documents = new Map()
-for (const file of ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'DESIGN.md', 'CLAUDE.md']) {
+for (const file of ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'DESIGN.md', 'CLAUDE.md', 'CHANGELOG.md']) {
   documents.set(file, readFileSync(file, 'utf8').replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, ''))
 }
 
@@ -68,6 +70,10 @@ const designRoutes = [...design.matchAll(/^ *\|.*?\| (`#\/[^|]+)\|$/gm)]
   .flatMap(([, cell]) => [...cell.matchAll(/`#\/([^`]+)`/g)].map(match => match[1]))
 checkInventory('README.md routes', routes, readmeRoutes)
 checkInventory('DESIGN.md routes', routes, designRoutes)
+
+for (const error of checkChangelog(documents.get('CHANGELOG.md'), readVersionConfig().initialVersion)) {
+  errors.push('CHANGELOG.md: ' + error)
+}
 
 if (errors.length) {
   console.error(errors.join('\n'))

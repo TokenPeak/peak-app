@@ -1,0 +1,22 @@
+# Changelog
+
+Notable changes to Peak App, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). See [how to update it](CONTRIBUTING.md#changelog).
+
+There is no numbered release yet. The deployed sites show [unnumbered preview versions](README.md#application-version).
+
+## Unreleased
+
+### Added
+
+- Market, round, orders, trading pair, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
+- Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network.
+- Telegram member login and payment and receiving wallet binding. Both stay off until the member service is configured.
+- Dark mode switch that remembers the choice in the browser and also applies to the TON Connect window.
+- Telegram's native back button for page navigation inside the Mini App.
+- Version label in the profile footer and `version.json` in each build.
+- Page view and performance monitoring through Vercel in production builds, limited to known routes.
+
+### Fixed
+
+- Unknown or malformed links are checked before a screen opens.
+- Moving between screens is reported as a page view. This still needs verification on a Vercel deployment.
