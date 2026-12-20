@@ -4,14 +4,12 @@ import type { Trend } from '../market.ts'
 import type { MarketPair } from '../marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
 import { Loading, Pair, TokenMark } from './chrome.tsx'
-import type { Tone } from './chrome.tsx'
 import { getToken } from './tokens.ts'
 
-const trendTone: Record<Trend, Tone> = { up: 'up', down: 'down', flat: 'muted', unknown: 'muted' }
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
 const trendLabel: Record<Trend, string> = { up: '上涨', down: '下跌', flat: '持平', unknown: '涨跌' }
 
-/** 24 小时涨跌：箭头、颜色和读屏文字共同表达方向。 */
+/** 仅未使用的 PairScreen 引用。24 小时涨跌：箭头、颜色和读屏文字共同表达方向。 */
 export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Record<Trend, string> }) {
   const trend = getTrend(pair.change)
   return (
@@ -23,41 +21,53 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
   )
 }
 
-/** 报价行（Figma Peak / Market row）：hasPair 为交易对样式，否则为单币样式。 */
-function MarketRow({ pair, hasPair, onClick }: { pair: MarketPair; hasPair?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className="market-row" onClick={onClick}>
-      {hasPair && pair.quote === 'USDT' ? <Pair base={pair.base} size={34} /> : <TokenMark symbol={pair.base} size={34} />}
+/** 报价行（Figma Peak / Market row）：hasPair 为交易对样式，否则为单币样式。没有行情时价格为 --，没有 onClick 时为静态行。 */
+function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: MarketPair; hasPair?: boolean; onClick?: () => void }) {
+  const body = (
+    <>
+      {hasPair ? <Pair base={base} size={34} /> : <TokenMark symbol={base} size={34} />}
       <span className="quote">
         <span>
-          <b>{hasPair ? `${pair.base} / ${pair.quote}` : pair.base}</b>
-          <small>{getToken(pair.base)?.name ?? `${pair.base} / ${pair.quote}`}</small>
+          <b>{hasPair ? `${base} / USDT` : base}</b>
+          <small>{getToken(base)?.name}</small>
         </span>
         <span className="end">
-          <b>{formatPrice(pair.price)}</b>
-          <small className={`tone-${trendTone[getTrend(pair.change)]}`}>
-            <Change pair={pair} />
-          </small>
+          <b>{formatPrice(pair?.price)}</b>
+          {/* 原设计此处为本轮涨跌，接口只有 24 小时涨跌，不能代替。 */}
+          <small className="tone-muted">--</small>
         </span>
       </span>
+    </>
+  )
+  return onClick ? (
+    <button type="button" className="market-row" onClick={onClick}>
+      {body}
     </button>
+  ) : (
+    <div className="market-row">{body}</div>
   )
 }
 
-export function MarketList({ label, pairs, hasPair, onOpen }: {
+/** 始终显示原设计的 USDT 交易对；行情按币种填入，加载中、失败或接口未提供时行和布局不变。 */
+export function MarketList({ label, bases, pairs, hasPair, getAction }: {
   label: string
+  bases: string[]
   pairs: MarketPair[]
   hasPair?: boolean
-  onOpen: (code: string) => void
+  /** 返回该行的点击操作，没有则为静态行。 */
+  getAction: (pair?: MarketPair) => (() => void) | undefined
 }) {
   return (
     <section className="card list" aria-label={label}>
-      {pairs.map((pair, index) => (
-        <div key={pair.code}>
-          {index > 0 && <div className="list-divider" />}
-          <MarketRow pair={pair} hasPair={hasPair} onClick={() => onOpen(pair.code)} />
-        </div>
-      ))}
+      {bases.map((base, index) => {
+        const pair = pairs.find((item) => item.base === base && item.quote === 'USDT')
+        return (
+          <div key={base}>
+            {index > 0 && <div className="list-divider" />}
+            <MarketRow base={base} pair={pair} hasPair={hasPair} onClick={getAction(pair)} />
+          </div>
+        )
+      })}
     </section>
   )
 }
@@ -68,7 +78,7 @@ const failureText = {
   error: '行情加载失败，请检查网络后重试',
 }
 
-/** 行情请求的加载、失败和空数据提示；有数据且不为空时只渲染 children。 */
+/** 仅未使用的 PairScreen 引用。行情请求的加载、失败和空数据提示；有数据且不为空时只渲染 children。 */
 export function MarketContent<T>({ query, empty, children }: {
   query: MarketQuery<T>
   /** 返回空数据提示，不为空时返回 null。 */
@@ -76,7 +86,7 @@ export function MarketContent<T>({ query, empty, children }: {
   children: (data: T) => ReactNode
 }) {
   const { result, isLoading, reload } = query
-  const message = !result || (isLoading && result.status !== 'ready') ? '行情加载中…'
+  const message = !result || (isLoading && result.status !== 'ready') ? '行情同步中'
     : result.status === 'ready' ? empty(result.data) : failureText[result.status]
   if (message === null && result?.status === 'ready') return children(result.data)
   return (

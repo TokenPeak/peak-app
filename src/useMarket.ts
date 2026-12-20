@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { marketOrigin } from './apiConfig.ts'
-import { getCandleWindow } from './market.ts'
+import { getCandleWindow, getMinuteWindow } from './market.ts'
 import { loadCandles, loadPair, loadPairs } from './marketApi.ts'
 import type { MarketResult } from './marketApi.ts'
 
@@ -32,8 +32,8 @@ function useMarketQuery<T>(load: Load<T> | null): MarketQuery<T> {
 
 const loadAll = (signal: AbortSignal) => loadPairs(marketOrigin, signal)
 
-export function usePairs() {
-  return useMarketQuery(loadAll)
+export function usePairs(isEnabled = true) {
+  return useMarketQuery(isEnabled ? loadAll : null)
 }
 
 export function usePair(code: string) {
@@ -46,3 +46,20 @@ export function useCandles(code: string, updatedAt: number | null, seconds: numb
     loadCandles(marketOrigin, code, getCandleWindow(updatedAt, seconds), signal), [code, updatedAt, seconds])
   return useMarketQuery(load)
 }
+
+/** 本轮走势的行情：未指定交易对时取列表第一个，有最新 K 线时间后再读取最近 1 分钟 K 线。 */
+export function useRoundMarket(chosen: { code: string; base: string; quote: string } | undefined, isEnabled: boolean) {
+  const pairs = usePairs(isEnabled && !chosen)
+  const selected = chosen ?? (pairs.result?.status === 'ready' ? pairs.result.data[0] : undefined)
+  const code = selected?.code
+  const { result } = useMarketQuery(useMemo(() => (isEnabled && code
+    ? (signal: AbortSignal) => loadPair(marketOrigin, code, signal) : null), [isEnabled, code]))
+  const data = result?.status === 'ready' ? result.data : undefined
+  const updatedAt = data?.updatedAt
+  const { result: candles } = useMarketQuery(useMemo(() => (code && updatedAt
+    ? (signal: AbortSignal) => loadCandles(marketOrigin, code, getMinuteWindow(updatedAt), signal) : null),
+  [code, updatedAt]))
+  return { selected, data, candles: candles?.status === 'ready' ? candles.data : [] }
+}
+
+export type RoundMarket = ReturnType<typeof useRoundMarket>

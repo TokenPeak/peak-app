@@ -1,40 +1,21 @@
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
-import { Change, MarketContent, MarketList } from '../ui/market.tsx'
-import { formatChange, formatPrice } from '../market.ts'
-import type { MarketPair } from '../marketApi.ts'
+import { MarketList } from '../ui/market.tsx'
+import { formatUsd } from '../market.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
 
-const summitMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
-
-/** 首页行情卡：显示接口返回的第一个交易对；没有数据时只保留底图。 */
-function Summit({ pair, onOpen }: { pair: MarketPair | undefined; onOpen: (code: string) => void }) {
-  const mesh = <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
-  if (!pair) return <div className="summit">{mesh}</div>
-  const [whole, fraction] = formatPrice(pair.price).split('.')
-  return (
-    <button type="button" className="summit" onClick={() => onOpen(pair.code)}>
-      <span className="summit-price">
-        {whole}{fraction !== undefined && <>.<span>{fraction}</span></>}
-      </span>
-      <span className="summit-change">
-        <span>{pair.base} / {pair.quote}</span>
-        <span><Change pair={pair} mark={summitMark} /></span>
-        <span>{formatChange(pair.change)}</span>
-      </span>
-      <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
-      {mesh}
-    </button>
-  )
-}
+const bases = ['BTC', 'ETH', 'TON', 'XRP', 'BNB']
 
 export function MarketScreen() {
   const { push } = useNav()
-  const pairs = usePairs()
   const openPairs = () => push({ kind: 'pairs' })
-  const openPair = (code: string) => push({ kind: 'pair', code })
+  const { result } = usePairs()
+  const pairs = result?.status === 'ready' ? result.data : []
+  // 卡片显示接口返回的第一个交易对，没有数据时保留卡片和跳转，数值显示 --。
+  const pair = pairs.at(0)
+  const [whole, fraction] = formatUsd(pair?.price).split('.')
 
   return (
     <Phone dock={<TabBar current="market" />}>
@@ -54,7 +35,24 @@ export function MarketScreen() {
         </div>
       </header>
       <div className="phone-body market-body">
-        <Summit pair={pairs.result?.status === 'ready' ? pairs.result.data[0] : undefined} onOpen={openPair} />
+        <button
+          type="button"
+          className="summit"
+          aria-label={pair ? `${pair.base} / ${pair.quote} 本轮走势，${formatUsd(pair.price)}，涨跌未知` : '本轮走势'}
+          onClick={() => push({ kind: 'round', phase: 'open', pair })}
+        >
+          <span className="summit-price">
+            {whole}
+            {fraction !== undefined && <>.<span>{fraction}</span></>}
+          </span>
+          <span className="summit-change">
+            {/* 这里是本轮涨跌，接口只有 24 小时涨跌，不能代替。 */}
+            <span>--</span>
+            <span>--</span>
+          </span>
+          <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
+          <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
+        </button>
         <div className="section-head">
           <h2 className="section-label">市场</h2>
           <button type="button" className="link" onClick={openPairs}>
@@ -62,9 +60,7 @@ export function MarketScreen() {
             <Icon src={assets.iconCaretRight} size={14} />
           </button>
         </div>
-        <MarketContent query={pairs} empty={(list) => list.length ? null : '暂无交易对'}>
-          {(list) => <MarketList label="市场" pairs={list} onOpen={openPair} />}
-        </MarketContent>
+        <MarketList label="市场" bases={bases} pairs={pairs} getAction={() => openPairs} />
       </div>
     </Phone>
   )

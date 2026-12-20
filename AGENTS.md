@@ -56,7 +56,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Icon component and asset registry | `src/ui/Icon.tsx`, `src/ui/assets.ts` |
 | Design tokens and global reset | `src/index.css` |
 | Component styles | `src/ui/peak.css` |
-| Sample data (balance, addresses; all `sample*`) | `src/sample.ts` |
+| Sample data (addresses; all `sample*`) | `src/sample.ts` |
 | Validation and conversion of display amounts (string ↔ integer cents as `bigint`) | `src/amount.ts` |
 | Target TON network (`VITE_TON_NETWORK`), wallet chain recognition, wrong-network state and notice copy | `src/network.ts` (applied to TON Connect in `src/main.tsx`) |
 | Design specification (Figma sources, tokens, components, states, page inventory) | `DESIGN.md` |
@@ -65,8 +65,8 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Build-time plugins (such as the TonConnect manifest) | `vite.config.ts` |
 | Approved environments, response mappings, market origin | `src/apiConfig.ts` |
 | Request options and response envelope shared by all API modules | `src/http.ts` |
-| Public market data: requests and validation; formatting, ranges and bars; React hooks | `src/marketApi.ts`; `src/market.ts`; `src/useMarket.ts` |
-| Market rows, request states, candlestick chart, token icons | `src/ui/market.tsx`, `src/ui/PriceChart.tsx`, `src/ui/tokens.ts` |
+| Public market data: requests and validation; formatting and chart geometry; React hooks | `src/marketApi.ts`; `src/market.ts`; `src/useMarket.ts` |
+| Market rows, request states, live round chart, token icons | `src/ui/market.tsx`, `src/ui/RoundChart.tsx`, `src/ui/tokens.ts` |
 | Member and TON requests, in-memory session | `src/memberApi.ts`, `src/memberSession.ts` |
 | TON proof validation, wallet binding state | `src/tonProof.ts`, `src/walletFlow.ts` |
 | Environment variable reference | `.env.example` |
@@ -93,7 +93,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
   - Functions: start with a verb or a conversion word: `to`, `format`, `parse`, `get` (`toCents`, `formatCents`, `screenFromHash` in `src/routes.ts`). Predicates and type guards start with `is` or `has` (`isAmountDraft`). Functions that build objects start with `make`. Hooks start with `use` (`useNav`, `useTelegramBack`).
   - Types: PascalCase nouns without `I` or `T` prefixes (`Screen`, `OrderView`); string literal unions, not enums (see below). Props are typed inline or as `XxxProps` (`IconProps`).
   - Collections: arrays use plural nouns (`markets`, `handlers`); lookup records and maps are named after the value they return (`sideLabel`, `tokenIcon`, `iconColor`).
-  - Sample data: fake values start with `sample` (`sampleAddress`, `sampleBalance`), as described under "Financial data and secrets boundary".
+  - Sample data: fake values start with `sample` (`sampleAddress`, `samplePayoutAddress`), as described under "Financial data and secrets boundary".
 - Imports include the file extension (`./nav.tsx`, `./assets.ts`); types use `import type` (`verbatimModuleSyntax` is on).
 - Do not use non-erasable TypeScript syntax such as enums or namespaces (`erasableSyntaxOnly` is on); use string literal union types. Enums exported by third-party libraries (such as TonConnect's `CHAIN`) may be used directly.
 - Leave no unused variables or parameters (`noUnusedLocals`, `noUnusedParameters`). Props have explicit types.
@@ -133,7 +133,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 - Icon-only buttons must have an `aria-label` (see `label` on `RoundButton`); decorative images use `alt=""`, meaningful images get a Chinese `alt`.
 - Mark the current item with `aria-current` (see `TabBar`); navigation regions use `<nav aria-label>`. One main `h1` per page, and heading levels do not skip.
 - New interactive styles must have a `:focus-visible` style (added to the existing focus-visible rule group in `peak.css`). Hit areas are at least 44×44px (see `.icon-button`).
-- Every data-driven or async view covers: loading, empty data, error (with a retry action), wallet not connected, and action in progress (disable the button and express it with `disabled` / `aria-busy` to prevent duplicate submission).
+- Every data-driven or async view covers: loading, empty data, error (with a retry action), wallet not connected, and action in progress (disable the button and express it with `disabled` / `aria-busy` to prevent duplicate submission). Exception by the project owner's decision: the market list, pair list and open round add no loading, empty, error or retry elements; they keep the original layout and show “--” for missing values.
 - State changes (submission succeeded or failed) must be perceivable by screen readers, for example with `role="status"` or `aria-live="polite"`.
 - Text/background contrast meets at least WCAG AA.
 
@@ -141,7 +141,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 
 - Never request, store or output a mnemonic, private key or wallet export data in code, logs, screenshots, commits or conversation. Signing is handed only to the user's wallet through TON Connect.
 - Do not make real transactions, call mainnet transfers or validate with real funds during development. Demos and validation use fixed sample data or testnet, distinguishable in the UI.
-- Shared sample data lives in `src/sample.ts` (such as `sampleAddress`, `sampleBalance`); sample data private to one page stays in that page file. Both must be named `sample*` and must not pass for a real user's balance, address or orders. By the project owner's decision, the static preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag; the trade preview requests no real transaction or signature. When real data is connected, remove the matching sample fallback.
+- Shared sample data lives in `src/sample.ts` (such as `sampleAddress`, `samplePayoutAddress`); sample data private to one page stays in that page file. Both must be named `sample*` and must not pass for a real user's balance, address or orders. By the project owner's decision, the static preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag; the trade preview requests no real transaction or signature. When real data is connected, remove the matching sample fallback.
 - The trade sheet (`TradeSheet` in `RoundScreen`) and the payout wallet verification shown without the member service (`VerifyScreen`) are sample flows only: they do not call TonConnect's `sendTransaction` or any signing API. “等待签名” (waiting for signature) does not advance automatically to “链上确认中” (confirming on chain), and the verify button only switches to a sample result page. When real transactions are connected, add the confirmation, in-progress and unknown-result states required by this section.
 - After login (`BindWalletScreen`), an authenticated user can request a wallet ownership proof through the TON Connect picker and then confirm the full address before a binding write. Keep the proof and the selected role together. Recheck the account, network, domain, challenge, signature shape and expiry before submission. Only the server verifies signatures. Never replay an uncertain write.
 - Keep the environment, origin, network, field mappings and proof domain checks in [apiConfig.ts](src/apiConfig.ts) aligned with [.env.example](.env.example) and [the setup guide](README.md#configuration). Never infer a network from an address. A public challenge needs explicit confirmation before use in a wallet link.
@@ -163,7 +163,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 - When adding an environment variable, update `.env.example` in the same change: variable name, description and non-sensitive default only, credentials left empty. Do not read or output the contents of the user's local `.env`.
 - Only a protected release job can receive Git write and Vercel API credentials. Numbered builds look up the deployment binding in Git with separate read-only access. Until `initialVersion` in `release.config.json` is set, every Vercel build is unnumbered and needs none of these credentials. Never supply those credentials to PR jobs, feature previews or the browser. Do not accept a caller-provided version, build result or traffic result. Keep live release operations out of tests and ordinary builds.
 - External requests go only to services the task needs; do not send user addresses or wallet information to unconfirmed third parties.
-- Do not give Vercel monitoring query strings, Telegram launch data (`tgWebAppData`, `tgWebAppStartParam`), wallet addresses, amounts or other user input: keep `beforeSend={routeOnly}` on both components, build the `route` of `Analytics` only from `routeName` (it does not pass through `routeOnly`), keep `<meta name="referrer" content="strict-origin">` before every request in `index.html`, and do not add custom events (`track`) or event properties without the user's approval.
+- Do not give Vercel monitoring query strings, Telegram launch data (`tgWebAppData`, `tgWebAppStartParam`), wallet addresses, amounts or other user input: keep `beforeSend={routeOnly}` on both components, build the `route` of `Analytics` only from `screenId` (it does not pass through `routeOnly`), keep `<meta name="referrer" content="strict-origin">` before every request in `index.html`, and do not add custom events (`track`) or event properties without the user's approval.
 
 ## Documentation is part of the change
 

@@ -298,7 +298,7 @@
 }
 
 .profile .link { margin: 0; }
-.link:disabled { color: var(--secondary); cursor: wait; }
+.profile .link:disabled { color: var(--secondary); cursor: wait; }
 
 .profile-note {
   margin: 0;
@@ -416,7 +416,6 @@
 .copy-address:focus-visible,
 .summit:focus-visible,
 .link:focus-visible,
-.kline-ranges button:focus-visible,
 .recent:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
@@ -650,17 +649,6 @@
 
 .pair.xl .usdt { left: 29px; }
 
-/* 设计没有提供图标的币种。 */
-.token-letter {
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--tint);
-  color: var(--on-tint);
-  font: 600 14px/1 var(--manrope);
-}
-
 .pair-name {
   display: flex;
   align-items: center;
@@ -694,11 +682,6 @@
 .pill.down {
   background: var(--blush);
   color: var(--down);
-}
-
-.pill:is(.flat, .unknown) {
-  background: var(--soft);
-  color: var(--secondary);
 }
 
 .divider.full { width: 100%; }
@@ -814,16 +797,6 @@
   position: absolute;
   top: 100px;
   left: calc(50% - 8px);
-}
-
-/* 行情加载、失败与空数据。 */
-.market-status {
-  min-height: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
 }
 
 .summit-mesh {
@@ -1015,92 +988,6 @@ button.market-row:active,
   letter-spacing: -0.15px;
 }
 
-/* 交易对行情 */
-.pair-card { padding: 12px 16px 8px; }
-.pair-card p { margin: 0; }
-
-.pair-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.pair-card .price-label { color: var(--secondary); }
-.pair-card .price-now { overflow-wrap: anywhere; }
-
-.kline-area {
-  min-height: 210px;
-  margin-top: 12px;
-  display: grid;
-  align-items: center;
-}
-
-.kline {
-  min-width: 0;
-  margin: 0;
-  display: grid;
-  grid-template: 182px 16px / minmax(0, 1fr) auto;
-  gap: 12px 8px;
-  color: var(--secondary);
-  font: 400 12px/16px var(--manrope);
-}
-
-.kline-plot {
-  padding-block: 8px;
-  border-block: 1px solid var(--line);
-  box-sizing: border-box;
-}
-
-.kline svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.kline line { stroke: currentColor; vector-effect: non-scaling-stroke; }
-.kline rect { fill: currentColor; }
-.kline .up { color: var(--up); }
-.kline .down { color: var(--down); }
-
-.kline-y {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  text-align: right;
-}
-
-.kline-x {
-  display: flex;
-  justify-content: space-between;
-}
-
-/* 44px 点击区域内显示 28px 的选中底色。 */
-.kline-ranges {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin-top: 8px;
-}
-
-.kline-ranges button {
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  color: var(--secondary);
-  font: 400 14px/20px var(--manrope);
-}
-
-.kline-ranges span {
-  padding: 4px 10px;
-  border-radius: 14px;
-}
-
-.kline-ranges [aria-pressed='true'] span {
-  background: var(--tint);
-  color: var(--on-tint);
-}
-
 /* 02 本轮走势、07/08/33/34 封盘与结算中 */
 .round-panel {
   padding-top: 10px;
@@ -1273,17 +1160,18 @@ button.market-row:active,
    把 #694BE9 / #8B8B96 映射到接近 chart/line、chart/target 深色值（#AA9AFE / #BABAC2）的颜色，与终点圆点同色系；属推导值。 */
 :root[data-theme='dark'] .chart-full { filter: contrast(0.39) brightness(1.44); }
 
-/* Icon 的遮罩带有内联尺寸，仅覆盖这两条图线的宽度。 */
-.chart-target {
-  top: 141.5px;
-  left: calc(4 * var(--chart-unit));
-  width: calc(292 * var(--chart-unit)) !important;
-}
-
+/* 行情折线：绘图区从第一条网格线到最后一条，横向与网格线同宽。 */
 .chart-line {
-  top: 27.87px;
-  left: calc(2.85 * var(--chart-unit));
-  width: calc(177 * var(--chart-unit)) !important;
+  top: 15px;
+  left: calc(4 * var(--chart-unit));
+  width: calc(291 * var(--chart-unit));
+  height: 145.2px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .chart-cross {
@@ -1297,7 +1185,7 @@ button.market-row:active,
 .chart-cross::after {
   content: '';
   position: absolute;
-  top: 39px;
+  top: var(--cross-y);
   left: -2.5px;
   width: 6px;
   height: 6px;

@@ -6,7 +6,7 @@ The package is private and the repository has no license file. Its npm package v
 
 ## Static scope and sample data
 
-- Quotes on the market, trading pair list and pair pages come from the public market API once it is configured (see [Market data](#market-data)). They never fall back to sample prices. All other prices, balances, rounds, pools and orders are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
+- Quotes on the market home, the trading pair list and the open round come from the public market API once it is configured (see [Market data](#market-data)). They never fall back to sample prices. Other values on the open round and in its trade sheet have no data source yet and show “未知” or dashes. Sealed rounds, order pages and the preview wallet pages are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
 - By the project owner's decision, the preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag. It is still a static sample with no real transactions.
 - This repository contains no backend. Member login and wallet binding call a separate HTTP service and are off until it is configured (see [Member login and wallet binding](#member-login-and-wallet-binding)). While off, the app opens without login, shows the sample profile and wallets, and sends no member request. Without `VITE_API_ORIGIN` the app source sends no requests of its own.
 - Wallet connection is real but read-only, and only on the TON network set in `VITE_TON_NETWORK` (see [Wallet network](#wallet-network)): the connect page opens the TON Connect modal, and the my-wallet and payout pages show the connected address with its network. When no wallet is connected, or the wallet is on another network, both pages show `sampleAddress`.
@@ -73,14 +73,14 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 | Endpoint | Used by |
 | --- | --- |
 | `GET /api/market/pairs` | Market home and trading pair list |
-| `GET /api/market/pairs/{code}` | Pair page: price, 24-hour change, high, low and update time |
-| `GET /api/market/pairs/{code}/candles` | Pair page chart |
+| `GET /api/market/pairs/{code}` | Open round: price |
+| `GET /api/market/pairs/{code}/candles` | Open round: price line for the latest minute |
 
 - Requests carry no identity, cookie or wallet data. [marketApi.ts](src/marketApi.ts) validates each response; [useMarket.ts](src/useMarket.ts) cancels requests that are no longer needed.
 - The OpenAPI document leaves `data` untyped. The field names, and code 40401 for an unknown pair, come from public responses observed on 2026-12-20. Ask the service owner to publish the schema. A response that does not match is shown as a failure.
-- Candles cover one second each and a request returns at most 3600, so the longest range is one hour. The design's 4-hour and 1-day ranges need a coarser interval from the service. The window ends at the pair's latest candle, and seconds without trades stay empty.
-- Quotes load when a page opens or the user refreshes. There is no polling or streaming.
-- Quotes and candles are for display. They never feed the sample round, trade sheet or settlement.
+- Candles cover one second each and a request returns at most 3600, so the design's 4-hour and 1-day ranges need a coarser interval from the service. The time filter stays display only, as in the design. The chart keeps the design's 5-minute axis, which contains the pair's latest candle, and draws only the selected “1分钟”: the last 60 seconds, or less just after the axis starts.
+- Quotes load when a page opens. There is no polling, streaming or retry control. The screens keep the original rows and chart frame at all times: while loading, after a failure and for pairs the service does not offer, values show “--” without a message. Pairs outside the design's six tokens are not listed.
+- Quotes and candles are for display and never feed settlement. The service has only a 24-hour change, while the design shows the change of the round, so every change position shows “未知” or dashes. The service has no target price, so the chart has no target line. It also has no countdown, pool, order, fee, balance or browsing-history data: those positions show “未知” or dashes in the original layout, and the trade sheet cannot check the balance. Sealed rounds are still samples.
 
 ### Member login and wallet binding
 
@@ -206,7 +206,6 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/round/<phase>` | Round and trade sheet; `<phase>` is `open`, `closed`, `settling`, `closed-down` or `settling-down` |
 | `#/order/<id>` | Order detail or receipt; `<id>` is `accepted`, `accepted-down`, `signed`, `confirming`, `settled`, `lost`, `receipt`, `pending`, `missed`, `refunded`, `claimable`, `claimed` or `review` |
 | `#/pairs` | Choose trading pair |
-| `#/pair/<code>` | Live quote and chart for one pair, for example `BTC-USDT` |
 | `#/draft` | Next-round draft |
 | `#/connect` | Connect wallet |
 | `#/payout` | Payout wallet (sample), or the saved payment and receiving wallets after login |
@@ -241,7 +240,7 @@ src/
   network.ts          Target TON network, wallet chain checks and network notices
   apiConfig.ts        Environment and response field checks
   http.ts             Shared request options and response envelope
-  market.ts           Quote formatting, time ranges and chart bars
+  market.ts           Quote formatting and chart geometry
   marketApi.ts        Public market endpoints and response validation
   useMarket.ts        Market loading, refresh and cancellation hooks
   memberApi.ts        HTTPS member and TON endpoints
@@ -271,7 +270,7 @@ What this repository controls, and what it does not:
 - `document.referrer`: this is the address of the previous page, and that page's own policy decides how much of it arrives. Vercel lists the referrer among the Web Analytics fields, and `beforeSend` is documented only for the URL, so this repository does not filter it. A previous page of this app passes on only its origin.
 - Other fields: Vercel's hosted scripts are not in the npm packages. According to Vercel's docs (read 2026-12-19), Web Analytics also records location, device, operating system and browser, and identifies visitors by a hash of the request; Speed Insights also records network speed, device, operating system, browser and country.
 
-The app uses `history.replaceState` to update the hash when switching screens. `Shell` passes `<Analytics />` a `route` derived only from `routeName`, which leaves out the pair code, and a fixed `path` of `/`. Deployment verification is still pending. On Vercel, check whether automatic tracking is disabled, whether Web Analytics records exactly one page view on initial load and on each screen ID change, and whether the dashboard lists the routes as separate pages.
+The app uses `history.replaceState` to update the hash when switching screens. `Shell` passes `<Analytics />` a `route` derived only from the known screen ID and a fixed `path` of `/`. Deployment verification is still pending. On Vercel, check whether automatic tracking is disabled, whether Web Analytics records exactly one page view on initial load and on each screen ID change, and whether the dashboard lists the routes as separate pages.
 
 ## Known limitations
 
