@@ -33,8 +33,18 @@ Check commit format and length manually. The [release coordinator](README.md#rel
 Record each change that users or integrators notice under `Unreleased` in [CHANGELOG.md](CHANGELOG.md), in the same change. Leave out changes that only touch docs, tests or CI. The changelog is public, so never include credentials, personal data, private hosts or unannounced plans.
 
 - Write one plain sentence per entry under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` or `Security`. State what is off by default or not yet verified. Start each `Changed` entry with an [impact marker](#semantic-versioning).
+- If later work belongs to an entry that is still unreleased, update that entry instead of adding another. Add a pull request link before the release if one helps.
+- Never reword, reclassify or remove an entry once it is live, not even to fix a typo or add a link. The release job would block the next release until the old text is back. Describe a correction in a new entry.
 - When a numbered production release is confirmed live, move its entries to `## x.y.z - YYYY-MM-DD` below an empty `Unreleased` section, using the released version. Do not list `dev` or preview versions.
-- `npm run check:docs` checks the structure, dates and version order. It rejects any released version while `initialVersion` in [release.config.json](release.config.json) is unset. It cannot tell whether a version was deployed or an entry is missing.
+- `npm run check:docs` checks the structure, dates and version order. It rejects any released version while `initialVersion` in [release.config.json](release.config.json) is unset. It cannot tell whether a version was deployed.
+
+On pull requests to `dev` or `main`, the same command compares the test merge with the target branch. It fails if:
+
+- Published files changed without a new or updated `Unreleased` entry. Anything that is not known to be docs, tests, CI or another unpublished file counts as published. A refactor with no observable effect still needs an `**Internal:**` entry, which raises no version. So does a revert that only removes an entry.
+- An entry under a version heading was edited or removed, or a new one was added there. Moving an unchanged entry between sections is allowed.
+- Any impact is missing, unclear or contradictory.
+
+This is an early reminder. It does not know which commit is live, so it cannot protect a live entry that still sits under `Unreleased`, and it cannot judge whether an entry describes the change. Review both. Direct pushes are not compared. The release job repeats the full classification against the live release before it allocates a number. To try the check locally, use `node scripts/release-job.mjs impact <base-sha> <new-sha>`, which is stricter about unreleased entries.
 
 The changelog never starts a release. Its groups are the input for [semantic versioning](#semantic-versioning), which is not enabled.
 

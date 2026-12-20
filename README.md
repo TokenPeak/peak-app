@@ -123,7 +123,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 | `npm test` | Offline Node tests for amounts, routes, monitoring, wallet networks, release coordination and the PR gate |
 | `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
 | `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest and icons |
-| `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format |
+| `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format. On GitHub pull requests, also require a [changelog entry](CONTRIBUTING.md#changelog) for published changes |
 | `npm run check:dist` | Validate the existing `dist/` HTML, JS/CSS links, manifests, icons and version against the build inputs |
 | `npm run preview` | Serves the existing `dist/` build, default port 4173 (run `npm run build` first) |
 
@@ -132,7 +132,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 Run `npm run check` before handing off code. It calls `npm run build` once. Source failures stop the command before compilation. Failed output checks return a nonzero exit code even if `dist/` exists. Discard artifacts from failed builds. The existing TON Connect chunk size warning is informational.
 
 - [Vercel configuration](vercel.json) sets `buildCommand` to `npm run build` for Preview and Production source builds using this repository root. Vercel runs the checks itself. Build inputs must include the scripts, tests, project docs, `.github/workflows/`, `.github/drafts/peak-release.yml.example` and `.env.example`, and the build environment needs the locked dev dependencies.
-- GitHub Actions (`.github/workflows/verify.yml`) runs `npm ci` and `npm run check` on Node 24 and 26 for pushes and pull requests targeting `dev` or `main`, and on manual dispatch. Each matrix job also runs `node --test tests/integration/release.test.mjs` separately after the build. It has read-only repository permissions and no deployment step. A failing Actions job does not automatically block Vercel.
+- GitHub Actions (`.github/workflows/verify.yml`) runs `npm ci` and `npm run check` on Node 24 and 26 for pushes and pull requests targeting `dev` or `main`, and on manual dispatch. Each matrix job also runs `node --test tests/integration/release.test.mjs` separately after the build. It has read-only repository permissions and no deployment step. Checkout fetches two commits so that pull request runs can compare the changelog with the target branch. A failing Actions job does not automatically block Vercel.
 - Direct `vite build`, uploading prebuilt output, promoting an existing production artifact and rolling back can skip this command. A different build root, replacement configuration or revision without this gate can also bypass it.
 - Privacy checks cover the monitoring hooks and recognizable API references in `src/`. They cannot prove what third-party scripts transmit or catch every dynamically constructed call. Asset checks cover structure and references, not visual fidelity.
 

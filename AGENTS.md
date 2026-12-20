@@ -72,7 +72,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Environment variable reference | `.env.example` |
 | Dual PR review and status publication | `.github/workflows/main-gate.yml`, `scripts/pr-gate/`, `tests/pr-gate.test.mjs` |
 | Verification and build gate | `scripts/`, `tests/`, `package.json`, `vercel.json`, `.github/workflows/verify.yml` |
-| Changelog and its format check | `CHANGELOG.md`, `scripts/changelog.mjs` (run by `scripts/check-docs.mjs`), `tests/changelog.test.mjs` |
+| Changelog, its format check and the pull request entry check | `CHANGELOG.md`, `scripts/changelog.mjs` and `scripts/changelog-pr.mjs` (run by `scripts/check-docs.mjs`), `tests/changelog.test.mjs`, `tests/changelog-pr.test.mjs` |
 | Build identity, version impact and version state | `release.config.json`, `scripts/version.ts`, `scripts/release-impact.mjs`, `tests/release-impact.test.mjs`, `scripts/build-version.mjs`, `scripts/release.mjs` |
 | Trusted release job and provider adapters | `scripts/release-job.mjs`, `scripts/coordinator.mjs`, `scripts/git-ledger.mjs`, `scripts/vercel.mjs`, inactive `.github/drafts/peak-release.yml.example` |
 | Release evidence and offline policy migration | `scripts/release-evidence.mjs`, `scripts/release-migration.mjs`, `tests/release-evidence.test.mjs`, `tests/release-v2.test.mjs`, `tests/release-recovery.test.mjs` |
@@ -196,7 +196,7 @@ Scripts available in this project (see `package.json`):
 | `npm test` | Offline Node tests for amounts, routes, monitoring, wallet networks, release coordination and the PR gate |
 | `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
 | `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest and icons |
-| `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format |
+| `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format. On GitHub pull requests, also require a changelog entry for published changes |
 | `npm run check:dist` | Validate the existing `dist/` HTML, JS/CSS links, manifests, icons and version against the build inputs |
 | `npm run dev` | Dev server (`--host 0.0.0.0`, default port 5173) |
 | `npm run preview` | Preview the build output (default port 4173) |
