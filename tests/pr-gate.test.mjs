@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
@@ -1993,8 +1993,13 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.match(actionDraft, /^on:\n {2}workflow_dispatch:\n/m)
   assert.doesNotMatch(actionDraft, /pull_request_target|pull_request:|issue_comment|: write|continue-on-error|id-token|always\(\)/)
   assert.match(actionDraft, /^permissions: \{\}$/m)
-  // A placeholder cannot resolve. Activation must replace it with an independently reviewed commit.
-  assert.match(actionDraft, /uses: anthropics\/claude-code-action@REVIEWED_COMMIT_SHA\n/)
+  // Pinned to the commit whose declared interface was checked. A tag could move.
+  assert.deepEqual(actionDraft.match(/claude-code-action@.*/g), ['claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298'])
+  // The reference resolves now, so no live workflow may reach the action, its credential or the checker.
+  const workflows = new URL('../.github/workflows/', import.meta.url)
+  for (const name of readdirSync(workflows)) {
+    assert.doesNotMatch(readFileSync(new URL(name, workflows), 'utf8'), /claude-code-action|CLAUDE_CODE_OAUTH_TOKEN|claude-action\.mjs/, name)
+  }
   for (const [, reference] of actionDraft.matchAll(/uses: actions\/[\w-]+@(\S+)/g)) assert.match(reference, /^[0-9a-f]{40}$/)
   const [prepare, review, record] = actionDraft.split(/^ {2}(?:prepare|review|record):\n/m).slice(1)
   assert.deepEqual(actionDraft.match(/secrets\.\w+/g), ['secrets.CLAUDE_CODE_OAUTH_TOKEN'])
@@ -2002,6 +2007,9 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.match(review, /environment: peak-claude-review\n/)
   assert.match(review, /github_token: \$\{\{ github\.token \}\}\n/)
   assert.doesNotMatch(review, /actions\/checkout|run:/)
+  const inputs = review.split(/^ {8}with:\n/m)[1].matchAll(/^ {10}(\w+):/gm)
+  assert.deepEqual([...inputs].map(([, name]) => name), ['claude_code_oauth_token', 'github_token', 'prompt', 'claude_args'])
+  assert.match(review, /answer: \$\{\{ steps\.claude\.outputs\.structured_output \}\}\n/)
   for (const job of [prepare, record]) {
     assert.doesNotMatch(job, /secrets\.|environment:/)
     assert.match(job, /ref: \$\{\{ github\.sha \}\}\n/)
