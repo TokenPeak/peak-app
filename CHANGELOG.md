@@ -16,6 +16,10 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 - Version label in the profile footer and `version.json` in each build.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.
 
+### Changed
+
+- **Internal:** The build's version helper also supports semantic version increments. They are not enabled.
+
 ### Fixed
 
 - Unknown or malformed links are checked before a screen opens.
