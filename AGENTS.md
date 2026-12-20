@@ -223,7 +223,7 @@ Commit messages, types, verification and doc checks follow [CONTRIBUTING.md](CON
 ### Versioning
 
 - Classify each change by its actual compatibility and behavior under [semantic versioning](CONTRIBUTING.md#semantic-versioning), never by commit type or the word "refactor". Docs-only changes never raise a version.
-- The rules are implemented offline in `scripts/release-impact.mjs` and are not enabled. Do not describe automatic increments as active, choose a production version by hand, or set `initialVersion` without the user's explicit authorization.
+- The rules are implemented offline in `scripts/release-impact.mjs` and are not enabled. Do not describe automatic increments as active, choose a production version by hand, or change `initialVersion` without the user's explicit authorization. The project owner chose `1.0.2` as the first production release.
 
 ### Release gate maintenance
 

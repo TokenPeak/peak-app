@@ -19,7 +19,7 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 
 ### Changed
 
-- **Breaking:** Numbered builds use semantic version increments and reject version ledgers in the previous format. Numbering is off by default, and unnumbered builds are unchanged.
+- **Breaking:** Numbered builds use semantic version increments and reject version ledgers in the previous format. The first production release is set to 1.0.2. Hosted `dev` and `main` builds fail until the release ledger is set up. Local builds and feature previews need no ledger.
 
 ### Fixed
 
