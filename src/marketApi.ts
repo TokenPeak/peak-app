@@ -1,5 +1,4 @@
 import { anySignal, fetchEnvelope, hasText, isObject } from './http.ts'
-import { isPairCode } from './routes.ts'
 
 // 公开只读行情，不带身份信息。契约（/v3/api-docs）没有定义 data 的字段，
 // 以下字段取自 2026-12-20 的公开响应，只读取界面用到的字段并逐项校验；不符时整体按错误处理。
@@ -28,6 +27,11 @@ export type MarketResult<T> =
   | { status: 'unconfigured' | 'notFound' | 'error' }
 
 const maxCandles = 3600
+
+/** 交易对代码会放进请求路径，只接受安全的短代码，例如 BTC-USDT。 */
+function isPairCode(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(value)
+}
 
 function isPrice(value: unknown): value is string {
   return typeof value === 'string' && /^\d{1,20}(\.\d{1,18})?$/.test(value)

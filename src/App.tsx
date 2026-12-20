@@ -9,7 +9,7 @@ import type { WalletApi } from './memberApi.ts'
 import { initialMemberState, makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
-import { routeName, screenId } from './routes.ts'
+import { screenId } from './routes.ts'
 import { useNav } from './nav.tsx'
 import { makeWalletFlow } from './walletFlow.ts'
 import type { WalletProps, WalletView } from './walletFlow.ts'
@@ -22,7 +22,6 @@ import { MemberWalletsScreen } from './screens/MemberWalletsScreen.tsx'
 import { MeScreen } from './screens/MeScreen.tsx'
 import { OrderScreen } from './screens/OrderScreen.tsx'
 import { OrdersScreen } from './screens/OrdersScreen.tsx'
-import { PairScreen } from './screens/PairScreen.tsx'
 import { PairsScreen } from './screens/PairsScreen.tsx'
 import { PayoutScreen } from './screens/PayoutScreen.tsx'
 import { RoundScreen } from './screens/RoundScreen.tsx'
@@ -47,8 +46,6 @@ function Page({ member }: { member?: Member }) {
       return <RulesScreen />
     case 'pairs':
       return <PairsScreen />
-    case 'pair':
-      return <PairScreen code={screen.code} />
     case 'draft':
       return <DraftScreen />
     case 'verify':
@@ -58,7 +55,7 @@ function Page({ member }: { member?: Member }) {
     case 'order':
       return <OrderScreen id={screen.id} />
     case 'round':
-      return <RoundScreen phase={screen.phase} />
+      return <RoundScreen phase={screen.phase} pair={screen.pair} />
     case 'tab':
       if (screen.tab === 'orders') return <OrdersScreen />
       if (screen.tab === 'me') return <MeScreen member={profile} />
@@ -123,8 +120,7 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
 }
 
 function Shell() {
-  const { screen } = useNav()
-  const id = screenId(screen)
+  const id = screenId(useNav().screen)
   // 换页回到顶部；key 让页面重新挂载，触发 .phone 的进入动效（Figma 原型：Dissolve 200ms ease-out）。
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -132,8 +128,8 @@ function Shell() {
   return (
     <>
       {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <Page key={id} />}
-      {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 routeName。 */}
-      {import.meta.env.PROD && <Analytics route={`/${routeName(screen)}`} path="/" beforeSend={routeOnly} />}
+      {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
+      {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
     </>
   )
 }

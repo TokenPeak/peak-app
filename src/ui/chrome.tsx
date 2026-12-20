@@ -158,15 +158,10 @@ export function NavBar({
   )
 }
 
-/** 单个币种标志；没有设计图标的币种显示首字母。 */
+/** 单个币种标志；没有设计图标时留空。 */
 export function TokenMark({ symbol, size, className }: { symbol: string; size: number; className?: string }) {
   const token = getToken(symbol)
-  if (token) return <img className={className} src={token.icon} alt="" width={size} height={size} />
-  return (
-    <span className={className ? `token-letter ${className}` : 'token-letter'} aria-hidden="true" style={{ width: size, height: size }}>
-      {symbol.slice(0, 1)}
-    </span>
-  )
+  return token ? <img className={className} src={token.icon} alt="" width={size} height={size} /> : null
 }
 
 /** 交易对标志：基准币在前、USDT 在后，直径/圆心距为 24/16、34/22、44/29。 */

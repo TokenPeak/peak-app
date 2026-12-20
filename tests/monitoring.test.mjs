@@ -26,11 +26,6 @@ test('Telegram launch data, query strings and arbitrary hash segments are discar
   }
 })
 
-test('a pair page is reported without its code', () => {
-  assert.deepEqual(routeOnly({ type: 'pageview', url: origin + '/#/pair/any-typed-text' }),
-    { type: 'pageview', url: origin + '/#/pair' })
-})
-
 test('invalid URLs, unexpected paths and custom events are dropped', () => {
   for (const url of ['invalid', 'data:,sample', origin + '/untrusted/amount/10']) {
     assert.equal(routeOnly({ type: 'pageview', url }), null)
