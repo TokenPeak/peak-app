@@ -15,7 +15,7 @@ import { digest, makeManifest } from '../scripts/pr-gate/manifest.mjs'
 import { forProvider, makeBatches } from '../scripts/pr-gate/batches.mjs'
 import { runWorkflowGate, verifyPage } from '../scripts/pr-gate/main.mjs'
 import { prepareReview, readRequest, recordReview } from '../scripts/pr-gate/claude-action.mjs'
-import { checkReceipts } from '../scripts/pr-gate/receipts.mjs'
+import { checkReceipts, findRun } from '../scripts/pr-gate/receipts.mjs'
 import { assess, cliEvidence, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
 
 const base = 'a'.repeat(40)
@@ -82,7 +82,8 @@ function fixture(specs = changes(1)) {
     changed_files: 1, additions: 1, deletions: 1,
   }
   const run = {
-    name: 'Verify Peak', path: '.github/workflows/verify.yml', display_title: 'peak-pr-7-' + merge,
+    // GitHub's API returns the run-name as the name, as seen on the real runs of PR #2.
+    name: 'peak-pr-7-' + merge, path: '.github/workflows/verify.yml', display_title: 'peak-pr-7-' + merge,
     event: 'pull_request', head_branch: 'dev', head_repository: repo, repository: repo,
     id: 13, run_number: 8, run_attempt: 2, head_sha: head, workflow_id: 3,
     status: 'completed', conclusion: 'success',
@@ -2094,42 +2095,51 @@ test('the decoder handles split data and every frame of a mixed ICO', () => {
   }
 })
 
-// Platform receipt candidate. Every record below is synthetic. The App and user IDs are invented.
+// Platform receipt candidate. Every record below is synthetic. The IDs and the Codex format are real.
 const claudeChecksPath = '/commits/' + head + '/check-runs?check_name=Claude%20Code%20Review&filter=all&per_page=100'
 const codexReviewsPath = '/pulls/7/reviews?per_page=100'
+const codexCommentsPath = '/issues/7/comments?since=2026-01-01T10:00:00Z&per_page=100'
 const repoApi = 'https://api.github.com/repos/TokenPeak/peak-app'
 const severity = counts => 'Table\n<!-- bughunter-severity: ' + JSON.stringify({ nit: 1, normal: 0, pre_existing: 0, ...counts }) + ' -->'
+
+const codexState = (code = {}, security = {}) => '<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ' + JSON.stringify({
+  code_review: { commit_sha: head, has_any_findings: false, has_unresolved_findings: false, status: 'completed', ...code },
+  security_review: { commit_sha: null, has_any_findings: null, has_unresolved_findings: null, status: null, ...security },
+}) + ' -->\n\nSummary'
+const codexClean = (sha = head) => "<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Nice.\n\n" +
+  '**Reviewed commit:** `' + sha.slice(0, 10) + '`\n\nAbout'
 
 function receiptFixture() {
   const f = fixture()
   f.run.run_started_at = '2026-01-01T10:00:00Z'
   const check = {
-    id: 31, name: 'Claude Code Review', head_sha: head, url: repoApi + '/check-runs/31', app: { id: 501 },
+    id: 31, name: 'Claude Code Review', head_sha: head, url: repoApi + '/check-runs/31', app: { id: 1236702 },
     status: 'completed', conclusion: 'neutral', started_at: '2026-01-01T10:05:00Z', completed_at: '2026-01-01T10:09:00Z',
     pull_requests: [{ number: 7, head: { sha: head }, base: { sha: base } }],
     output: { title: 'Code review complete', text: severity() },
   }
-  const review = { id: 41, user: { id: 601, type: 'Bot' }, commit_id: head, state: 'COMMENTED',
+  const codex = { user: { id: 199175422, type: 'Bot' }, performed_via_github_app: { id: 1144995 }, issue_url: repoApi + '/issues/7' }
+  // Codex creates the summary once per PR, so it may be older than this CI attempt.
+  const summary = { ...structuredClone(codex), id: 41, created_at: '2026-01-01T08:00:00Z', updated_at: '2026-01-01T10:06:02Z', body: codexState() }
+  const clean = { ...structuredClone(codex), id: 42, created_at: '2026-01-01T10:06:00Z', updated_at: '2026-01-01T10:06:00Z', body: codexClean() }
+  const review = { id: 43, user: { id: 199175422, type: 'Bot' }, commit_id: head, state: 'COMMENTED',
     pull_request_url: repoApi + '/pulls/7', submitted_at: '2026-01-01T10:06:00Z', body: 'offline' }
   const checks = { total_count: 1, check_runs: [check] }
-  const reviews = [review]
-  Object.assign(f.data, { [claudeChecksPath]: checks, [codexReviewsPath]: reviews,
+  const reviews = []
+  const comments = [summary, clean]
+  Object.assign(f.data, { [claudeChecksPath]: checks, [codexReviewsPath]: reviews, [codexCommentsPath]: comments,
     ['/commits/' + head + '/statuses?per_page=100']: [] })
-  const target = { verifyRun: 13, base, verifyDigest: digest(workflow), claudeAppId: 501, codexUserId: 601 }
-  const read = (change = {}, get = f.options.get) => checkReceipts({ ...target, ...change }, get)
-  return { ...f, check, review, checks, reviews, read }
+  const read = (get = f.options.get, number = '7') => checkReceipts(reader => findRun(number, reader), get)
+  return { ...f, check, review, summary, clean, checks, reviews, comments, read }
 }
 const receipt = (claude, codex, state = 'error') =>
   ({ state, description: 'claude ' + claude + ', codex ' + codex + '. No merge approval.' })
 const noReceipt = { state: 'error', description: 'Platform evidence missing, stale or changed. No merge approval.' }
 
-test('the best possible pair of platform reviews still gives no approval', async () => {
-  assert.deepEqual(await receiptFixture().read(), receipt('PASS', 'UNVERIFIED'))
-  const f = receiptFixture()
-  f.review.state = 'APPROVED'
-  assert.deepEqual(await f.read(), receipt('PASS', 'UNVERIFIED'))
+test('two clean platform reviews still give no approval', async () => {
+  assert.deepEqual(await receiptFixture().read(), receipt('PASS', 'PASS'))
   const source = readFileSync(new URL('../scripts/pr-gate/receipts.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /'success'|publish|process\.|console|fetch\(|node:/)
+  assert.doesNotMatch(source, /'success'|publish|process\.env|method:|Authorization|exitCode = 0/)
   for (const path of ['../scripts/pr-gate/main.mjs', '../scripts/pr-gate/batches.mjs', '../.github/workflows/main-gate.yml']) {
     assert.doesNotMatch(readFileSync(new URL(path, import.meta.url), 'utf8'), /receipts\.mjs/)
   }
@@ -2137,49 +2147,80 @@ test('the best possible pair of platform reviews still gives no approval', async
 
 const marked = 'offline-marker'
 for (const [name, change, expected] of [
-  ['no Claude check', f => { Object.assign(f.checks, { total_count: 0, check_runs: [] }) }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check from another App', f => { f.check.app.id = 502 }, receipt('INVALID', 'UNVERIFIED')],
+  ['no Claude check', f => { Object.assign(f.checks, { total_count: 0, check_runs: [] }) }, receipt('INVALID', 'PASS')],
+  ['a Claude check from another App', f => { f.check.app.id = 502 }, receipt('INVALID', 'PASS')],
   ['a second App using the same check name', f => {
     f.checks.check_runs.push({ ...f.check, id: 32, url: repoApi + '/check-runs/32', app: { id: 502 } }); f.checks.total_count = 2
-  }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check from another repository', f => { f.check.url = f.check.url.replace('peak-app', 'other') }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check on an old commit', f => { f.check.head_sha = other }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check for another PR', f => { f.check.pull_requests[0].number = 8 }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check against another base', f => { f.check.pull_requests[0].base.sha = other }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check without a PR link', f => { f.check.pull_requests = [] }, receipt('INVALID', 'UNVERIFIED')],
-  ['a running Claude check', f => { Object.assign(f.check, { status: 'in_progress', conclusion: null }) }, receipt('INVALID', 'UNVERIFIED')],
-  ['another check by the Claude App', f => { f.check.name = 'Claude Approvals' }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check with a conclusion but no end', f => { f.check.status = 'in_progress' }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check linked to an old head', f => { f.check.pull_requests[0].head.sha = other }, receipt('INVALID', 'UNVERIFIED')],
-  ['a Claude check that ends before it starts', f => { f.check.completed_at = '2026-01-01T10:04:59Z' }, receipt('INVALID', 'UNVERIFIED')],
+  }, receipt('INVALID', 'PASS')],
+  ['a Claude check from another repository', f => { f.check.url = f.check.url.replace('peak-app', 'other') }, receipt('INVALID', 'PASS')],
+  ['a Claude check on an old commit', f => { f.check.head_sha = other }, receipt('INVALID', 'PASS')],
+  ['a Claude check for another PR', f => { f.check.pull_requests[0].number = 8 }, receipt('INVALID', 'PASS')],
+  ['a Claude check against another base', f => { f.check.pull_requests[0].base.sha = other }, receipt('INVALID', 'PASS')],
+  ['a Claude check without a PR link', f => { f.check.pull_requests = [] }, receipt('INVALID', 'PASS')],
+  ['a running Claude check', f => { Object.assign(f.check, { status: 'in_progress', conclusion: null }) }, receipt('INVALID', 'PASS')],
+  ['another check by the Claude App', f => { f.check.name = 'Claude Approvals' }, receipt('INVALID', 'PASS')],
+  ['a Claude check with a conclusion but no end', f => { f.check.status = 'in_progress' }, receipt('INVALID', 'PASS')],
+  ['a Claude check linked to an old head', f => { f.check.pull_requests[0].head.sha = other }, receipt('INVALID', 'PASS')],
+  ['a Claude check that ends before it starts', f => { f.check.completed_at = '2026-01-01T10:04:59Z' }, receipt('INVALID', 'PASS')],
   ...['cancelled', 'failure', 'timed_out', 'skipped', 'success', null].map(conclusion =>
-    ['Claude conclusion ' + conclusion, f => { f.check.conclusion = conclusion }, receipt('INVALID', 'UNVERIFIED')]),
-  ['a Claude review from before this CI attempt', f => { f.check.started_at = '2026-01-01T10:00:00Z' }, receipt('INVALID', 'UNVERIFIED')],
-  ['an unreadable Claude time', f => { f.check.started_at = 'tomorrow' }, receipt('INVALID', 'UNVERIFIED')],
-  ['a kept clean Claude result', f => { f.check.output = { title: 'Code review skipped — no new changes', text: severity() } }, receipt('INVALID', 'UNVERIFIED')],
-  ['a kept blocking Claude result', f => { f.check.output = { title: 'Code review not repeated — earlier findings still open', text: null } }, receipt('BLOCK', 'UNVERIFIED', 'failure')],
-  ['an Important finding', f => { f.check.output.text = severity({ normal: 1 }) }, receipt('BLOCK', 'UNVERIFIED', 'failure')],
+    ['Claude conclusion ' + conclusion, f => { f.check.conclusion = conclusion }, receipt('INVALID', 'PASS')]),
+  ['a Claude review from before this CI attempt', f => { f.check.started_at = '2026-01-01T10:00:00Z' }, receipt('INVALID', 'PASS')],
+  ['an unreadable Claude time', f => { f.check.started_at = 'tomorrow' }, receipt('INVALID', 'PASS')],
+  ['a kept clean Claude result', f => { f.check.output = { title: 'Code review skipped — no new changes', text: severity() } }, receipt('INVALID', 'PASS')],
+  ['a kept blocking Claude result', f => { f.check.output = { title: 'Code review not repeated — earlier findings still open', text: null } }, receipt('BLOCK', 'PASS', 'failure')],
+  ['an Important finding', f => { f.check.output.text = severity({ normal: 1 }) }, receipt('BLOCK', 'PASS', 'failure')],
   ['an Important finding followed by a clean rerun', f => {
     f.checks.check_runs.push({ ...f.check, id: 32, url: repoApi + '/check-runs/32', output: { title: 'Done', text: severity({ normal: 2 }) } })
     f.checks.total_count = 2
-  }, receipt('BLOCK', 'UNVERIFIED', 'failure')],
-  ['a hidden further Claude check', f => { f.checks.total_count = 2 }, receipt('INVALID', 'UNVERIFIED')],
+  }, receipt('BLOCK', 'PASS', 'failure')],
+  ['a hidden further Claude check', f => { f.checks.total_count = 2 }, receipt('INVALID', 'PASS')],
   ...[null, '', 'Table', severity() + '\n', severity() + '\n' + marked, severity({ normal: -1 }), severity({ normal: '0' }), severity({ other: 0 }),
     '<!-- bughunter-severity: {"normal":1,"normal":0,"nit":0,"pre_existing":0} -->', '<!-- bughunter-severity: {"normal":0} -->'].map(text =>
-    ['severity text ' + JSON.stringify(text), f => { f.check.output.text = text }, receipt('INVALID', 'UNVERIFIED')]),
-  ['no Codex review', f => { f.reviews.length = 0 }, receipt('PASS', 'INVALID')],
-  ['a Codex review by another account', f => { f.review.user.id = 602 }, receipt('PASS', 'INVALID')],
-  ['a Codex review by a person', f => { f.review.user.type = 'User' }, receipt('PASS', 'INVALID')],
-  ['a Codex review of an old commit', f => { f.review.commit_id = other }, receipt('PASS', 'INVALID')],
-  ['a Codex review of another PR', f => { f.review.pull_request_url = repoApi + '/pulls/8' }, receipt('PASS', 'INVALID')],
-  ['a dismissed Codex review', f => { f.review.state = 'DISMISSED' }, receipt('PASS', 'INVALID')],
-  ['a Codex review from before this CI attempt', f => { f.review.submitted_at = '2026-01-01T09:59:59Z' }, receipt('PASS', 'INVALID')],
-  ['a Codex rejection', f => { f.review.state = 'CHANGES_REQUESTED' }, receipt('PASS', 'BLOCK', 'failure')],
-  ['an older Codex rejection of the same commit', f => {
-    f.reviews.unshift({ ...f.review, id: 40, state: 'CHANGES_REQUESTED', submitted_at: '2026-01-01T09:00:00Z' })
+    ['severity text ' + JSON.stringify(text), f => { f.check.output.text = text }, receipt('INVALID', 'PASS')]),
+  ['no Codex comments', f => { f.comments.length = 0 }, receipt('PASS', 'INVALID')],
+  ...['summary', 'clean'].flatMap(key => [
+    ['no Codex ' + key, f => { f.comments.splice(f.comments.indexOf(f[key]), 1) }, receipt('PASS', 'INVALID')],
+    ['a Codex ' + key + ' by another account', f => { f[key].user.id = 209825114 }, receipt('PASS', 'INVALID')],
+    ['a Codex ' + key + ' by a person', f => { f[key].user.type = 'User' }, receipt('PASS', 'INVALID')],
+    ['a Codex ' + key + ' through another App', f => { f[key].performed_via_github_app.id = 15368 }, receipt('PASS', 'INVALID')],
+    ['a Codex ' + key + ' without an App', f => { f[key].performed_via_github_app = null }, receipt('PASS', 'INVALID')],
+    ['a Codex ' + key + ' from another PR', f => { f[key].issue_url = repoApi + '/issues/8' }, receipt('PASS', 'INVALID')],
+    ['an empty Codex ' + key, f => { f[key].body = '' }, receipt('PASS', 'INVALID')],
+    ['a quoted Codex ' + key, f => { f[key].body = 'Hi\n' + f[key].body }, receipt('PASS', 'INVALID')],
+  ]),
+  ['a person posting a Codex receipt through the App', f => { f.clean.user = { id: 1, type: 'User' } }, receipt('PASS', 'INVALID')],
+  ['two Codex summaries', f => { f.comments.push({ ...f.summary, id: 44 }) }, receipt('PASS', 'INVALID')],
+  ['an old Codex summary', f => { f.summary.updated_at = '2026-01-01T10:00:00Z' }, receipt('PASS', 'INVALID')],
+  ['an old Codex receipt', f => { f.clean.created_at = f.clean.updated_at = '2026-01-01T10:00:00Z' }, receipt('PASS', 'INVALID')],
+  ['an edited Codex receipt', f => { f.clean.updated_at = '2026-01-01T10:07:00Z' }, receipt('PASS', 'INVALID')],
+  ['a Codex receipt for an old commit', f => { f.clean.body = codexClean(other) }, receipt('PASS', 'INVALID')],
+  ['a Codex receipt with another verdict', f => { f.clean.body = f.clean.body.replace("Didn't find any", 'Found') }, receipt('PASS', 'INVALID')],
+  ...[{ commit_sha: other }, { status: 'in_progress' }, { status: 'failed' }, { has_any_findings: null }, { has_unresolved_findings: null }].map(code =>
+    ['Codex state ' + JSON.stringify(code), f => { f.summary.body = codexState(code) }, receipt('PASS', 'INVALID')]),
+  ['a Codex state with a repeated key', f => {
+    f.summary.body = f.summary.body.replace('"status":"completed"', '"status":"failed","status":"completed"')
+  }, receipt('PASS', 'INVALID')],
+  ['Codex findings', f => { f.summary.body = codexState({ has_any_findings: true }) }, receipt('PASS', 'BLOCK', 'failure')],
+  ['unresolved Codex findings', f => { f.summary.body = codexState({ has_unresolved_findings: true }) }, receipt('PASS', 'BLOCK', 'failure')],
+  ['Codex security findings', f => {
+    f.summary.body = codexState({}, { commit_sha: head, has_any_findings: true, status: 'completed' })
   }, receipt('PASS', 'BLOCK', 'failure')],
-  ['a Codex review list that may be cut', f => { f.reviews.push(...Array(99).fill({ ...f.review, user: { id: 1, type: 'User' } })) }, receipt('PASS', 'INVALID')],
+  ['a Codex review with findings', f => { f.reviews.push(f.review) }, receipt('PASS', 'BLOCK', 'failure')],
+  ['a Codex rejection', f => { f.reviews.push({ ...f.review, state: 'CHANGES_REQUESTED' }) }, receipt('PASS', 'BLOCK', 'failure')],
+  ['older Codex findings on the same commit', f => {
+    f.reviews.push({ ...f.review, submitted_at: '2026-01-01T09:00:00Z' })
+  }, receipt('PASS', 'BLOCK', 'failure')],
+  ['a dismissed Codex review', f => { f.reviews.push({ ...f.review, state: 'DISMISSED' }) }, receipt('PASS', 'INVALID')],
+  ['a Codex review with a foreign PR link', f => {
+    f.reviews.push({ ...f.review, pull_request_url: repoApi + '/pulls/8' })
+  }, receipt('PASS', 'INVALID')],
+  ['a Codex review that is no bot review', f => {
+    f.reviews.push({ ...f.review, user: { id: 199175422, type: 'User' } })
+  }, receipt('PASS', 'INVALID')],
+  ['a review list that may be cut', f => { f.reviews.push(...Array(100).fill({ ...f.review, user: { id: 1 } })) }, receipt('PASS', 'INVALID')],
+  ['a comment list that may be cut', f => { f.comments.push(...Array(98).fill({ ...f.clean, user: { id: 1 } })) }, receipt('PASS', 'INVALID')],
   ['reviews that cannot be read', f => { f.data[codexReviewsPath] = { message: marked } }, receipt('PASS', 'INVALID')],
+  ['comments that cannot be read', f => { f.data[codexCommentsPath] = { message: marked } }, receipt('PASS', 'INVALID')],
   ['a new head', f => { f.pr.head.sha = other }, noReceipt],
   ['a moved dev branch', f => { f.data['/git/ref/heads/dev'].object.sha = other }, noReceipt],
   ['a moved main branch', f => { f.data['/git/ref/heads/main'].object.sha = other }, noReceipt],
@@ -2188,9 +2229,9 @@ for (const [name, change, expected] of [
   ['a running CI retry', f => { Object.assign(f.run, { run_attempt: 3, status: 'in_progress', conclusion: null }) }, noReceipt],
   ['a failed Node job', f => { f.jobs[0].conclusion = 'failure' }, noReceipt],
   ['a changed CI workflow', f => { f.data['/contents/.github/workflows/verify.yml?ref=' + merge] = fileResponse(workflow + '#') }, noReceipt],
-  ['another CI run', f => {
-    f.run.id = 14
-    f.data['/actions/runs/14'] = f.run
+  ['another CI run than the one asked for', f => {
+    f.data['/actions/runs/13'] = f.data['/actions/runs/14'] = { ...f.run, id: 14 }
+    f.data[historyPath] = { total_count: 2, workflow_runs: [f.run, f.data['/actions/runs/14']] }
     f.data['/actions/runs/14/attempts/2/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_id: 14 })) }
   }, noReceipt],
   ['an unknown CI start', f => { delete f.run.run_started_at }, noReceipt],
@@ -2206,20 +2247,77 @@ for (const [name, change, expected] of [
   })
 }
 
+test('reviews by others and Codex findings on an earlier commit do not count', async () => {
+  const f = receiptFixture()
+  f.reviews.push({ ...f.review, commit_id: other }, { ...f.review, user: null }, { ...f.review, user: { id: 1, type: 'User' } })
+  f.comments.push({ ...f.summary, user: { id: 1, type: 'User' } }, { ...f.clean, body: codexClean(other) })
+  assert.deepEqual(await f.read(), receipt('PASS', 'PASS'))
+})
+
+test('a newer run for the same test merge is the one that counts', async () => {
+  const f = receiptFixture()
+  const newer = { ...f.run, id: 14, run_number: 9, status: 'in_progress', conclusion: null }
+  f.data['/actions/runs/14'] = newer
+  Object.assign(f.data[historyPath], { total_count: 2, workflow_runs: [f.run, newer] })
+  assert.deepEqual(await f.read(), noReceipt)
+  Object.assign(newer, { status: 'completed', conclusion: 'success' })
+  f.data['/actions/runs/14/attempts/2/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_id: 14 })) }
+  assert.deepEqual(await f.read(), receipt('PASS', 'PASS'))
+})
+
 test('a complete CI retry needs new reviews from both vendors', async () => {
   const f = receiptFixture()
   Object.assign(f.run, { run_attempt: 3, run_started_at: '2026-01-01T11:00:00Z' })
   f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_attempt: 3 })) }
+  f.data[codexCommentsPath.replace('T10', 'T11')] = f.comments
   assert.deepEqual(await f.read(), receipt('INVALID', 'INVALID'))
 })
 
-test('platform identities must be pinned before anything is read', async () => {
+test('an invalid PR number is refused before anything is read', async () => {
   const f = receiptFixture()
   const reads = []
-  for (const change of [{ claudeAppId: undefined }, { codexUserId: undefined }, { claudeAppId: 0 }, { codexUserId: '601' }, { verifyRun: NaN }]) {
-    assert.deepEqual(await f.read(change, path => { reads.push(path) }), noReceipt)
+  for (const number of [undefined, '', '0', '-1', '7/../8', '7?x', '1e9', ' 7']) {
+    assert.deepEqual(await f.read(path => { reads.push(path) }, number ?? null), noReceipt)
   }
   assert.deepEqual(reads, [])
+})
+
+test('the receipt command reads anonymously, prints one fixed line and never exits with zero', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'peak-receipts-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  const [data, requests, preload] = ['data.json', 'requests', 'offline.mjs'].map(name => join(folder, name))
+  // The double answers from the synthetic records and never reaches a network.
+  writeFileSync(preload, `import { appendFileSync, readFileSync } from 'node:fs'
+const data = JSON.parse(readFileSync(${JSON.stringify(data)}, 'utf8'))
+globalThis.fetch = async (url, options) => {
+  appendFileSync(${JSON.stringify(requests)}, JSON.stringify([url, options.method ?? 'GET', options.headers]) + '\\n')
+  const body = data[url.replace(${JSON.stringify(repoApi)}, '')]
+  return body ? Response.json(body) : new Response('${marked}', { status: 403 })
+}`)
+  const start = (records, ...args) => {
+    writeFileSync(data, JSON.stringify(records))
+    writeFileSync(requests, '')
+    const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, 'scripts/pr-gate/receipts.mjs', ...args], {
+      cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10000, env: { PATH: process.env.PATH, GITHUB_TOKEN: marked },
+    })
+    assert.equal(result.status, 1)
+    assert.equal(result.stderr, '')
+    const sent = readFileSync(requests, 'utf8')
+    assert.ok(!sent.includes(marked))
+    const calls = sent.split('\n').filter(Boolean).map(line => JSON.parse(line))
+    assert.ok(calls.every(([url, method, headers]) => url.startsWith(repoApi + '/') && method === 'GET' &&
+      Object.keys(headers).join() === 'Accept'))
+    // An anonymous caller gets 60 requests an hour.
+    assert.ok(calls.length <= 40, calls.length + ' requests')
+    return result.stdout
+  }
+  const f = receiptFixture()
+  assert.equal(start(f.data, '7'), 'error: claude PASS, codex PASS. No merge approval.\n')
+  f.reviews.push({ ...f.review, body: marked })
+  assert.equal(start(f.data, '7'), 'failure: claude PASS, codex BLOCK. No merge approval.\n')
+  for (const [records, ...args] of [[{}, '7'], [f.data], [f.data, '8']]) {
+    assert.equal(start(records, ...args), 'error: ' + noReceipt.description + '\n')
+  }
 })
 
 test('a change between both reads is seen, a later one is not', async () => {
@@ -2230,11 +2328,11 @@ test('a change between both reads is seen, a later one is not', async () => {
       f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_attempt: 3 })) }
     },
     f => { f.check.output.text = severity({ normal: 1 }) },
-    f => { f.review.state = 'CHANGES_REQUESTED' }, f => { f.data[statusPath].push({ context: statusContext, state: 'success' }) },
+    f => { f.reviews.push(f.review) }, f => { f.data[statusPath].push({ context: statusContext, state: 'success' }) },
   ]) {
     const f = receiptFixture()
     let runs = 0
-    assert.deepEqual(await f.read({}, path => {
+    assert.deepEqual(await f.read(path => {
       if (path === '/actions/runs/13' && ++runs === 3) change(f)
       return f.options.get(path)
     }), noReceipt)
@@ -2243,16 +2341,16 @@ test('a change between both reads is seen, a later one is not', async () => {
   const late = receiptFixture()
   const result = await late.read()
   late.pr.head.sha = other
-  assert.deepEqual(result, receipt('PASS', 'UNVERIFIED'))
+  assert.deepEqual(result, receipt('PASS', 'PASS'))
   assert.deepEqual(await late.read(), noReceipt)
 })
 
 test('vendor text and transport errors never reach the result', async () => {
   const f = receiptFixture()
   f.check.output = { title: marked, text: marked + '\n::error::' + marked + '\n' + severity() }
-  f.review.body = marked
-  assert.deepEqual(await f.read(), receipt('PASS', 'UNVERIFIED'))
-  assert.deepEqual(await f.read({}, () => { throw new Error(marked) }), noReceipt)
+  f.clean.body += marked
+  assert.deepEqual(await f.read(), receipt('PASS', 'PASS'))
+  assert.deepEqual(await f.read(() => { throw new Error(marked) }), noReceipt)
 })
 
 test('the gate process sends no request outside its trusted context and prints only fixed text', t => {

@@ -12,9 +12,11 @@ function requireEvidence(condition, message) {
 
 // The reviewed Verify Peak workflow sets run-name from the event number and github.sha.
 // A PR title, a push to dev, or a workflow on another branch must never supply this proof.
+// With a run-name, GitHub's API returns that title as the run's name too. The path and the
+// workflow ID identify the workflow.
 function identifyRun(run) {
   const match = /^peak-pr-([1-9][0-9]*)-([0-9a-f]{40})$/.exec(run.display_title)
-  requireEvidence(match && run.name === 'Verify Peak' && run.event === 'pull_request' &&
+  requireEvidence(match && ['Verify Peak', run.display_title].includes(run.name) && run.event === 'pull_request' &&
     run.path === workflowPath && run.head_branch === 'dev' &&
     run.head_repository?.full_name === repository && run.repository?.full_name === repository &&
     [run.id, run.run_number, run.run_attempt, run.workflow_id, Number(match[1])].every(n => Number.isSafeInteger(n) && n > 0) &&

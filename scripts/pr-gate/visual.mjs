@@ -181,7 +181,7 @@ function bindRevision(pr, run, pendingId, evidence) {
   check(pr.state === 'open' && pr.draft === false && pr.mergeable === true &&
     pr.base.repo.full_name === repository && pr.head.repo.full_name === repository &&
     pr.base.ref === 'main' && pr.head.ref === 'dev' && run.head_sha === pr.head.sha &&
-    run.name === 'Verify Peak' && run.status === 'completed' && run.conclusion === 'success' &&
+    ['Verify Peak', run.display_title].includes(run.name) && run.status === 'completed' && run.conclusion === 'success' &&
     run.head_branch === 'dev' && run.head_repository.full_name === repository &&
     run.repository.full_name === repository && run.pull_requests.some(link =>
       link.number === pr.number && link.base.sha === pr.base.sha && link.head.sha === pr.head.sha) &&

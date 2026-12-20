@@ -340,18 +340,29 @@ A finished action step shows only that GitHub ran that step. It is no receipt fr
 
 ### Platform receipt candidate
 
-**Offline, connected to nothing and unable to approve.** [This reader](scripts/pr-gate/receipts.mjs) checks reviews that the vendors' own GitHub Apps post on a PR. GitHub records the writer, so a workflow job cannot claim that identity as it can a CLI session ID. All tests use synthetic records with invented IDs. No real receipt has been seen.
+**Runnable, not connected to the gate and unable to approve.** [This reader](scripts/pr-gate/receipts.mjs) checks the reviews that the vendors' own GitHub Apps post on a PR. GitHub records the writer, so another account cannot claim that identity as it can a CLI session ID.
 
-| Vendor | Evidence | Best result |
+```bash
+node scripts/pr-gate/receipts.mjs <PR number>
+```
+
+The command sends anonymous GET requests for public data, reads no credential and starts no review. It prints one fixed line, such as `error: claude PASS, codex INVALID. No merge approval.`, and always exits with 1. One run takes up to 40 of the 60 anonymous requests that GitHub allows per hour. A used-up limit also reads as missing evidence.
+
+| Vendor | Evidence | Source of the format |
 | --- | --- | --- |
-| Claude | Check `Claude Code Review` from one pinned App ID, with the severity counts that the [Claude Code docs](https://code.claude.com/docs/en/code-review-pull-requests.md#read-the-result-from-a-script) define | `PASS` |
-| Codex | GitHub review by one pinned bot user ID | `UNVERIFIED`. The docs read so far define no signal for a clean review |
+| Claude | Check `Claude Code Review` from App `1236702`, with no Important finding | [Claude Code docs](https://code.claude.com/docs/en/code-review-pull-requests.md#read-the-result-from-a-script). Not yet compared with a real check |
+| Codex | Two comments by bot `199175422` through App `1144995`: the summary with the full head SHA and a clean, unedited receipt. Any Codex review of the head blocks | Observed on public PRs on 2026-12-20. OpenAI does not document it, so it can change at any time |
 
-- **Binding.** The evidence must name this repository, the current PR and its exact head. The PR must match the current `dev`, `main`, test merge and successful CI attempt. A review must start, or for Codex be submitted, after that attempt began. Everything is read twice.
-- **Fail closed.** A missing, foreign, unfinished, cancelled, dismissed, kept or older review is `INVALID`. Any blocking review of the same head stays blocking after a clean rerun. An earlier green on the head or test merge ends the check.
-- **Output.** Only fixed words are returned. Vendor text and error messages are dropped.
+- **Binding.** The evidence must name this repository, the current PR and its exact head. The PR must match the current `dev`, `main`, test merge and newest successful CI attempt. Both reviews must come after that attempt began. Everything is read twice.
+- **Fail closed.** A missing, foreign, unfinished, cancelled, dismissed, kept, edited or older review is `INVALID`. Findings on the same head stay blocking after a clean rerun. An earlier green on the head or test merge ends the check.
+- **Order.** Start both reviews after the CI attempt begins, for example with `@codex review`. A review that starts with the push can be a few seconds too old and must be repeated. A CI retry also needs new reviews.
 
-Not settled: the real App ID and bot user ID, whether the real records have these fields and times, and which base a vendor actually reviewed. GitHub shows only the PR's base at the time of reading. The vendor sets the times of its own check. Claude Code Review also needs a Team or Enterprise plan. A later change goes unseen, so even two clean receipts would still need the [merge authority](#merge-authority-and-cutover).
+Not settled:
+
+- No vendor has reviewed a PR in this repository yet, so no real receipt has passed. Claude Code Review also needs a Team or Enterprise plan.
+- GitHub shows only the PR's base at the time of reading, not the base a vendor reviewed.
+- Codex writes other comments on request through the same account, and a maintainer can edit its summary unseen. A workflow that gets a token of the Claude App could write under its identity. The App ID alone does not exclude these cases.
+- A later change goes unseen. Two clean receipts still need the [merge authority](#merge-authority-and-cutover).
 
 ### Integration and activation
 
