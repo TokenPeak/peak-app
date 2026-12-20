@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { registerHooks } from 'node:module'
 import { after, test } from 'node:test'
-import { createElement, Fragment } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import ts from 'typescript'
+import { loadComponents } from './helpers/tsx-loader.mjs'
 
 // Exercise the real component branches and their button handlers without a browser or wallet SDK instance.
 const buttons = []
@@ -12,35 +10,16 @@ const events = []
 const originalFetch = globalThis.fetch
 globalThis.fetch = () => { throw new Error('Network disabled') }
 globalThis.document = { documentElement: { dataset: {} } }
-globalThis.testFragment = Fragment
+const unloadComponents = loadComponents()
 globalThis.peakVersionLabel = 'offline'
 globalThis.testElement = (tag, props, ...children) => {
   const element = createElement(tag, props, ...children)
   if (tag === 'button') buttons.push(element.props)
   return element
 }
-const hooks = registerHooks({
-  load(url, context, next) {
-    if (url.endsWith('.css')) return { shortCircuit: true, format: 'module', source: '' }
-    if (/\.(svg|png)$/.test(url)) {
-      return { shortCircuit: true, format: 'module', source: 'export default ' + JSON.stringify(url.split('/').pop()) }
-    }
-    if (!url.endsWith('.tsx')) return next(url, context)
-    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      fileName: url,
-      compilerOptions: {
-        module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023, jsx: ts.JsxEmit.React,
-        jsxFactory: 'globalThis.testElement', jsxFragmentFactory: 'globalThis.testFragment',
-      },
-    })
-    return { shortCircuit: true, format: 'module', source: 'import.meta.env = { PROD: false }\n' + outputText }
-  },
-})
 after(() => {
-  hooks.deregister()
+  unloadComponents()
   delete globalThis.document
-  delete globalThis.testElement
-  delete globalThis.testFragment
   delete globalThis.peakVersionLabel
   globalThis.fetch = originalFetch
 })

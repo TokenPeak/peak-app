@@ -6,9 +6,9 @@ The package is private and the repository has no license file. Its npm package v
 
 ## Static scope and sample data
 
-- All prices, balances, rounds, pools and orders are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
+- Quotes on the market, trading pair list and pair pages come from the public market API once it is configured (see [Market data](#market-data)). They never fall back to sample prices. All other prices, balances, rounds, pools and orders are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
 - By the project owner's decision, the preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag. It is still a static sample with no real transactions.
-- This repository contains no backend and no real price feed. Member login and wallet binding call a separate HTTP service and are off until it is configured (see [Member login and wallet binding](#member-login-and-wallet-binding)). While off, the app opens without login, shows the sample profile and wallets, and the app source sends no requests of its own.
+- This repository contains no backend. Member login and wallet binding call a separate HTTP service and are off until it is configured (see [Member login and wallet binding](#member-login-and-wallet-binding)). While off, the app opens without login, shows the sample profile and wallets, and sends no member request. Without `VITE_API_ORIGIN` the app source sends no requests of its own.
 - Wallet connection is real but read-only, and only on the TON network set in `VITE_TON_NETWORK` (see [Wallet network](#wallet-network)): the connect page opens the TON Connect modal, and the my-wallet and payout pages show the connected address with its network. When no wallet is connected, or the wallet is on another network, both pages show `sampleAddress`.
 - No transaction is ever requested. With the member service configured, the user can approve a TON Connect ownership proof to save a wallet address; it cannot move funds. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`; without the member service, payout wallet verification only switches to a sample result page. The copy button on the confirm step writes the full sample payout address to the clipboard.
 - Sealed round pages advance on demo timers taken from the Figma prototype: to settling after 10 s, then to a sample order result after 5 s. These do not reflect real settlement.
@@ -49,7 +49,7 @@ Configuration is read from environment variables. Copy `.env.example` to `.env` 
 | `VITE_APP_URL` | empty | Public app URL, without a trailing slash, used for the TON Connect manifest. When empty, the current page origin is used, which suits a browser-extension wallet on the same machine. Wallets on a real phone need a public HTTPS URL, for example `https://peak.example.com`. |
 | `VITE_TON_NETWORK` | none (wallet connection disabled) | The only TON network a wallet may connect on: `mainnet` or `testnet`. See [Wallet network](#wallet-network). |
 | `VITE_PEAK_ENV` | empty | Explicit `test` or `production` target |
-| `VITE_API_ORIGIN` | empty | Exact approved HTTPS API origin without a trailing slash |
+| `VITE_API_ORIGIN` | empty | Exact approved HTTPS API origin without a trailing slash. On its own it turns on public quotes only; member login also needs the other values |
 | `VITE_PEAK_EXPIRY_FORMAT` | empty | Confirmed positive integer login expiry in `unix-seconds` or `unix-milliseconds` |
 | `VITE_PEAK_PROFILE_FIELDS` | empty | Comma-separated top-level keys for member ID and nickname, in order |
 | `VITE_PEAK_WALLET_FIELDS` | empty | Comma-separated keys for payment and receiving raw addresses, in order. Only explicit null denotes an unbound address |
@@ -65,6 +65,22 @@ All `VITE_` inputs are public. Never configure a bot token, signing secret, laun
 | Production, target `production` | `https://app.tokenpeak.io` | `mainnet` | Unknown. Production remains disabled until a verified origin is added to the allowlist and configured |
 
 The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) advertises an HTTP server. Do not use it or follow redirects. DNS and HTTPS documentation availability do not establish the API environment. Confirm the response shapes, expiry unit, unbound representation, challenge lifetime, exact signing allowlist and CORS support for each origin, JSON and the Authorization header. A field mapping only supports the shapes above. Tests supply synthetic names and values.
+
+### Market data
+
+`VITE_API_ORIGIN` alone enables three public, read-only endpoints, for example `VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev`. `parseMarketOrigin` in [apiConfig.ts](src/apiConfig.ts) accepts only an approved origin, from any page except an app site of another environment. Otherwise the pages show “行情服务未启用” and send nothing.
+
+| Endpoint | Used by |
+| --- | --- |
+| `GET /api/market/pairs` | Market home and trading pair list |
+| `GET /api/market/pairs/{code}` | Pair page: price, 24-hour change, high, low and update time |
+| `GET /api/market/pairs/{code}/candles` | Pair page chart |
+
+- Requests carry no identity, cookie or wallet data. [marketApi.ts](src/marketApi.ts) validates each response; [useMarket.ts](src/useMarket.ts) cancels requests that are no longer needed.
+- The OpenAPI document leaves `data` untyped. The field names, and code 40401 for an unknown pair, come from public responses observed on 2026-12-20. Ask the service owner to publish the schema. A response that does not match is shown as a failure.
+- Candles cover one second each and a request returns at most 3600, so the longest range is one hour. The design's 4-hour and 1-day ranges need a coarser interval from the service. The window ends at the pair's latest candle, and seconds without trades stay empty.
+- Quotes load when a page opens or the user refreshes. There is no polling or streaming.
+- Quotes and candles are for display. They never feed the sample round, trade sheet or settlement.
 
 ### Member login and wallet binding
 
@@ -190,6 +206,7 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/round/<phase>` | Round and trade sheet; `<phase>` is `open`, `closed`, `settling`, `closed-down` or `settling-down` |
 | `#/order/<id>` | Order detail or receipt; `<id>` is `accepted`, `accepted-down`, `signed`, `confirming`, `settled`, `lost`, `receipt`, `pending`, `missed`, `refunded`, `claimable`, `claimed` or `review` |
 | `#/pairs` | Choose trading pair |
+| `#/pair/<code>` | Live quote and chart for one pair, for example `BTC-USDT` |
 | `#/draft` | Next-round draft |
 | `#/connect` | Connect wallet |
 | `#/payout` | Payout wallet (sample), or the saved payment and receiving wallets after login |
@@ -223,6 +240,10 @@ src/
   amount.ts           Amount validation and cents conversion
   network.ts          Target TON network, wallet chain checks and network notices
   apiConfig.ts        Environment and response field checks
+  http.ts             Shared request options and response envelope
+  market.ts           Quote formatting, time ranges and chart bars
+  marketApi.ts        Public market endpoints and response validation
+  useMarket.ts        Market loading, refresh and cancellation hooks
   memberApi.ts        HTTPS member and TON endpoints
   memberSession.ts    In-memory session, cancellation and expiry
   tonProof.ts         TON Connect response validation
@@ -250,7 +271,7 @@ What this repository controls, and what it does not:
 - `document.referrer`: this is the address of the previous page, and that page's own policy decides how much of it arrives. Vercel lists the referrer among the Web Analytics fields, and `beforeSend` is documented only for the URL, so this repository does not filter it. A previous page of this app passes on only its origin.
 - Other fields: Vercel's hosted scripts are not in the npm packages. According to Vercel's docs (read 2026-12-19), Web Analytics also records location, device, operating system and browser, and identifies visitors by a hash of the request; Speed Insights also records network speed, device, operating system, browser and country.
 
-The app uses `history.replaceState` to update the hash when switching screens. `Shell` passes `<Analytics />` a `route` derived only from the known screen ID and a fixed `path` of `/`. Deployment verification is still pending. On Vercel, check whether automatic tracking is disabled, whether Web Analytics records exactly one page view on initial load and on each screen ID change, and whether the dashboard lists the routes as separate pages.
+The app uses `history.replaceState` to update the hash when switching screens. `Shell` passes `<Analytics />` a `route` derived only from `routeName`, which leaves out the pair code, and a fixed `path` of `/`. Deployment verification is still pending. On Vercel, check whether automatic tracking is disabled, whether Web Analytics records exactly one page view on initial load and on each screen ID change, and whether the dashboard lists the routes as separate pages.
 
 ## Known limitations
 

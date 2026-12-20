@@ -3,7 +3,8 @@
 <meta charset="utf-8">
 <title>Mobile layout regression test</title>
 <style>iframe { display: block; border: 0; }</style>
-<!-- Open /tests/market-layout.html with npm run dev. No wallet or Telegram startup. -->
+<!-- Start with VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev and open /tests/market-layout.html.
+     Market responses are synthetic and no request leaves the page. No wallet or Telegram startup. -->
 <pre id="results">Checking layout…</pre>
 <iframe title="App preview" width="390" height="844"></iframe>
 <script type="module">
@@ -20,10 +21,40 @@
   import base from '../src/index.css?inline'
   import styles from '../src/ui/peak.css?inline'
 
+  // Synthetic market service. The mode selects which state the screens reach.
+  let marketMode = 'ready'
+  const now = 1_700_003_600
+  const makePair = (base, latestPrice, change, changePercent) => ({
+    code: base + '-USDT', baseSymbol: base, quoteSymbol: 'USDT', latestPrice, change, changePercent,
+    high24h: latestPrice, low24h: latestPrice, latestCandleAt: latestPrice && now,
+  })
+  const marketPairs = [
+    makePair('BTC', '1234567.89', '-12345.67', '-1.2751'), makePair('ETH', '1548.90', '0.40', '0.0258'),
+    makePair('LONGNAME', '0.0000123456', '0.00', '0.00'), makePair('NODATA', null, null, null),
+  ]
+  window.fetch = async (request) => {
+    const url = new URL(request.url)
+    if (marketMode === 'loading') return new Promise(() => {})
+    if (marketMode === 'error') return new Response('{}', { status: 500 })
+    const [code, isCandles] = url.pathname.split('/').slice(4)
+    let data = marketMode === 'empty' ? [] : marketPairs
+    if (code) data = marketPairs.find(pair => pair.code === code) ?? null
+    if (isCandles) {
+      const [from, to] = ['from', 'to'].map(key => Number(url.searchParams.get(key)))
+      const candles = []
+      for (let time = from; time <= to && marketMode !== 'empty'; time += 3) {
+        const price = 1234000 + Math.round(Math.sin(time / 40) * 900)
+        candles.push({ time, open: price + '.10', high: price + 60 + '.89', low: price - 60 + '.01', close: price + (time % 2 ? 30 : -30) + '.50' })
+      }
+      data = { code, source: candles.length ? 'synthetic' : null, candles }
+    }
+    return new Response(JSON.stringify({ code: data ? 0 : 40401, data, message: 'synthetic' }))
+  }
+
   const frame = document.querySelector('iframe')
   const results = document.querySelector('#results')
   window.addEventListener('error', () => { results.textContent = 'FAIL: browser error during layout checks' })
-  frame.onload = () => {
+  frame.onload = async () => {
     const doc = frame.contentDocument
     doc.head.appendChild(doc.createElement('style')).textContent = base + styles
     const root = createRoot(doc.getElementById('root'))
@@ -105,7 +136,7 @@
           const content = frame.contentWindow.getComputedStyle(find('.sheet-main'))
           if (content.paddingLeft !== '20px' || content.paddingRight !== '20px') failures.push(label + ' sheet padding')
         }
-        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart')) {
+        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .kline, .kline-ranges, .market-status, .market-row')) {
           if (item.scrollWidth > item.clientWidth + 1) failures.push(label + ' overflow ' + (item.className || item.tagName))
         }
         count++
@@ -116,6 +147,15 @@
     if (import.meta.env.VITE_PEAK_ENV) {
       results.textContent = 'Run this test with the member service disabled.'
       return
+    }
+    if (!import.meta.env.VITE_API_ORIGIN) {
+      results.textContent = 'Set VITE_API_ORIGIN so the market screens leave the unconfigured state.'
+      return
+    }
+    const nextTask = () => new Promise(resolve => setTimeout(resolve))
+    async function waitFor(selector) {
+      for (let i = 0; i < 500 && !find(selector); i++) await nextTask()
+      if (!find(selector)) failures.push(location.hash + ' ' + marketMode + ' never showed ' + selector)
     }
     const initial = location.hash || '#/market'
     function render(route) {
@@ -129,6 +169,7 @@
     ]
     for (const route of routes) {
       render(route)
+      if (route === 'market' || route === 'pairs') await waitFor('.market-row')
       checkLayout(route)
       if (route !== 'round/open') continue
       for (const side of ['up', 'down']) {
@@ -144,6 +185,33 @@
         if (find('dialog')) failures.push('Sheet did not close')
       }
     }
+    for (const mode of ['ready', 'loading', 'error', 'empty']) {
+      marketMode = mode
+      for (const route of ['market', 'pairs', 'pair/BTC-USDT', 'pair/NODATA-USDT', 'pair/GONE-USDT']) {
+        render(route)
+        const isChart = mode === 'ready' && route === 'pair/BTC-USDT'
+        const status = mode === 'loading' ? '.market-status[aria-busy=true]' : '.phone-body .note'
+        await waitFor(isChart ? '.kline' : mode === 'ready' && !route.startsWith('pair/') ? '.market-row' : status)
+        checkLayout(route + '/' + mode)
+        if (isChart) {
+          for (const button of doc.querySelectorAll('.kline-ranges button')) {
+            if (button.offsetHeight < 44 || button.offsetWidth < 44) failures.push('range target')
+            flushSync(() => button.click())
+            await waitFor('.kline')
+            if (button.getAttribute('aria-pressed') !== 'true') failures.push('range not selected')
+            if (doc.querySelectorAll('.kline rect').length < 20) failures.push('range has too few bars')
+            checkLayout(route + '/' + button.textContent)
+          }
+        }
+        if (mode === 'error') {
+          marketMode = 'ready'
+          click('.market-status .link')
+          await waitFor(route.startsWith('pair/') ? route === 'pair/GONE-USDT' ? '.market-status' : '.pair-card' : '.market-row')
+          marketMode = mode
+        }
+      }
+    }
+    marketMode = 'ready'
     const view = { status: 'loading', role: 'payment', wallets: null }
     const memberScreens = [
       h(LoginScreen, { status: 'signedOut', onLogin() {} }),

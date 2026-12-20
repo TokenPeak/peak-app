@@ -1,18 +1,20 @@
 import { useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { MarketRow, NavBar, Pair, Phone } from '../ui/chrome.tsx'
-import { sampleQuotes } from '../sample.ts'
+import { NavBar, Pair, Phone } from '../ui/chrome.tsx'
+import { MarketContent, MarketList } from '../ui/market.tsx'
+import { getToken } from '../ui/tokens.ts'
+import type { MarketPair } from '../marketApi.ts'
 import { useNav } from '../nav.tsx'
-
-const markets = [sampleQuotes.sol, sampleQuotes.btc, sampleQuotes.eth, sampleQuotes.ton, sampleQuotes.bnb, sampleQuotes.xrp]
+import { usePairs } from '../useMarket.ts'
 
 export function PairsScreen() {
   const { back, push } = useNav()
   const [query, setQuery] = useState('')
-  const openRound = () => push({ kind: 'round', phase: 'open' })
-  const q = query.trim().toLowerCase()
-  const shown = markets.filter((m) => !q || m.symbol.toLowerCase().includes(q) || m.name.toLowerCase().includes(q))
+  const pairs = usePairs()
+  const text = query.trim().toLowerCase()
+  const isMatch = (pair: MarketPair) =>
+    [pair.code, `${pair.base}/${pair.quote}`, getToken(pair.base)?.name].some((name) => name?.toLowerCase().includes(text))
 
   return (
     <Phone>
@@ -29,7 +31,8 @@ export function PairsScreen() {
           />
         </label>
         <h2 className="section-label">最近浏览</h2>
-        <button type="button" className="recent" onClick={openRound}>
+        {/* 示例：进入 SOL / USDT 本轮走势和下单演示，与行情接口无关。 */}
+        <button type="button" className="recent" onClick={() => push({ kind: 'round', phase: 'open' })}>
           <Pair />
           <span className="recent-name">
             SOL<i>/</i>USDT
@@ -37,23 +40,16 @@ export function PairsScreen() {
         </button>
         <div className="section-head">
           <h2 className="section-label">全部市场</h2>
-          <span className="section-note">本轮涨跌</span>
+          <span className="section-note">24 小时涨跌</span>
         </div>
-        {shown.length > 0 ? (
-          <section className="card list" aria-label="全部市场">
-            {shown.map((quote, index) => (
-              <div key={quote.base}>
-                {index > 0 && <div className="list-divider" />}
-                {/* 示例只有 SOL / USDT 的本轮走势，其他交易对不可进入。 */}
-                <MarketRow quote={quote} pair onClick={quote.base === 'sol' ? openRound : undefined} />
-              </div>
-            ))}
-          </section>
-        ) : (
-          <p className="note" role="status">
-            没有匹配的交易对
-          </p>
-        )}
+        <MarketContent query={pairs} empty={(list) => list.length ? null : '暂无交易对'}>
+          {(list) => {
+            const shown = list.filter(isMatch)
+            return shown.length > 0
+              ? <MarketList label="全部市场" pairs={shown} hasPair onOpen={(code) => push({ kind: 'pair', code })} />
+              : <p className="note" role="status">没有匹配的交易对</p>
+          }}
+        </MarketContent>
       </div>
     </Phone>
   )

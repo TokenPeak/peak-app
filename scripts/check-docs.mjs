@@ -52,6 +52,7 @@ checkInventory('README.md variables', variables.map(match => match[1]), document
 const routes = [
   ...tabNames,
   ...pageNames,
+  'pair/<code>',
   ...roundPhases.map(phase => 'round/' + phase),
   ...orderIds.map(id => 'order/' + id),
 ]

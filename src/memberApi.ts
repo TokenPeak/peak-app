@@ -1,5 +1,6 @@
 import { isCurrentEnvironment } from './apiConfig.ts'
 import type { ApiConfig } from './apiConfig.ts'
+import { anySignal, fetchEnvelope, hasText, isObject } from './http.ts'
 import { isRawAddress } from './tonProof.ts'
 import type { Binding, Challenge, WalletRole, Wallets } from './tonProof.ts'
 
@@ -21,14 +22,6 @@ export function hasMemberContract(config: ApiConfig | null) {
     && typeof config.expiryMs === 'function'
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasText(value: unknown): value is string {
-  return typeof value === 'string' && !!value.trim()
-}
-
 async function request(
   config: ApiConfig, operation: Operation, signal: AbortSignal,
 ): Promise<{ status: 'ok'; data: unknown } | Failure> {
@@ -37,52 +30,28 @@ async function request(
   if (!isCurrentEnvironment(config) || signal.aborted) {
     return { status: 'error' }
   }
-  try {
-    const headers = new Headers()
-    if ('token' in operation) headers.set('Authorization', 'Bearer ' + operation.token)
-    const data = 'initData' in operation ? { initData: operation.initData } : isWrite ? operation.binding : undefined
-    if (data) headers.set('Content-Type', 'application/json')
-    const response = await fetch(new Request(config.origin + operation.path, {
-      method: data ? 'POST' : 'GET',
-      headers,
-      body: data && JSON.stringify(data),
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal,
-    }))
-    signal.throwIfAborted()
-    if (response.status === 401) return { status: 'unauthorized' }
-    if (response.status !== 200 || response.redirected) return failed
-    const body: unknown = await response.json()
-    signal.throwIfAborted()
-    if (!isObject(body) || typeof body.message !== 'string' || !Number.isInteger(body.code)) return failed
-    if (body.code === 0) return { status: 'ok', data: body.data }
-    if (body.code === 40103) return { status: 'unauthorized' }
-    if (operation.path === '/api/auth/telegram') {
-      if (body.code === 40102) return { status: 'launchRejected' }
-      if (body.code === 40101 || body.code === 40104) return { status: 'unavailable' }
-    }
-    if (isWrite) {
-      if (body.code === 40105) return { status: 'invalidProof' }
-      if (body.code === 40106) return { status: 'badAddress' }
-      if (body.code === 40107) return { status: 'domainRejected' }
-    }
-    return { status: 'error' }
-  } catch {
-    return failed
+  const headers = new Headers()
+  if ('token' in operation) headers.set('Authorization', 'Bearer ' + operation.token)
+  const data = 'initData' in operation ? { initData: operation.initData } : isWrite ? operation.binding : undefined
+  if (data) headers.set('Content-Type', 'application/json')
+  const result = await fetchEnvelope(config.origin + operation.path, signal, {
+    method: data ? 'POST' : 'GET',
+    headers,
+    body: data && JSON.stringify(data),
+  })
+  if (result.status !== 'ok') return result.status === 'unauthorized' ? { status: 'unauthorized' } : failed
+  if (result.code === 0) return { status: 'ok', data: result.data }
+  if (result.code === 40103) return { status: 'unauthorized' }
+  if (operation.path === '/api/auth/telegram') {
+    if (result.code === 40102) return { status: 'launchRejected' }
+    if (result.code === 40101 || result.code === 40104) return { status: 'unavailable' }
   }
-}
-
-// AbortSignal.any 需要 iOS 17.4，旧版 WebView 用一个控制器得到同样的结果。
-function anySignal(...signals: AbortSignal[]) {
-  const controller = new AbortController()
-  for (const signal of signals) {
-    if (signal.aborted) controller.abort(signal.reason)
-    else signal.addEventListener('abort', () => controller.abort(signal.reason), { signal: controller.signal })
+  if (isWrite) {
+    if (result.code === 40105) return { status: 'invalidProof' }
+    if (result.code === 40106) return { status: 'badAddress' }
+    if (result.code === 40107) return { status: 'domainRejected' }
   }
-  return controller.signal
+  return { status: 'error' }
 }
 
 /** 手动诊断 HTTP 服务，不检查数据库或登录状态。 */

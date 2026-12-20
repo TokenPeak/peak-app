@@ -196,10 +196,11 @@ Text styles (`7:2`, `8:88`):
 | Peak / Direction `7:512` | `.primary.up` / `.down`, `SidePill` | Arrow, text and color always appear together. |
 | Peak / Amount `7:513`, Amount input `58:883` | `.amount-input` | Three states: empty, filled, over limit. Over the limit it shows a 1 px down-colored border and the hint changes to “余额不足” (insufficient balance). |
 | Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
-| Peak / Market row `7:515`, `82:1595` | `MarketRow` | Height 64. Change is shown with the ↗/↘ text glyphs. Divider inset 80 from the left. |
-| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | Price in Data/Hero with the `00` decimals in Data/Brand. The change is the text triangle “▲ 6.00%” followed by “+$30.00”, both Data/Small. |
+| Peak / Market row `7:515`, `82:1595` | `MarketRow` in `src/ui/market.tsx` | Height 64. 24-hour change is shown with the ↗/↘ text glyphs; no change and unknown have no arrow. A token without a design icon shows its first letter (`TokenMark`). Divider inset 80 from the left. |
+| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | The first pair from the market API. Price in Data/Hero with the decimals in Data/Brand. Below it the pair name, “▲ / ▼” with the 24-hour percentage, and the signed change, all Data/Small. There is no `$`, because quotes are in USDT. Without data only the artwork shows. |
 | Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
-| Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive (the sample chart does not change with the time range). |
+| Peak / Chart time filter `78:1672` | `.ranges` | Round screen: display only, because the sample chart does not change. Pair page: `.kline-ranges`, four working buttons from 1 minute to 1 hour. |
+| None (added in code) | `PriceChart` in `src/ui/PriceChart.tsx` | Candlesticks on the pair page: 60 slots per range, `--up` / `--down`, high and low of the range on the right, three local times below. Slots without trades stay empty. |
 | Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
 | 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
 | Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
@@ -253,6 +254,7 @@ Text styles (`7:2`, `8:88`):
   - Above the available balance: shows “余额不足” (insufficient balance) and sets `aria-invalid`.
   - Amounts are converted from strings to integer cents (bigint) before comparison; see `src/amount.ts`.
   - The sample quote covers only 100 USDT; for other amounts the fee and payout show “未知” (unknown).
+- **Market data**: loading “行情加载中…”, empty “暂无交易对” / “暂无行情数据” / “该时间段暂无成交”, failure with “重试” (retry), unknown pair, and “行情服务未启用” when no API origin is configured. Missing values show “未知”. A refresh keeps the previous quote and disables the button.
 - **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
 - **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page shows the shortened `sampleAddress`, labeled “示例钱包地址” (sample wallet address) for screen readers; the connect entry point is `ConnectScreen`.
 - **Wallet network** (target set by `VITE_TON_NETWORK`, see README):
@@ -260,7 +262,7 @@ Text styles (`7:2`, `8:88`):
   - Wrong or unknown network: TON Connect rejects the wallet. The connect, my-wallet and payout pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). The address falls back to `sampleAddress`.
   - Missing or invalid configuration: the notice reads “钱包网络配置缺失或无效，暂不能连接钱包。” and the connect page disables “连接钱包” and the “选择钱包” row.
   - The connect page lists the target as a “网络” (network) row, for example “TON 主网”.
-- **Not covered**: market, round and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
+- **Not covered**: round and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported, so market pages use the text status above.
 - **Initial login** (only with a configured member API; otherwise the app opens without it) — The start button invokes the existing Telegram login operation once per attempt. Its accessible name stays stable while it is busy and disabled. Keep the shared `Loading` status mounted outside the button and update its text when a request starts. Announce failures above the button and keep the requested destination until the session is ready. The consent text describes the button through `aria-describedby`. Opening either document is blocked until approved destinations are available. The rules screen is a placeholder.
 - **Profile** — Both routes share one in-memory session. Use the local avatar and a wrapping nickname. The service check is independent of login.
 - **Saved wallets** — Show full raw addresses or explicit unbound states. A missing response has a retry action. No sample wallet fills a profile.
@@ -287,6 +289,7 @@ Text styles (`7:2`, `8:88`):
 | 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed`, `#/round/settling`, `#/round/closed-down`, `#/round/settling-down` |
 | 10 我的订单 (my orders) `4:81` | Orders | `OrdersScreen` | `#/orders` |
 | 11 选择交易对 (choose trading pair) `4:82` | Choose trading pair | `PairsScreen` | `#/pairs` |
+| None (layout derived from 02) | Pair quote and chart | `PairScreen` | `#/pair/<code>` |
 | 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |
 | 16 我的 (profile) `4:87` | Explore tab and market top-left entry | `MeScreen` | `#/me`, `#/settings` |
 | 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |

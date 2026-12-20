@@ -33,6 +33,16 @@ export function isCurrentEnvironment(config: ApiConfig) {
       && target.origin === config.origin && target.network === config.network && target.chain === config.chain)
 }
 
+/**
+ * 公开行情只需要已核准的接口源，不要求会员配置或固定页面来源，本地也可使用。
+ * 已知的应用站点只能使用自己环境的接口，避免正式站点读取测试行情。
+ */
+export function parseMarketOrigin(origin: string | undefined, pageOrigin: string): string | null {
+  const targets = Object.values(environments)
+  if (!origin || !targets.some((target) => target.origin === origin)) return null
+  return targets.some((target) => target.appOrigin === pageOrigin && target.origin !== origin) ? null : origin
+}
+
 function isField(value: string | undefined): value is string {
   return typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_]*$/.test(value)
     && !(value in Object.prototype)
@@ -86,3 +96,6 @@ export const apiConfig = typeof window === 'undefined' ? null : parseApiConfig({
   VITE_PEAK_PAYLOAD_FIELD: import.meta.env.VITE_PEAK_PAYLOAD_FIELD,
   VITE_TON_PUBLIC_CHALLENGE: import.meta.env.VITE_TON_PUBLIC_CHALLENGE,
 }, window.location.origin)
+
+export const marketOrigin = typeof window === 'undefined' ? null
+  : parseMarketOrigin(import.meta.env.VITE_API_ORIGIN, window.location.origin)
