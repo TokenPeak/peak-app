@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { requireNoApproval } from './claude-action.mjs'
+import { readActionReview, requireNoApproval } from './claude-action.mjs'
 import { checkJobs, currentSnapshot, verifyInputs } from './gate.mjs'
 import { verifyPage } from './main.mjs'
 import { digest } from './manifest.mjs'
@@ -104,21 +104,24 @@ async function collect(target, get) {
   // The run title names the test merge, so this attempt began after that base and head were merged.
   const since = toTime(run.run_started_at)
   const read = reader => reader.catch(() => 'INVALID')
-  const [claude, codex] = await Promise.all([
-    read(readClaude(pr, since, get)), read(readCodex(pr, run.run_started_at, get)),
+  // The managed review and our own Action run are different evidence. Neither stands in for the other.
+  const [managed, action, codex] = await Promise.all([
+    read(readClaude(pr, since, get)), read(readActionReview(run, pr, target.actionDigest, get)),
+    read(readCodex(pr, run.run_started_at, get)),
   ])
-  return { claude, codex, id: digest(JSON.stringify([pr.number, pr.head.sha, pr.base.sha, pr.merge_commit_sha,
-    run.id, run.run_attempt, jobs, claude, codex])) }
+  return { verdicts: [managed, action, codex], id: digest(JSON.stringify([pr.number, pr.head.sha, pr.base.sha, pr.merge_commit_sha,
+    run.id, run.run_attempt, jobs, managed, action, codex])) }
 }
 
 // Returns fixed words only. Neither vendor text nor an error message leaves this function.
 export async function checkReceipts(findTarget, get) {
   try {
     const target = await findTarget(get)
-    const { claude, codex, id } = await collect(target, get)
+    const { verdicts, id } = await collect(target, get)
     requireEvidence((await collect(target, get)).id === id, 'Evidence changed')
-    return { state: [claude, codex].includes('BLOCK') ? 'failure' : 'error',
-      description: 'claude ' + claude + ', codex ' + codex + '. No merge approval.' }
+    const [managed, action, codex] = verdicts
+    return { state: verdicts.includes('BLOCK') ? 'failure' : 'error',
+      description: 'claude-code-review ' + managed + ', claude-action ' + action + ', codex ' + codex + '. No merge approval.' }
   } catch {
     return { state: 'error', description: 'Platform evidence missing, stale or changed. No merge approval.' }
   }
@@ -132,8 +135,9 @@ export async function findRun(number, get) {
     pr.head.sha + '&per_page=100')
   const [run] = runs.filter(item => item.display_title === 'peak-pr-' + number + '-' + pr.merge_commit_sha)
     .sort((a, b) => b.run_number - a.run_number)
-  return { verifyRun: run.id, base: main.object.sha,
-    verifyDigest: digest(readFileSync(new URL('../../.github/workflows/verify.yml', import.meta.url))) }
+  const digestOf = path => digest(readFileSync(new URL('../../.github/' + path, import.meta.url)))
+  return { verifyRun: run.id, base: main.object.sha, verifyDigest: digestOf('workflows/verify.yml'),
+    actionDigest: digestOf('drafts/peak-claude-review.yml') }
 }
 
 // The repository is public, so no credential is read or sent. Only GET requests are possible.

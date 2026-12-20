@@ -2,13 +2,17 @@
 # checked only for its declared interface, never run. Do not activate before the conditions
 # in README are met.
 name: Peak Claude review
-run-name: peak-claude-${{ inputs.verify_run }}-${{ inputs.head_sha }}
+run-name: peak-claude-${{ inputs.verify_run }}-${{ inputs.verify_attempt }}-${{ inputs.head_sha }}
 
 on:
   workflow_dispatch:
     inputs:
       verify_run:
         description: "Successful pull request run ID of Verify Peak"
+        type: string
+        required: true
+      verify_attempt:
+        description: "Attempt number of that run"
         type: string
         required: true
       head_sha:
@@ -36,6 +40,8 @@ jobs:
     outputs:
       prompt: ${{ steps.prepare.outputs.prompt }}
       args: ${{ steps.prepare.outputs.args }}
+      review_id: ${{ steps.prepare.outputs.review_id }}
+      files: ${{ steps.prepare.outputs.files }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -52,6 +58,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VERIFY_RUN_ID: ${{ inputs.verify_run }}
+          VERIFY_ATTEMPT: ${{ inputs.verify_attempt }}
           PR_HEAD_SHA: ${{ inputs.head_sha }}
           PEAK_VERIFY_SHA256: ${{ vars.PEAK_VERIFY_SHA256 }}
           PEAK_CLAUDE_MODEL: ${{ vars.PEAK_CLAUDE_MODEL }}
@@ -90,6 +97,52 @@ jobs:
           github_token: ${{ github.token }}
           prompt: ${{ needs.prepare.outputs.prompt }}
           claude_args: ${{ needs.prepare.outputs.args }}
+      # The answer stays in the action's own file on this runner. GitHub records only whether the next
+      # two steps succeeded. They repeat the rules of assessReport, because no checkout is allowed here.
+      - name: Check review answer
+        shell: bash
+        env:
+          REVIEW_ID: ${{ needs.prepare.outputs.review_id }}
+          FILE_COUNT: ${{ needs.prepare.outputs.files }}
+        run: |
+          rm -f -- "${RUNNER_TEMP:?}/peak-no-blocker"
+          node --input-type=module - <<'CHECK'
+          import { readFileSync, writeFileSync } from 'node:fs'
+          const { RUNNER_TEMP: temp, REVIEW_ID: id, FILE_COUNT: files } = process.env
+          const count = Number(files)
+          const isFile = file => Number.isSafeInteger(file) && file >= 1 && file <= count
+          const hasKeys = (value, keys) => Object.keys(value).sort().join() === keys
+          try {
+            const messages = JSON.parse(readFileSync(temp + '/claude-execution-output.json', 'utf8'))
+            const result = messages.find(message => message.type === 'result')
+            const answer = result.structured_output
+            const isValid = /^[0-9a-f]{64}$/.test(id) && /^[1-9]\d?$/.test(files) &&
+              messages.at(-1) === result && result.subtype === 'success' &&
+              result.is_error === false && result.error == null && !result.permission_denials?.length &&
+              [undefined, null, 'end_turn', 'tool_use'].includes(result.stop_reason) &&
+              hasKeys(answer, 'complete,findings,reviewId,reviewedFiles,verdict') && answer.reviewId === id &&
+              answer.complete === true && ['PASS', 'BLOCK'].includes(answer.verdict) &&
+              Array.isArray(answer.reviewedFiles) && answer.reviewedFiles.length === count &&
+              answer.reviewedFiles.every(isFile) && new Set(answer.reviewedFiles).size === count &&
+              Array.isArray(answer.findings) && answer.findings.every(item =>
+                hasKeys(item, 'category,file,line,severity') && ['P0', 'P1', 'P2', 'P3'].includes(item.severity) &&
+                isFile(item.file) && Number.isSafeInteger(item.line) && item.line >= 1 &&
+                ['wallet', 'security', 'privacy', 'correctness', 'tests', 'accessibility', 'maintenance'].includes(item.category))
+            if (!isValid) throw new Error()
+            if (answer.verdict === 'PASS' && !answer.findings.some(item => ['P0', 'P1'].includes(item.severity))) {
+              writeFileSync(temp + '/peak-no-blocker', '')
+            }
+            console.log('The review answer is valid.')
+          } catch {
+            // Never print the error. It can quote the answer.
+            console.log('No valid review answer.')
+            process.exitCode = 1
+          }
+          CHECK
+      - name: Require no blocking finding
+        shell: bash
+        run: |
+          [ -f "${RUNNER_TEMP:?}/peak-no-blocker" ] || { echo "Claude blocked this change."; exit 1; }
       # Best effort. A cancelled or lost runner may never get here.
       - name: Remove transcripts
         if: always()
@@ -105,16 +158,17 @@ jobs:
           [ -z "$left" ] || { echo "Temporary files remain"; exit 1; }
 
   # GitHub can print any value passed between jobs, so the answer never leaves the review job.
-  # This job receives nothing, has no permissions and always fails.
+  # This job receives nothing, has no permissions, and exits 1 when scheduled. Verify skip and cancellation semantics before activation.
   record:
     name: record
     needs: review
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Refuse the result
+      - name: Refuse approval
         shell: bash
         run: |
-          echo "No safe answer channel. Nothing was recorded or approved."
+          echo "Nothing was approved."
           exit 1

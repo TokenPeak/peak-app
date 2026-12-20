@@ -14,9 +14,9 @@ import { runGate, statusContext } from '../scripts/pr-gate/gate.mjs'
 import { digest, makeManifest } from '../scripts/pr-gate/manifest.mjs'
 import { forProvider, makeBatches } from '../scripts/pr-gate/batches.mjs'
 import { runWorkflowGate, verifyPage } from '../scripts/pr-gate/main.mjs'
-import { prepareReview, readRequest, recordReview } from '../scripts/pr-gate/claude-action.mjs'
+import { prepareReview, readRequest } from '../scripts/pr-gate/claude-action.mjs'
 import { checkReceipts, findRun } from '../scripts/pr-gate/receipts.mjs'
-import { assess, cliEvidence, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
+import { assess, assessReport, cliEvidence, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
 
 const base = 'a'.repeat(40)
 const head = 'b'.repeat(40)
@@ -42,10 +42,10 @@ function output(provider, report) {
   const stdout = provider === 'claude'
     ? JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: report })
     : [
-        { type: 'thread.started' }, { type: 'turn.started' },
-        { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(report) } },
-        { type: 'turn.completed' },
-      ].map(item => JSON.stringify(item)).join('\n')
+      { type: 'thread.started' }, { type: 'turn.started' },
+      { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(report) } },
+      { type: 'turn.completed' },
+    ].map(item => JSON.stringify(item)).join('\n')
   return { code: 0, signal: null, timedOut: false, stdout }
 }
 
@@ -235,7 +235,7 @@ for (const provider of ['codex', 'claude']) {
     const { reports, input } = fixture()
     const result = output(provider, reports[provider])
     for (const change of [{ code: 1 }, { timedOut: true }, { signal: 'SIGTERM' }, { stdout: '' },
-      { stdout: 'PASS' }, { stdout: '{"verdict":"PASS"}' }]) {
+    { stdout: 'PASS' }, { stdout: '{"verdict":"PASS"}' }]) {
       assert.throws(() => assess(provider, { ...result, ...change }, input))
     }
   })
@@ -245,7 +245,7 @@ test('Claude error with success subtype, missing structured output and truncatio
   const { reports, input } = fixture()
   const result = output('claude', reports.claude)
   for (const change of [{ is_error: true }, { structured_output: undefined }, { stop_reason: 'max_tokens' },
-    { subtype: 'error_max_turns' }, { is_error: undefined }]) {
+  { subtype: 'error_max_turns' }, { is_error: undefined }]) {
     const stdout = JSON.stringify({ ...JSON.parse(result.stdout), ...change })
     assert.throws(() => assess('claude', { ...result, stdout }, input))
   }
@@ -256,9 +256,9 @@ test('Codex must finish a single turn without errors, tool execution or trailing
   const result = output('codex', reports.codex)
   const lines = result.stdout.split('\n')
   for (const stdout of [lines.slice(0, -1).join('\n'), result.stdout + '\n{"type":"turn.failed"}',
-    [...lines.slice(0, 2), lines[2].replace('PASS', 'BLOCK'), ...lines.slice(2)].join('\n'),
-    result.stdout.replace('turn.completed', 'turn.failed'), result.stdout.replace('agent_message', 'command_execution'),
-    [...lines.slice(0, 2), '{"type":"error"}', ...lines.slice(2)].join('\n')]) {
+  [...lines.slice(0, 2), lines[2].replace('PASS', 'BLOCK'), ...lines.slice(2)].join('\n'),
+  result.stdout.replace('turn.completed', 'turn.failed'), result.stdout.replace('agent_message', 'command_execution'),
+  [...lines.slice(0, 2), '{"type":"error"}', ...lines.slice(2)].join('\n')]) {
     assert.throws(() => assess('codex', { ...result, stdout }, input))
   }
 })
@@ -469,8 +469,10 @@ test('added, deleted, renamed and multi-hunk files preserve both versions', asyn
     { filename: 'new.ts', before: null },
     { filename: 'gone.ts', after: null },
     { filename: 'kept.ts', previous: 'previous.ts' },
-    { filename: 'two.ts', before: 'a\nb\nc\nd\ne\n', after: 'x\nb\nc\nd\ny\n',
-      patch: '@@ -1 +1 @@\n-a\n+x\n@@ -5 +5 @@\n-e\n+y' },
+    {
+      filename: 'two.ts', before: 'a\nb\nc\nd\ne\n', after: 'x\nb\nc\nd\ny\n',
+      patch: '@@ -1 +1 @@\n-a\n+x\n@@ -5 +5 @@\n-e\n+y'
+    },
   ])
   f.files[3].additions = f.files[3].deletions = 2
   f.pr.additions -= 3
@@ -484,9 +486,11 @@ test('added, deleted, renamed and multi-hunk files preserve both versions', asyn
 })
 
 test('template uses only normalized public settings on both sides of the change', async () => {
-  const f = fixture([{ filename: '.env.example',
+  const f = fixture([{
+    filename: '.env.example',
     before: 'VITE_APP_URL=\n',
-    after: '# VITE_TON_NETWORK\nVITE_APP_URL=https://peak.example.com\nVITE_TON_NETWORK=testnet\n' }])
+    after: '# VITE_TON_NETWORK\nVITE_APP_URL=https://peak.example.com\nVITE_TON_NETWORK=testnet\n'
+  }])
   assert.equal(await runGate(f.options), 'success')
   for (const { request, payload } of f.requests) {
     assert.doesNotMatch(request.data, /https:|VITE_TON_NETWORK=|# VITE/)
@@ -955,8 +959,8 @@ test('review policy checks target identities, excludes credential values and ref
   assert.notEqual(id, reviewPolicyId(approved({ PEAK_CODEX_MODEL: 'gpt-other' })))
   assert.notEqual(id, reviewPolicyId(approved({ PEAK_CLAUDE_IMAGE: 'offline.invalid/other@sha256:' + 'd'.repeat(64) })))
   for (const change of [{ PEAK_CLAUDE_MODEL: 'claude-latest' }, { PEAK_CODEX_MODEL: '' },
-    { PEAK_CLAUDE_MODEL: 'gpt-sample' }, { CODEX_API_KEY: 'b' }, { ANTHROPIC_API_KEY: '' },
-    { PEAK_CODEX_IMAGE: 'offline.invalid/untagged' }]) {
+  { PEAK_CLAUDE_MODEL: 'gpt-sample' }, { CODEX_API_KEY: 'b' }, { ANTHROPIC_API_KEY: '' },
+  { PEAK_CODEX_IMAGE: 'offline.invalid/untagged' }]) {
     assert.throws(() => reviewPolicyId(approved(change)))
   }
 })
@@ -1202,8 +1206,10 @@ for (const key of protectedKeys) {
       { after: assignment },
       { before: assignment },
       { after: '{"' + key + '":\n"offline-sentinel"}\n', filename: 'settings.json' },
-      { before: assignment + 'old\n', after: assignment + 'new\n',
-        patch: '@@ -1,2 +1,2 @@\n ' + assignment + '-old\n+new' },
+      {
+        before: assignment + 'old\n', after: assignment + 'new\n',
+        patch: '@@ -1,2 +1,2 @@\n ' + assignment + '-old\n+new'
+      },
     ]) {
       const f = fixture([...changes(100), { filename: 'guide.md', ...change }])
       if (change.patch) {
@@ -1666,12 +1672,16 @@ const review = (provider, input) => provider === 'codex'
 const { state, description } = await reviewAll(${JSON.stringify(manifest)}, review, () => {}, message => console.log(message), true)
 console.log(state + ': ' + description)
 `)
-  const child = spawn(process.execPath, [script], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { PATH: folder, ...Object.fromEntries(channels) } })
+  const child = spawn(process.execPath, [script], {
+    cwd: folder, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: folder, ...Object.fromEntries(channels) }
+  })
   let text = ''
   for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', chunk => { text += chunk })
-  const done = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal, text,
-    written: channels.map(([, path]) => readFileSync(path, 'utf8')).join('') })))
+  const done = new Promise(resolve => child.once('close', (code, signal) => resolve({
+    code, signal, text,
+    written: channels.map(([, path]) => readFileSync(path, 'utf8')).join('')
+  })))
   return { child, done }
 }
 const adapterStart = 'Manifest ' + 'e'.repeat(64) + ', 1 files, 1 batches\n'
@@ -1725,7 +1735,7 @@ async function until(check) {
 }
 
 for (const [name, change, expected] of [['success', {}, passed], ['failure', { code: 1 }, invalid],
-  ['a container that outlives its client', { stuck: true }, passed]]) {
+['a container that outlives its client', { stuck: true }, passed]]) {
   test('only the two containers of this run are removed after ' + name, async () => {
     await withDockerDouble(change, async folder => {
       assert.equal((await startAdapter(folder).done).text, adapterStart + expected)
@@ -1793,7 +1803,7 @@ test('a signal during the cleanup turns a finished answer into an error', async 
 })
 
 for (const [name, change, isRunning] of [['a running container', {}, true], ['a client that has not started', {}, false],
-  ['a container created late', { late: true }, true]]) {
+['a container created late', { late: true }, true]]) {
   test('the time limit removes ' + name + ' and cannot pass', async t => {
     await withDockerDouble({ ...change, delay: 4000 }, async folder => {
       const data = JSON.stringify({ files: [{ index: 1 }] })
@@ -1814,7 +1824,7 @@ for (const [name, change, isRunning] of [['a running container', {}, true], ['a 
 
 test('an unfinished review leaves the status pending', async () => {
   const f = fixture()
-  const started = new Promise(resolve => { f.options.review = () => { resolve(); return new Promise(() => {}) } })
+  const started = new Promise(resolve => { f.options.review = () => { resolve(); return new Promise(() => { }) } })
   runGate(f.options)
   await started
   await new Promise(resolve => setImmediate(resolve))
@@ -1950,7 +1960,7 @@ test('provider bindings change with either side, paths, non-first frames, other 
   retry.run.run_attempt++
   await different(retry)
   for (const options of [{ pending: 42 }, { jobs: [['verify (24)', 1024], ['verify (26)', 2026]] },
-    { policyId: digest('other-policy') }, { workflowDigest: digest('other-workflow') }]) {
+  { policyId: digest('other-policy') }, { workflowDigest: digest('other-workflow') }]) {
     await different(fixture(specs), options)
   }
 })
@@ -2050,7 +2060,7 @@ test('the offline path cannot skip text, sensitive paths or old-name privacy che
 
 test('missing, ambiguous and fake visual capability claims never enable review', async () => {
   for (const options of [{ jobs: [] }, { pending: 0 }, { jobs: [['verify (24)', 1], ['verify (26)', 1]] },
-    { policyId: null }, { workflowDigest: 'untrusted' }]) await assert.rejects(inspect(fixture([newPng]), options))
+  { policyId: null }, { workflowDigest: 'untrusted' }]) await assert.rejects(inspect(fixture([newPng]), options))
   const f = fixture([newPng])
   const plan = await inspect(f)
   Object.assign(f.options, { supportsVision: true, imageReceipts: plan.bindings, visualPlan: plan })
@@ -2102,12 +2112,39 @@ const codexCommentsPath = '/issues/7/comments?since=2026-01-01T10:00:00Z&per_pag
 const repoApi = 'https://api.github.com/repos/TokenPeak/peak-app'
 const severity = counts => 'Table\n<!-- bughunter-severity: ' + JSON.stringify({ nit: 1, normal: 0, pre_existing: 0, ...counts }) + ' -->'
 
+const actionDraft = readFileSync(new URL('../.github/drafts/peak-claude-review.yml', import.meta.url), 'utf8')
+const actionRunsPath = '/actions/workflows/peak-claude-review.yml/runs?event=workflow_dispatch&head_sha=' + base + '&per_page=100'
+const actionFilePath = '/contents/.github/workflows/peak-claude-review.yml?ref=' + base
 const codexState = (code = {}, security = {}) => '<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 ' + JSON.stringify({
   code_review: { commit_sha: head, has_any_findings: false, has_unresolved_findings: false, status: 'completed', ...code },
   security_review: { commit_sha: null, has_any_findings: null, has_unresolved_findings: null, status: null, ...security },
 }) + ' -->\n\nSummary'
 const codexClean = (sha = head) => "<!-- codex-review-receipt:v1 -->\n\nCodex Review: Didn't find any major issues. Nice.\n\n" +
   '**Reviewed commit:** `' + sha.slice(0, 10) + '`\n\nAbout'
+
+// One finished run of the Claude Action workflow, as GitHub would list it.
+function actionRecords(data, id = 21, title = 'peak-claude-13-2-' + head) {
+  const ownRun = {
+    id, run_attempt: 1, event: 'workflow_dispatch', path: '.github/workflows/peak-claude-review.yml',
+    head_branch: 'main', head_sha: base, repository: repo, head_repository: repo, display_title: title,
+    actor: { type: 'User' }, triggering_actor: { type: 'User' }, run_started_at: '2026-01-01T10:04:00Z',
+    status: 'completed', conclusion: 'failure',
+  }
+  const reviewJobs = [['prepare', 'success', 'Prepare review input'],
+  ['review', 'success', 'Check runner isolation', 'Run Claude review', 'Check review answer', 'Require no blocking finding', 'Remove transcripts'],
+  ['record', 'failure', 'Refuse approval']].map(([name, conclusion, ...steps]) => ({
+    name, run_id: id, run_attempt: 1, head_sha: base, status: 'completed', conclusion,
+    steps: steps.map(step => ({ name: step, status: 'completed', conclusion })),
+  }))
+  const reviewList = { total_count: 3, jobs: reviewJobs }
+  Object.assign(data, { ['/actions/runs/' + id]: ownRun, ['/actions/runs/' + id + '/attempts/1/jobs']: reviewList })
+  const step = name => reviewJobs[1].steps.find(item => item.name === name)
+  const block = () => {
+    step('Require no blocking finding').conclusion = reviewJobs[1].conclusion = 'failure'
+    reviewJobs[2].conclusion = 'skipped'
+  }
+  return { ownRun, reviewJobs, reviewList, step, block }
+}
 
 function receiptFixture() {
   const f = fixture()
@@ -2122,21 +2159,35 @@ function receiptFixture() {
   // Codex creates the summary once per PR, so it may be older than this CI attempt.
   const summary = { ...structuredClone(codex), id: 41, created_at: '2026-01-01T08:00:00Z', updated_at: '2026-01-01T10:06:02Z', body: codexState() }
   const clean = { ...structuredClone(codex), id: 42, created_at: '2026-01-01T10:06:00Z', updated_at: '2026-01-01T10:06:00Z', body: codexClean() }
-  const review = { id: 43, user: { id: 199175422, type: 'Bot' }, commit_id: head, state: 'COMMENTED',
-    pull_request_url: repoApi + '/pulls/7', submitted_at: '2026-01-01T10:06:00Z', body: 'offline' }
+  const review = {
+    id: 43, user: { id: 199175422, type: 'Bot' }, commit_id: head, state: 'COMMENTED',
+    pull_request_url: repoApi + '/pulls/7', submitted_at: '2026-01-01T10:06:00Z', body: 'offline'
+  }
   const checks = { total_count: 1, check_runs: [check] }
   const reviews = []
   const comments = [summary, clean]
-  Object.assign(f.data, { [claudeChecksPath]: checks, [codexReviewsPath]: reviews, [codexCommentsPath]: comments,
-    ['/commits/' + head + '/statuses?per_page=100']: [] })
+  Object.assign(f.data, {
+    [claudeChecksPath]: checks, [codexReviewsPath]: reviews, [codexCommentsPath]: comments,
+    ['/commits/' + head + '/statuses?per_page=100']: []
+  })
+  const action = actionRecords(f.data)
+  const actionRuns = { total_count: 1, workflow_runs: [action.ownRun] }
+  Object.assign(f.data, { [actionRunsPath]: actionRuns, [actionFilePath]: fileResponse(actionDraft) })
+  const addRun = (id, title) => {
+    const extra = actionRecords(f.data, id, title)
+    actionRuns.total_count = actionRuns.workflow_runs.push(extra.ownRun)
+    return extra
+  }
   const read = (get = f.options.get, number = '7') => checkReceipts(reader => findRun(number, reader), get)
-  return { ...f, check, review, summary, clean, checks, reviews, comments, read }
+  return { ...f, check, review, summary, clean, checks, reviews, comments, action, actionRuns, addRun, read }
 }
-const receipt = (claude, codex, state = 'error') =>
-  ({ state, description: 'claude ' + claude + ', codex ' + codex + '. No merge approval.' })
+const receipt = (claude, codex, state = 'error', action = 'PASS') => ({
+  state, description: 'claude-code-review ' + claude +
+    ', claude-action ' + action + ', codex ' + codex + '. No merge approval.'
+})
 const noReceipt = { state: 'error', description: 'Platform evidence missing, stale or changed. No merge approval.' }
 
-test('two clean platform reviews still give no approval', async () => {
+test('clean platform reviews still give no approval', async () => {
   assert.deepEqual(await receiptFixture().read(), receipt('PASS', 'PASS'))
   const source = readFileSync(new URL('../scripts/pr-gate/receipts.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /'success'|publish|process\.env|method:|Authorization|exitCode = 0/)
@@ -2176,7 +2227,7 @@ for (const [name, change, expected] of [
   ['a hidden further Claude check', f => { f.checks.total_count = 2 }, receipt('INVALID', 'PASS')],
   ...[null, '', 'Table', severity() + '\n', severity() + '\n' + marked, severity({ normal: -1 }), severity({ normal: '0' }), severity({ other: 0 }),
     '<!-- bughunter-severity: {"normal":1,"normal":0,"nit":0,"pre_existing":0} -->', '<!-- bughunter-severity: {"normal":0} -->'].map(text =>
-    ['severity text ' + JSON.stringify(text), f => { f.check.output.text = text }, receipt('INVALID', 'PASS')]),
+      ['severity text ' + JSON.stringify(text), f => { f.check.output.text = text }, receipt('INVALID', 'PASS')]),
   ['no Codex comments', f => { f.comments.length = 0 }, receipt('PASS', 'INVALID')],
   ...['summary', 'clean'].flatMap(key => [
     ['no Codex ' + key, f => { f.comments.splice(f.comments.indexOf(f[key]), 1) }, receipt('PASS', 'INVALID')],
@@ -2247,6 +2298,94 @@ for (const [name, change, expected] of [
   })
 }
 
+const actionInvalid = receipt('PASS', 'PASS', 'error', 'INVALID')
+const actionBlock = receipt('PASS', 'PASS', 'failure', 'BLOCK')
+for (const [name, change, expected = actionInvalid] of [
+  ['no run', f => { Object.assign(f.actionRuns, { total_count: 0, workflow_runs: [] }) }],
+  ['a run list that may be cut', f => { f.actionRuns.total_count = 2 }],
+  ['a missing workflow', f => { delete f.data[actionFilePath] }],
+  ['an unreviewed workflow', f => { f.data[actionFilePath] = fileResponse(actionDraft + '#') }],
+  ['a run from another branch at the same commit', f => { f.action.ownRun.head_branch = 'dev' }],
+  ['a run of another workflow', f => { f.action.ownRun.path = '.github/workflows/other.yml' }],
+  ['a run of another repository', f => { f.action.ownRun.head_repository = { full_name: 'fork/peak-app' } }],
+  ['a run started by a pull request', f => { f.action.ownRun.event = 'pull_request' }],
+  ['a run started by a bot', f => { f.action.ownRun.actor.type = 'Bot' }],
+  ['a run repeated by a bot', f => { f.action.ownRun.triggering_actor.type = 'Bot' }],
+  ['a run on another base', f => { f.action.ownRun.head_sha = other }],
+  ['a run for another head', f => { f.action.ownRun.display_title = 'peak-claude-13-2-' + other }],
+  ['a run for an older CI attempt', f => { f.action.ownRun.display_title = 'peak-claude-13-1-' + head }],
+  ['a run for another CI run', f => { f.action.ownRun.display_title = 'peak-claude-12-2-' + head }],
+  ['a run older than this CI attempt', f => { f.action.ownRun.run_started_at = '2026-01-01T10:00:00Z' }],
+  ['a run without a start', f => { delete f.action.ownRun.run_started_at }],
+  ['a running review', f => { Object.assign(f.action.ownRun, { status: 'in_progress', conclusion: null }) }],
+  ['a cancelled run', f => { f.action.ownRun.conclusion = 'cancelled' }],
+  ['a green run', f => { f.action.ownRun.conclusion = 'success' }],
+  ['a rerun', f => {
+    f.action.ownRun.run_attempt = 2
+    f.data['/actions/runs/21/attempts/2/jobs'] = { total_count: 3, jobs: f.action.reviewJobs.map(job => ({ ...job, run_attempt: 2 })) }
+  }],
+  ['a rerun that the list does not show yet', f => {
+    f.data['/actions/runs/21'] = { ...f.action.ownRun, run_attempt: 2 }
+  }],
+  ['a second clean run for the same CI attempt', f => { f.addRun(22) }],
+  ['a second run that has only started', f => { Object.assign(f.addRun(22).ownRun, { status: 'queued', conclusion: null }) }],
+  ['too many runs', f => { for (const id of [22, 23, 24]) f.addRun(id, 'peak-claude-13-1-' + head) }],
+  ['a run with unreadable jobs', f => { delete f.data['/actions/runs/21/attempts/1/jobs'] }],
+  ['a job list that may be cut', f => { f.action.reviewList.total_count = 4 }],
+  ['an extra job', f => { f.action.reviewList.total_count = f.action.reviewJobs.push({ ...f.action.reviewJobs[0], name: 'extra' }) }],
+  ['two review jobs', f => { f.action.reviewJobs[2].name = 'review' }],
+  ['a failed prepare job', f => { f.action.reviewJobs[0].conclusion = 'failure' }],
+  ['a record job that passed', f => { f.action.reviewJobs[2].conclusion = 'success' }],
+  ['a cancelled review job', f => { f.action.reviewJobs[1].conclusion = 'cancelled' }],
+  ['an unfinished review job', f => { f.action.reviewJobs[1].status = 'in_progress' }],
+  ['a review job at another commit', f => { f.action.reviewJobs[1].head_sha = other }],
+  ['a review job of another run', f => { f.action.reviewJobs[1].run_id = 20 }],
+  ['a review job of another attempt', f => { f.action.reviewJobs[1].run_attempt = 2 }],
+  ...['Check runner isolation', 'Run Claude review', 'Check review answer', 'Remove transcripts'].flatMap(step => [
+    ...['failure', 'skipped', 'cancelled'].map(conclusion =>
+      ['step ' + step + ' ' + conclusion, f => { f.action.step(step).conclusion = conclusion }]),
+    ['missing step ' + step, f => { f.action.step(step).name = 'Other' }],
+    ['repeated step ' + step, f => { f.action.reviewJobs[1].steps.push({ ...f.action.step(step) }) }],
+  ]),
+  ['a skipped verdict', f => { f.action.step('Require no blocking finding').conclusion = 'skipped' }],
+  ['an unfinished verdict', f => { f.action.step('Require no blocking finding').status = 'in_progress' }],
+  ['a missing answer', f => { f.action.block(); f.action.step('Check review answer').conclusion = 'failure' }],
+  ['a blocking finding', f => { f.action.block() }, actionBlock],
+  ['a blocking finding after a failed cleanup', f => { f.action.block(); f.action.step('Remove transcripts').conclusion = 'failure' }, actionBlock],
+  ['a blocking finding followed by a clean run', f => { f.action.block(); f.addRun(22) }, actionBlock],
+  ['a blocking finding from an earlier CI attempt', f => { f.addRun(20, 'peak-claude-13-1-' + head).block() }, actionBlock],
+  ['a clean run for an earlier CI attempt beside the current one', f => { f.addRun(20, 'peak-claude-13-1-' + head) }, receipt('PASS', 'PASS')],
+  ['an earlier run whose jobs may hide a finding', f => {
+    f.addRun(20, 'peak-claude-13-1-' + head).reviewList.jobs = []
+  }],
+  ['an earlier blocking run that was rerun', f => {
+    const extra = f.addRun(20, 'peak-claude-13-1-' + head)
+    extra.ownRun.run_attempt = 2
+    f.data['/actions/runs/20/attempts/2/jobs'] = { total_count: 3, jobs: extra.reviewJobs.map(job => ({ ...job, run_attempt: 2 })) }
+  }],
+  ['a foreign run beside the current one', f => { f.addRun(22).ownRun.head_branch = 'dev' }, receipt('PASS', 'PASS')],
+  ['a blocking finding on an older head', f => { f.addRun(20, 'peak-claude-12-1-' + other).block() }, receipt('PASS', 'PASS')],
+]) {
+  test('the Claude Action record handles ' + name, async () => {
+    const f = receiptFixture()
+    change(f)
+    assert.deepEqual(await f.read(), expected)
+  })
+}
+
+test('the managed review and the Action run never stand in for each other', async () => {
+  const f = receiptFixture()
+  Object.assign(f.checks, { total_count: 0, check_runs: [] })
+  assert.deepEqual(await f.read(), receipt('INVALID', 'PASS'))
+  const g = receiptFixture()
+  Object.assign(g.actionRuns, { total_count: 0, workflow_runs: [] })
+  assert.deepEqual(await g.read(), actionInvalid)
+  // A check named like the managed review but written by GitHub Actions is not the managed review.
+  const h = receiptFixture()
+  h.check.app.id = 15368
+  assert.deepEqual(await h.read(), receipt('INVALID', 'PASS'))
+})
+
 test('reviews by others and Codex findings on an earlier commit do not count', async () => {
   const f = receiptFixture()
   f.reviews.push({ ...f.review, commit_id: other }, { ...f.review, user: null }, { ...f.review, user: { id: 1, type: 'User' } })
@@ -2262,7 +2401,8 @@ test('a newer run for the same test merge is the one that counts', async () => {
   assert.deepEqual(await f.read(), noReceipt)
   Object.assign(newer, { status: 'completed', conclusion: 'success' })
   f.data['/actions/runs/14/attempts/2/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_id: 14 })) }
-  assert.deepEqual(await f.read(), receipt('PASS', 'PASS'))
+  // The Action review named run 13, so it is too old for run 14.
+  assert.deepEqual(await f.read(), receipt('PASS', 'PASS', 'error', 'INVALID'))
 })
 
 test('a complete CI retry needs new reviews from both vendors', async () => {
@@ -2270,7 +2410,7 @@ test('a complete CI retry needs new reviews from both vendors', async () => {
   Object.assign(f.run, { run_attempt: 3, run_started_at: '2026-01-01T11:00:00Z' })
   f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_attempt: 3 })) }
   f.data[codexCommentsPath.replace('T10', 'T11')] = f.comments
-  assert.deepEqual(await f.read(), receipt('INVALID', 'INVALID'))
+  assert.deepEqual(await f.read(), receipt('INVALID', 'INVALID', 'error', 'INVALID'))
 })
 
 test('an invalid PR number is refused before anything is read', async () => {
@@ -2308,13 +2448,13 @@ globalThis.fetch = async (url, options) => {
     assert.ok(calls.every(([url, method, headers]) => url.startsWith(repoApi + '/') && method === 'GET' &&
       Object.keys(headers).join() === 'Accept'))
     // An anonymous caller gets 60 requests an hour.
-    assert.ok(calls.length <= 40, calls.length + ' requests')
+    assert.ok(calls.length <= 50, calls.length + ' requests')
     return result.stdout
   }
   const f = receiptFixture()
-  assert.equal(start(f.data, '7'), 'error: claude PASS, codex PASS. No merge approval.\n')
+  assert.equal(start(f.data, '7'), 'error: ' + receipt('PASS', 'PASS').description + '\n')
   f.reviews.push({ ...f.review, body: marked })
-  assert.equal(start(f.data, '7'), 'failure: claude PASS, codex BLOCK. No merge approval.\n')
+  assert.equal(start(f.data, '7'), 'failure: ' + receipt('PASS', 'BLOCK').description + '\n')
   for (const [records, ...args] of [[{}, '7'], [f.data], [f.data, '8']]) {
     assert.equal(start(records, ...args), 'error: ' + noReceipt.description + '\n')
   }
@@ -2328,7 +2468,7 @@ test('a change between both reads is seen, a later one is not', async () => {
       f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_attempt: 3 })) }
     },
     f => { f.check.output.text = severity({ normal: 1 }) },
-    f => { f.reviews.push(f.review) }, f => { f.data[statusPath].push({ context: statusContext, state: 'success' }) },
+    f => { f.reviews.push(f.review) }, f => { f.action.block() }, f => { f.addRun(22) }, f => { f.data[statusPath].push({ context: statusContext, state: 'success' }) },
   ]) {
     const f = receiptFixture()
     let runs = 0
@@ -2385,65 +2525,28 @@ globalThis.fetch = async url => { appendFileSync(${JSON.stringify(requests)}, ur
     { GITHUB_RUN_ID: 'x' }, { GITHUB_REPOSITORY_ID: '98' },
   ]) assert.equal(start(env), '', JSON.stringify(env))
   for (const change of [{ action: 'in_progress' }, { action: 'deleted' }, { repository: { default_branch: 'dev', id: 99 } },
-    { workflow_run: { ...event.workflow_run, head_branch: 'feature' } }, { workflow_run: { ...event.workflow_run, event: 'push' } }]) {
+  { workflow_run: { ...event.workflow_run, head_branch: 'feature' } }, { workflow_run: { ...event.workflow_run, event: 'push' } }]) {
     assert.equal(start({}, change), '', JSON.stringify(change).slice(0, 60))
   }
 })
 
 // Claude Action candidate. Every platform record and answer below is synthetic. No model runs.
-const actionDraft = readFileSync(new URL('../.github/drafts/peak-claude-review.yml', import.meta.url), 'utf8')
 const reviewEnv = {
   GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: repo.full_name,
   GITHUB_REF: 'refs/heads/main', GITHUB_REF_PROTECTED: 'true', GITHUB_SHA: base, GITHUB_WORKFLOW_SHA: base,
   GITHUB_WORKFLOW_REF: 'TokenPeak/peak-app/.github/workflows/peak-claude-review.yml@refs/heads/main',
-  GITHUB_RUN_ID: '21', GITHUB_RUN_ATTEMPT: '1', VERIFY_RUN_ID: '13', PR_HEAD_SHA: head,
+  GITHUB_RUN_ID: '21', GITHUB_RUN_ATTEMPT: '1', VERIFY_RUN_ID: '13', VERIFY_ATTEMPT: '2', PR_HEAD_SHA: head,
   PEAK_CLAUDE_MODEL: 'claude-offline-model', PEAK_VERIFY_SHA256: digest(workflow),
 }
 
-async function actionFixture(specs) {
+function actionFixture(specs) {
   const f = fixture(specs)
-  const ownRun = {
-    id: 21, run_attempt: 1, event: 'workflow_dispatch', path: '.github/workflows/peak-claude-review.yml',
-    head_branch: 'main', head_sha: base, repository: repo, head_repository: repo,
-    display_title: 'peak-claude-13-' + head, actor: { type: 'User' }, triggering_actor: { type: 'User' },
-  }
-  const reviewJobs = [['prepare', 'Prepare review input'],
-    ['review', 'Run Claude review', 'Check runner isolation', 'Remove transcripts'], ['record', 'Check']].map(([name, ...steps]) => ({
-    name, run_id: 21, run_attempt: 1, head_sha: base, status: 'completed', conclusion: 'success',
-    steps: steps.map(step => ({ name: step, status: 'completed', conclusion: 'success' })),
-  }))
-  Object.assign(f.data, {
-    '/actions/runs/21': ownRun, '/actions/runs/21/attempts/1/jobs': { total_count: 3, jobs: reviewJobs },
-    ['/commits/' + head + '/statuses?per_page=100']: [],
-  })
-  const target = readRequest(reviewEnv)
-  const { get } = f.options
-  const prepared = await prepareReview(target, get)
-  const answer = {
-    reviewId: /^Return only.*: ([0-9a-f]{64})$/m.exec(prepared.prompt)[1],
-    complete: true, verdict: 'PASS', reviewedFiles: f.files.map((_, index) => index + 1), findings: [],
-  }
-  const record = (text = JSON.stringify(answer), options = {}) =>
-    recordReview({ ...target, ...options.target }, text, options.get ?? get)
-  return { ...f, ownRun, reviewJobs, target, prepared, answer, record, get }
+  const { ownRun } = actionRecords(f.data)
+  Object.assign(ownRun, { status: 'in_progress', conclusion: null })
+  f.data['/commits/' + head + '/statuses?per_page=100'] = []
+  const prepare = (change = {}) => prepareReview(readRequest({ ...reviewEnv, ...change }), f.options.get)
+  return { ...f, ownRun, prepare }
 }
-
-test('a clean synthetic Claude Action answer never approves and never names a finding', async () => {
-  const f = await actionFixture()
-  f.answer.findings.push({ ...issue, severity: 'P2' })
-  const result = await f.record()
-  assert.deepEqual(result, {
-    state: 'error', description: 'Claude reported no blocking issue. No platform receipt, no merge approval.',
-  })
-  for (const change of [{ verdict: 'BLOCK' }, { findings: [issue] }, { findings: [{ ...issue, severity: 'P0' }] }]) {
-    assert.deepEqual(await f.record(JSON.stringify({ ...f.answer, ...change })),
-      { state: 'failure', description: 'Claude blocked this change' })
-  }
-  const source = readFileSync(new URL('../scripts/pr-gate/claude-action.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /state: 'success'|publish|OAUTH|REVIEW_ANSWER/)
-  // Release evidence needs an App status. This text must not pass for one.
-  assert.doesNotMatch(result.description, /approved/i)
-})
 
 test('the Claude Action runs only from protected main with a complete configuration', () => {
   assert.equal(readRequest(reviewEnv).base, base)
@@ -2452,27 +2555,15 @@ test('the Claude Action runs only from protected main with a complete configurat
     { GITHUB_EVENT_NAME: 'issue_comment' }, { GITHUB_REPOSITORY: 'fork/peak-app' }, { GITHUB_REF: 'refs/heads/dev' },
     { GITHUB_REF_PROTECTED: 'false' }, { GITHUB_WORKFLOW_SHA: other },
     { GITHUB_WORKFLOW_REF: 'TokenPeak/peak-app/.github/workflows/verify.yml@refs/heads/main' },
-    { GITHUB_RUN_ID: '0' }, { GITHUB_RUN_ATTEMPT: '' }, { VERIFY_RUN_ID: '13/../14' }, { PR_HEAD_SHA: 'dev' },
+    { GITHUB_RUN_ID: '0' }, { GITHUB_RUN_ATTEMPT: '' }, { VERIFY_RUN_ID: '13/../14' }, { VERIFY_ATTEMPT: undefined }, { VERIFY_ATTEMPT: '0' }, { PR_HEAD_SHA: 'dev' },
   ]) assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Untrusted execution context/)
   for (const change of [{ GITHUB_RUN_ATTEMPT: '2' }, { RUNNER_DEBUG: '1' }, { ACTIONS_STEP_DEBUG: 'true' }, { ACTIONS_RUNNER_DEBUG: 'true' }]) {
     assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Rerun or debug logging/)
   }
   for (const change of [{ PEAK_CLAUDE_MODEL: undefined }, { PEAK_CLAUDE_MODEL: 'claude-opus-latest' },
-    { PEAK_CLAUDE_MODEL: 'claude-x --tools Bash' }, { PEAK_CLAUDE_MODEL: 'gpt-offline' }, { PEAK_VERIFY_SHA256: '' }]) {
+  { PEAK_CLAUDE_MODEL: 'claude-x --tools Bash' }, { PEAK_CLAUDE_MODEL: 'gpt-offline' }, { PEAK_VERIFY_SHA256: '' }]) {
     assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Missing review configuration/)
   }
-})
-
-test('a malformed, partial or foreign Claude Action answer blocks', async () => {
-  const f = await actionFixture()
-  const text = JSON.stringify(f.answer)
-  for (const answer of [undefined, '', 'PASS', '{}', 'null', text + text, text.replace('{', '{"verdict":"BLOCK",'),
-    JSON.stringify({ ...f.answer, reviewId: 'f'.repeat(64) }), JSON.stringify({ ...f.answer, complete: false }),
-    JSON.stringify({ ...f.answer, verdict: 'INCOMPLETE' }), JSON.stringify({ ...f.answer, reviewedFiles: [] }),
-    JSON.stringify({ ...f.answer, receipt: 'genuine' }), ' '.repeat(100001) + text]) {
-    await assert.rejects(recordReview(f.target, answer, f.get), undefined, String(answer).slice(0, 80))
-  }
-  assert.equal((await f.record()).state, 'error')
 })
 
 for (const [name, change] of Object.entries({
@@ -2501,61 +2592,40 @@ for (const [name, change] of Object.entries({
   'a bot that started the review': f => { f.ownRun.triggering_actor.type = 'Bot' },
   'a review run from another branch': f => { f.ownRun.head_branch = 'dev' },
   'a review run of another workflow': f => { f.ownRun.path = '.github/workflows/other.yml' },
-  'a review run for another head': f => { f.ownRun.display_title = 'peak-claude-13-' + other },
+  'a review run for another head': f => { f.ownRun.display_title = 'peak-claude-13-2-' + other },
+  'a review run for another CI attempt': f => { f.ownRun.display_title = 'peak-claude-13-1-' + head },
   'a repeated review run': f => { f.ownRun.run_attempt = 2 },
-  'a failed action step': f => { f.reviewJobs[1].steps[0].conclusion = 'failure' },
-  'a failed isolation check': f => { f.reviewJobs[1].steps[1].conclusion = 'failure' },
-  'a missing isolation check': f => { f.reviewJobs[1].steps.splice(1, 1) },
-  'a failed cleanup': f => { f.reviewJobs[1].steps[2].conclusion = 'failure' },
-  'a skipped cleanup': f => { f.reviewJobs[1].steps[2].conclusion = 'skipped' },
-  'a skipped review job': f => { f.reviewJobs[1].conclusion = 'skipped' },
-  'a second review job': f => { f.reviewJobs[2].name = 'review' },
-  'an unexpected extra job': f => {
-    f.data['/actions/runs/21/attempts/1/jobs'] = { total_count: 4, jobs: [...f.reviewJobs, { ...f.reviewJobs[2], name: 'extra' }] }
+  'a finished CI retry': f => {
+    f.run.run_attempt = 3
+    f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs: f.jobs.map(job => ({ ...job, run_attempt: 3 })) }
   },
-  'a review job at another commit': f => { f.reviewJobs[1].head_sha = other },
 })) {
-  test('the Claude Action candidate rejects ' + name, async () => {
-    const f = await actionFixture()
+  test('the Claude Action prepares no review for ' + name, async () => {
+    const f = actionFixture()
+    await f.prepare()
     change(f)
-    await assert.rejects(f.record())
+    await assert.rejects(f.prepare())
   })
 }
 
-test('an answer is tied to one review run, attempt, CI attempt and model', async () => {
-  const f = await actionFixture()
-  await assert.rejects(f.record(undefined, { target: { model: 'claude-other-model' } }), /Invalid or incomplete review/)
-  // A complete, successful CI retry on the same SHAs still needs a new review.
-  f.run.run_attempt = 3
-  const jobs = f.jobs.map(job => ({ ...job, id: job.id + 1000, run_attempt: 3 }))
-  f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs }
-  await assert.rejects(f.record(), /Invalid or incomplete review/)
-  const rerun = await actionFixture()
-  rerun.ownRun.run_attempt = 2
-  rerun.data['/actions/runs/21/attempts/2/jobs'] = { total_count: 3, jobs: rerun.reviewJobs.map(job => ({ ...job, run_attempt: 2 })) }
-  await assert.rejects(rerun.record(undefined, { target: { attempt: 2 } }), /Invalid or incomplete review/)
-})
-
-test('a change while the Claude answer is checked blocks, but a later one is not seen', async () => {
-  const f = await actionFixture()
-  let reads = 0
-  const racing = path => {
-    if (path === '/actions/runs/21' && ++reads === 2) f.data['/git/ref/heads/main'].object.sha = other
-    return f.get(path)
+test('the review ID changes with the CI jobs, review run and model', async () => {
+  const f = actionFixture()
+  const ids = [await f.prepare(), await f.prepare({ PEAK_CLAUDE_MODEL: 'claude-other-model' })]
+  f.jobs[0].id++
+  ids.push(await f.prepare())
+  f.data['/actions/runs/22'] = { ...f.ownRun, id: 22 }
+  ids.push(await f.prepare({ GITHUB_RUN_ID: '22' }))
+  for (const { review_id: id, files, prompt } of ids) {
+    assert.match(id, /^[0-9a-f]{64}$/)
+    assert.equal(files, 1)
+    assert.ok(prompt.includes('Copy this reviewId exactly: ' + id + '\n'))
   }
-  await assert.rejects(f.record(undefined, { get: racing }), /Stale/)
-  // The old-green race: nothing observes a retry that starts after the last read.
-  // This gap is why even a clean record stays an error and publishes no status.
-  const late = await actionFixture()
-  const result = await late.record()
-  Object.assign(late.run, { run_attempt: 3, status: 'in_progress', conclusion: null })
-  assert.equal(result.state, 'error')
-  await assert.rejects(late.record())
+  assert.equal(new Set(ids.map(item => item.review_id)).size, 4)
 })
 
 test('changes that need several batches or an image review are refused before any review', async () => {
-  await assert.rejects(actionFixture(changes(40)), /Change too large/)
-  await assert.rejects(actionFixture([{ filename: 'public/a.png', before: null, after: Buffer.from('x') }]), /visual review/)
+  await assert.rejects(actionFixture(changes(40)).prepare(), /Change too large/)
+  await assert.rejects(actionFixture([{ filename: 'public/a.png', before: null, after: Buffer.from('x') }]).prepare(), /visual review/)
 })
 
 test('the Claude Action draft stays inert and keeps the credential in one isolated job', () => {
@@ -2563,6 +2633,7 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.doesNotMatch(actionDraft, /pull_request_target|pull_request:|issue_comment|: write|continue-on-error|id-token/)
   // Nothing may keep or forward the transcript.
   assert.doesNotMatch(actionDraft, /upload-artifact|actions\/cache|execution_file|GITHUB_STEP_SUMMARY/)
+  assert.match(actionDraft, /^run-name: peak-claude-\$\{\{ inputs\.verify_run \}\}-\$\{\{ inputs\.verify_attempt \}\}-\$\{\{ inputs\.head_sha \}\}$/m)
   assert.match(actionDraft, /^permissions: \{\}$/m)
   // Pinned to the commit whose declared interface was checked. A tag could move.
   assert.deepEqual(actionDraft.match(/claude-code-action@.*/g), ['claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298'])
@@ -2577,14 +2648,16 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}\n/)
   assert.match(review, /environment: peak-claude-review\n/)
   assert.match(review, /github_token: \$\{\{ github\.token \}\}\n/)
-  assert.doesNotMatch(review, /actions\/checkout|scripts\/|\bnode\b/)
+  assert.doesNotMatch(review, /actions\/checkout|scripts\//)
   const steps = review.split(/^ {6}- /m).slice(1)
   assert.deepEqual(steps.map(step => step.split('\n')[0]),
-    ['name: Check runner isolation', 'name: Run Claude review', 'name: Remove transcripts'])
-  assert.doesNotMatch(steps[0] + steps[2], /\$\{\{|secrets/)
+    ['name: Check runner isolation', 'name: Run Claude review', 'name: Check review answer', 'name: Require no blocking finding', 'name: Remove transcripts'])
+  assert.doesNotMatch(steps[0] + steps[3] + steps[4], /\$\{\{|secrets/)
+  assert.doesNotMatch(steps[2], /secrets/)
   assert.match(steps[1], /env:\n {10}ACTIONS_STEP_DEBUG: "false"\n/)
-  assert.deepEqual(actionDraft.match(/\bif: .*/g).slice(1), ['if: always()'])
-  assert.match(steps[2], /if: always\(\)\n/)
+  assert.deepEqual(actionDraft.match(/\bif: .*/g).slice(1), ['if: always()', 'if: always()'])
+  assert.match(record, /^ {4}needs: review\n {4}if: always\(\)\n/m)
+  assert.match(steps[4], /if: always\(\)\n/)
   const inputs = steps[1].split(/^ {8}with:\n/m)[1].matchAll(/^ {10}(\w+):/gm)
   assert.deepEqual([...inputs].map(([, name]) => name), ['claude_code_oauth_token', 'github_token', 'prompt', 'claude_args'])
   assert.doesNotMatch(prepare + record, /secrets\.|environment:/)
@@ -2598,16 +2671,21 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
 // Any expression in env, with, run or outputs can end up in a public log. List every allowed one.
 function assertNoAnswerChannel(text) {
   assert.deepEqual([...new Set(Array.from(text.matchAll(/\$\{\{\s*(.*?)\s*\}\}/gs), ([, value]) => value))].sort(), [
-    'github.sha', 'github.token', 'inputs.head_sha', 'inputs.verify_run', 'needs.prepare.outputs.args',
-    'needs.prepare.outputs.prompt', 'secrets.CLAUDE_CODE_OAUTH_TOKEN', 'steps.prepare.outputs.args',
-    'steps.prepare.outputs.prompt', 'vars.PEAK_CLAUDE_MODEL', 'vars.PEAK_VERIFY_SHA256',
+    'github.sha', 'github.token', 'inputs.head_sha', 'inputs.verify_attempt', 'inputs.verify_run',
+    'needs.prepare.outputs.args', 'needs.prepare.outputs.files', 'needs.prepare.outputs.prompt', 'needs.prepare.outputs.review_id',
+    'secrets.CLAUDE_CODE_OAUTH_TOKEN', 'steps.prepare.outputs.args', 'steps.prepare.outputs.files',
+    'steps.prepare.outputs.prompt', 'steps.prepare.outputs.review_id', 'vars.PEAK_CLAUDE_MODEL', 'vars.PEAK_VERIFY_SHA256',
   ])
-  assert.doesNotMatch(text, /structured_output|REVIEW_ANSWER|claude-action\.mjs record/)
+  assert.doesNotMatch(text, /steps\.claude|REVIEW_ANSWER|claude-action\.mjs record/)
+  // The answer is read in one step, which prints two fixed lines.
+  assert.equal(text.match(/structured_output/g).length, 1)
+  assert.deepEqual(text.match(/console\..*/g), ["console.log('The review answer is valid.')", "console.log('No valid review answer.')"])
   const [prepare, review, record] = text.split(/^ {2}(?:prepare|review|record):\n/m).slice(1)
   assert.equal(text.match(/^ *outputs:/gm).length, 1)
   assert.match(prepare, /^ {4}outputs:\n/m)
   assert.doesNotMatch(review, /GITHUB_(?:OUTPUT|ENV|STATE)/)
-  assert.doesNotMatch(record, /\$|uses:|env:|with:|\bif:/)
+  assert.match(record, /^ {4}if: always\(\)\n/m)
+  assert.doesNotMatch(record.replace(/^ {4}if: always\(\)\n/m, ''), /\$\{\{|uses:|env:|with:|\bif:/)
   assert.match(record, /^ {4}permissions: \{\}\n/m)
 }
 
@@ -2618,7 +2696,7 @@ test('no part of the Claude Action draft can hand the raw answer to another job'
     return actionDraft.replace(after, () => after + text)
   }
   const reviewName = '    name: review\n'
-  const refuse = '      - name: Refuse the result\n'
+  const refuse = '      - name: Refuse approval\n'
   for (const draft of [
     add(reviewName, '    outputs:\n      answer: ${{ steps.claude.outputs.structured_output }}\n'),
     add(reviewName, '    outputs:\n      other: ${{ steps.claude.outputs.result }}\n'),
@@ -2628,6 +2706,7 @@ test('no part of the Claude Action draft can hand the raw answer to another job'
     add(refuse, '        env:\n          OTHER: ${{ toJSON(needs) }}\n'),
     add(refuse, '        if: success()\n'),
     add('          left=$(files -print)\n', '          cat "$RUNNER_TEMP"/*.json >> "$GITHUB_OUTPUT"\n'),
+    add("            if (!isValid) throw new Error()\n", '            console.log(answer)\n'),
     actionDraft.replace('          exit 1\n', () => '          node scripts/pr-gate/claude-action.mjs record\n'),
     actionDraft.replace(/( {4}name: record\n[\s\S]*)permissions: \{\}/, '$1permissions: read-all'),
   ]) {
@@ -2636,14 +2715,13 @@ test('no part of the Claude Action draft can hand the raw answer to another job'
   }
 })
 
-test('the record entry always fails with fixed text, even when an answer is supplied', async t => {
-  const f = await actionFixture()
+test('the record entry always fails with fixed text, even when an answer is supplied', t => {
   const marker = 'offline-answer-marker'
-  const answers = [JSON.stringify(f.answer), marker, '::error::' + marker, undefined]
+  const answers = [marker, '::error::' + marker, undefined]
   for (const answer of answers) {
-    const step = runDraftStep(t, 'Refuse the result', undefined, { REVIEW_ANSWER: answer })
+    const step = runDraftStep(t, 'Refuse approval', undefined, { REVIEW_ANSWER: answer })
     assert.equal(step.status, 1)
-    assert.equal(step.stdout + step.stderr, 'No safe answer channel. Nothing was recorded or approved.\n')
+    assert.equal(step.stdout + step.stderr, 'Nothing was approved.\n')
     // The checker has no record command either. It stops before any request.
     const direct = spawnSync(process.execPath, ['scripts/pr-gate/claude-action.mjs', 'record'], {
       cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10000,
@@ -2655,14 +2733,14 @@ test('the record entry always fails with fixed text, even when an answer is supp
 })
 
 test('Claude gets no tools, and the prompt carries the exact patch', async () => {
-  const { prepared } = await actionFixture()
+  const prepared = await actionFixture().prepare()
   assert.match(prepared.args, /^--model claude-offline-model --tools "" --disallowedTools "mcp__\*" --restricted --strict-mcp-config --setting-sources user --no-session-persistence --json-schema '\{[^']*\}'$/)
   assert.ok(prepared.prompt.includes('+new0'))
   assert.match(prepared.prompt, /"manifestId":"[0-9a-f]{64}"/)
 })
 
 // Runs the exact shell text of the draft against a fake runner. No action and no model.
-function runDraftStep(t, name, setup = () => {}, change = {}) {
+function runDraftStep(t, name, setup = () => { }, change = {}) {
   const root = mkdtempSync(join(tmpdir(), 'peak-runner-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const [home, workspace, temp] = ['home', 'work', 'temp'].map(part => join(root, part))
@@ -2675,8 +2753,10 @@ function runDraftStep(t, name, setup = () => {}, change = {}) {
   setup({ home, workspace, temp })
   const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
     encoding: 'utf8', timeout: 10000,
-    env: { PATH: process.env.PATH, HOME: home, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: temp,
-      RUNNER_ENVIRONMENT: 'github-hosted', GITHUB_RUN_ATTEMPT: '1', ...change },
+    env: {
+      PATH: process.env.PATH, HOME: home, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: temp,
+      RUNNER_ENVIRONMENT: 'github-hosted', GITHUB_RUN_ATTEMPT: '1', ...change
+    },
   })
   return { ...result, home, temp }
 }
@@ -2708,13 +2788,72 @@ test('the isolation step passes only on an empty first-attempt runner without de
   }
 })
 
+test('the answer step follows the rules of the gate and prints only fixed text', t => {
+  const marker = 'offline-answer-marker'
+  const id = 'e'.repeat(64)
+  const answer = { reviewId: id, complete: true, verdict: 'PASS', reviewedFiles: [2, 1], findings: [] }
+  const result = { type: 'result', subtype: 'success', is_error: false, structured_output: answer }
+  const run = (content, change = {}) => {
+    const step = runDraftStep(t, 'Check review answer', ({ temp }) => {
+      // A marker left by anything else must not count.
+      writeFileSync(join(temp, 'peak-no-blocker'), '')
+      if (content !== undefined) writeFileSync(join(temp, 'claude-execution-output.json'), content)
+    }, { REVIEW_ID: id, FILE_COUNT: '2', ...change })
+    assert.equal(step.stderr, '')
+    assert.equal(step.stdout, step.status === 0 ? 'The review answer is valid.\n' : 'No valid review answer.\n')
+    const hasMarker = existsSync(join(step.temp, 'peak-no-blocker'))
+    assert.ok(step.status === 0 || !hasMarker)
+    return step.status !== 0 ? 'INVALID' : hasMarker ? 'PASS' : 'BLOCK'
+  }
+  const wrap = message => JSON.stringify([{ type: 'assistant', text: marker }, message])
+  const finding = { ...issue, severity: 'P2' }
+  const expected = []
+  // The inline copy must agree with assessReport on every answer.
+  for (const change of [{}, { findings: [finding] }, { findings: [finding, issue] }, { findings: [{ ...issue, severity: 'P0' }] }, { verdict: 'BLOCK' },
+  { verdict: 'INCOMPLETE' }, { verdict: marker }, { complete: false }, { reviewId: 'f'.repeat(64) }, { receipt: 'genuine' },
+  { reviewedFiles: [1] }, { reviewedFiles: [1, 1] }, { reviewedFiles: [1, 3] }, { reviewedFiles: [1, 2, 2] }, { reviewedFiles: ['1', 2] },
+  { reviewedFiles: null }, { findings: null }, { findings: {} }, { findings: [null] }, { findings: [{ ...finding, file: 3 }] }, { findings: [{ ...finding, line: 0 }] },
+  { findings: [{ ...finding, severity: 'P4' }] }, { findings: [{ ...finding, category: marker }] }, { findings: [{ ...finding, note: marker }] }]) {
+    const changed = { ...answer, ...change }
+    let verdict = 'INVALID'
+    try { verdict = assessReport(changed, { id, first: 1, count: 2 }).passed ? 'PASS' : 'BLOCK' } catch { /* invalid */ }
+    expected.push(verdict)
+    assert.equal(run(wrap({ ...result, structured_output: changed })), verdict, JSON.stringify(change))
+  }
+  assert.deepEqual(expected.slice(0, 6), ['PASS', 'PASS', 'BLOCK', 'BLOCK', 'BLOCK', 'INVALID'])
+  assert.ok(expected.slice(5).every(verdict => verdict === 'INVALID'))
+  for (const change of [{ subtype: 'error_max_turns' }, { is_error: true }, { is_error: undefined }, { error: marker },
+  { stop_reason: 'max_tokens' }, { permission_denials: [marker] }, { structured_output: undefined }, { structured_output: marker }]) {
+    assert.equal(run(wrap({ ...result, ...change })), 'INVALID', JSON.stringify(change))
+  }
+  for (const content of [undefined, '', marker, 'null', '[]', '{}', JSON.stringify(result), JSON.stringify([result, result]),
+    JSON.stringify([result, { type: 'assistant' }]), wrap(result).slice(0, -1)]) {
+    assert.equal(run(content), 'INVALID', String(content).slice(0, 60))
+  }
+  for (const change of [{ REVIEW_ID: '' }, { REVIEW_ID: marker }, { FILE_COUNT: '' }, { FILE_COUNT: '0' }, { FILE_COUNT: '3' }]) {
+    assert.equal(run(wrap(result), change), 'INVALID', JSON.stringify(change))
+  }
+  // A broken setup stays invalid even if the answer repeats it.
+  const echo = change => wrap({ ...result, structured_output: { ...answer, ...change } })
+  assert.equal(run(echo({ reviewId: '' }), { REVIEW_ID: '' }), 'INVALID')
+  assert.equal(run(echo({ reviewedFiles: [] }), { FILE_COUNT: '' }), 'INVALID')
+})
+
+test('the verdict step passes only with the marker of the answer step', t => {
+  const name = 'Require no blocking finding'
+  const blocked = runDraftStep(t, name)
+  assert.equal(blocked.status, 1)
+  assert.equal(blocked.stdout + blocked.stderr, 'Claude blocked this change.\n')
+  assert.equal(runDraftStep(t, name, ({ temp }) => writeFileSync(join(temp, 'peak-no-blocker'), '')).status, 0)
+})
+
 test('the cleanup step removes transcripts whatever their name and fails when it cannot', t => {
   const marker = 'synthetic transcript'
   const { status, stdout, stderr, home, temp } = runDraftStep(t, 'Remove transcripts', ({ home, temp }) => {
     mkdirSync(join(home, '.claude', 'projects'), { recursive: true })
     mkdirSync(join(temp, 'nested'))
     for (const path of [join(home, '.claude', 'projects', 'a.jsonl'), join(home, '.claude.json'),
-      join(temp, 'execution output.json'), join(temp, '-renamed'), join(temp, 'nested', '.hidden')]) writeFileSync(path, marker)
+    join(temp, 'execution output.json'), join(temp, '-renamed'), join(temp, 'nested', '.hidden')]) writeFileSync(path, marker)
     writeFileSync(join(temp, '_runner_file_commands', 'set_output'), 'runner')
     writeFileSync(join(temp, '_github_workflow', 'event.json'), '{}')
   })
