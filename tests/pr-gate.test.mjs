@@ -1246,6 +1246,12 @@ for (const key of protectedKeys) {
   })
 }
 
+test('project docs never name a protected release token, which would block every later edit', () => {
+  for (const file of ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'DESIGN.md', 'CHANGELOG.md', 'CLAUDE.md']) {
+    assert.doesNotMatch(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /PEAK_(?:LEDGER(?:_READ)?|VERCEL)_TOKEN/i, file)
+  }
+})
+
 test('the reviewed scanner and its tests do not block unrelated changes to themselves', async () => {
   for (const filename of ['scripts/pr-gate/manifest.mjs', 'tests/pr-gate.test.mjs']) {
     const text = readFileSync(new URL('../' + filename, import.meta.url), 'utf8')
