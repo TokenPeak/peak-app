@@ -1,13 +1,15 @@
-import { useTonAddress } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { BackButton, InfoButton, Phone, PrimaryButton } from '../ui/chrome.tsx'
+import { BackButton, InfoButton, NetworkTag, Phone, PrimaryButton, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { sampleAddress } from '../sample.ts'
 import { useNav } from '../nav.tsx'
+import { useWalletNetwork } from '../network.ts'
 
 export function PayoutScreen() {
   const { back, push } = useNav()
-  const address = useTonAddress()
+  const network = useWalletNetwork()
+  // 只有网络与目标一致的钱包才作为收款地址显示，否则回到示例地址。
+  const address = network.status === 'connected' ? network.address : ''
   const lines = address
     ? [address.slice(0, Math.ceil(address.length / 2)), address.slice(Math.ceil(address.length / 2))]
     : sampleAddress
@@ -20,12 +22,14 @@ export function PayoutScreen() {
         <InfoButton onClick={() => push({ kind: 'rules' })} />
       </header>
       <div className="phone-body">
+        <WalletNetworkNotice state={network} />
         <h2 className="section-label">当前收款地址</h2>
         <section className="card card-pad">
           <div className="wallet-head">
             <span className="wallet-name">
               <Icon src={assets.tokenTon} size={32} />
               付款钱包
+              {network.status === 'connected' && <NetworkTag network={network.target} />}
             </span>
             <Icon src={assets.iconCheck} size={25} />
           </div>

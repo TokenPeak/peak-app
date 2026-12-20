@@ -1,5 +1,6 @@
 import logoMark from '../assets/peak/logo-mark.svg'
 import logoWord from '../assets/peak/logo-word.svg'
+import loginVisual from '../assets/peak/login-visual-1-blank.png'
 import tokenTon from '../assets/peak/token-ton.png'
 import tokenUsdt from '../assets/peak/token-usdt.svg'
 import tokenSol from '../assets/peak/token-sol.svg'
@@ -58,6 +59,7 @@ import iconWalletInk from '../assets/peak/icon-wallet-ink.svg'
 import avatar from '../assets/peak/avatar.svg'
 import iconLanguage from '../assets/peak/icon-language.svg'
 import iconCurrency from '../assets/peak/icon-currency.svg'
+import iconMoon from '../assets/peak/icon-moon.svg'
 import iconWalletGreen from '../assets/peak/icon-wallet-green.svg'
 import iconClipboard from '../assets/peak/icon-clipboard.svg'
 import iconSupport from '../assets/peak/icon-support.svg'
@@ -74,6 +76,7 @@ import confirmDown from '../assets/peak/confirm-down.svg'
 export const assets = {
   logoMark,
   logoWord,
+  loginVisual,
   tokenTon,
   tokenUsdt,
   tokenSol,
@@ -132,6 +135,7 @@ export const assets = {
   avatar,
   iconLanguage,
   iconCurrency,
+  iconMoon,
   iconWalletGreen,
   iconClipboard,
   iconSupport,
@@ -145,3 +149,26 @@ export const assets = {
   confirmUp,
   confirmDown,
 }
+
+// 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
+// 未列出的多色或固定色素材（代币、头像、K 线、提示三角、白色箭头、方向徽章、整幅走势图等）按原图显示。
+const colored: Record<string, string[]> = {
+  ink: [logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy],
+  brand: [
+    logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,
+    iconHourglass, iconLanguage, iconLink, iconMarketBrand, iconMoon, iconOrdersBrand, iconRefund, iconWallet,
+  ],
+  secondary: [
+    iconCaretDown, iconCaretMuted, iconHourglassMuted, iconInfoMuted, iconLock, iconMoneyBag, iconSearchMuted, iconTarget,
+    iconWalletMuted, iconXCircle,
+  ],
+  hint: [iconChevron],
+  up: [iconArrowDown, iconArrowUp, iconCheckLg, iconPrivacy, iconShield, iconWalletGreen],
+  down: [iconArrowDownRed, iconSupport],
+  warn: [iconClockWarn, iconCurrency, iconWebsite],
+  paper: [pairDot],
+  'chart-line': [chartPriceLine],
+  'chart-target': [chartTargetLine],
+}
+
+export const iconColor = new Map(Object.entries(colored).flatMap(([color, srcs]) => srcs.map((src) => [src, color] as const)))

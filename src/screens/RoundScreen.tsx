@@ -6,7 +6,8 @@ import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { sampleAddress, sampleBalance } from '../sample.ts'
 import { useNav } from '../nav.tsx'
-import type { RoundPhase, Screen } from '../nav.tsx'
+import type { RoundPhase, Screen } from '../routes.ts'
+import { useTelegramBack } from '../telegram.ts'
 
 type Round = {
   price: string
@@ -71,8 +72,8 @@ function Chart({ phase }: { phase: RoundPhase }) {
       ))}
       {live ? (
         <>
-          <img className="chart-target" src={assets.chartTargetLine} alt="" width={292} height={1} />
-          <img className="chart-line" src={assets.chartPriceLine} alt="" width={177} height={126} />
+          <Icon className="chart-target" src={assets.chartTargetLine} size={292} height={1} />
+          <Icon className="chart-line" src={assets.chartPriceLine} size={177} height={126} />
           <span className="chart-cross" />
         </>
       ) : (
@@ -382,6 +383,8 @@ export function RoundScreen({ phase }: { phase: RoundPhase }) {
   const settling = phase.startsWith('settling')
   const side: Side = down ? 'down' : 'up'
   const round = open ? sampleOpen : down ? sampleClosedDown : sampleClosed
+  const roundBack = () => tab(open || !down ? 'market' : 'orders')
+  const isNativeBack = useTelegramBack(roundBack)
 
   // 原型演示：按 Figma 原型的延时（封盘 10 秒、结算 5 秒）切换到下一状态。示例数据，不代表真实结算。
   useEffect(() => {
@@ -418,14 +421,13 @@ export function RoundScreen({ phase }: { phase: RoundPhase }) {
     <Phone dock={dock}>
       <div className={open ? 'round-panel' : 'round-panel sealed'}>
         <header className="round-head">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="返回"
-            onClick={() => (open || !down ? tab('market') : tab('orders'))}
-          >
-            <Icon src={assets.iconArrowLeft} size={20} />
-          </button>
+          {isNativeBack ? (
+            <div className="icon-button" />
+          ) : (
+            <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>
+              <Icon src={assets.iconArrowLeft} size={20} />
+            </button>
+          )}
           <h1 className="round-title">
             <button type="button" className="round-pair" onClick={() => push({ kind: 'pairs' })}>
               <Pair size={34} />

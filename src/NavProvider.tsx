@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { NavContext, screenFromHash, screenId } from './nav.tsx'
-import type { Screen, TabName } from './nav.tsx'
+import { NavContext } from './nav.tsx'
+import { screenFromHash, screenId } from './routes.ts'
+import type { Screen, TabName } from './routes.ts'
 
 export function NavProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<Screen[]>(() => [screenFromHash()])

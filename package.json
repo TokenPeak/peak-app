@@ -5,12 +5,21 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "check": "npm run build",
+    "check:source": "npm run lint && npm test && npm run check:privacy && npm run check:assets && npm run check:docs",
+    "build": "npm run check:source && tsc -b && vite build && npm run check:dist",
     "lint": "eslint .",
+    "test": "node --test tests/*.test.mjs",
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "check:assets": "node scripts/check-assets.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:dist": "node scripts/check-assets.mjs --dist",
     "preview": "vite preview"
   },
   "dependencies": {
     "@tonconnect/ui-react": "^6.1.2",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

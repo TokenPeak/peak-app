@@ -1,0 +1,77 @@
+# Inert review draft. Do not activate before the controls in README are verified.
+name: Peak trusted release
+on:
+  workflow_run:
+    workflows: ["Verify Peak"]
+    types: [completed]
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [stage, check, audit-queue, recover-binding, cancel-unsent, promote, rollback, reconcile, confirm-failure]
+        required: true
+      channel:
+        type: choice
+        options: [dev, production]
+        required: true
+      commit:
+        description: "Full source SHA for manual staging or queue audit"
+        type: string
+      verify_run:
+        description: "Successful push verification run ID for staging or queue audit"
+        type: string
+      request_id:
+        description: "Existing build-<run id> except for stage and audit-queue"
+        type: string
+      operation_id:
+        description: "Original traffic-<run id> for traffic recovery, empty for unstarted build cancellation"
+        type: string
+
+permissions:
+  contents: read
+
+# A queue is an optimization. The ledger guards against races and duplicates.
+concurrency:
+  group: peak-trusted-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  coordinate:
+    if: >-
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    environment: peak-release
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/
+            /release.config.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # No target checkout, dependency install, build or downloaded run artifacts in this job.
+      - name: Coordinate the approved release
+        run: node scripts/release-job.mjs
+        env:
+          PEAK_RELEASE_ENABLED: ${{ vars.PEAK_RELEASE_ENABLED }}
+          PEAK_RELEASE_SCOPE: ${{ vars.PEAK_RELEASE_SCOPE }}
+          PEAK_LEDGER_TOKEN: ${{ secrets.PEAK_LEDGER_TOKEN }}
+          PEAK_VERCEL_TOKEN: ${{ secrets.PEAK_VERCEL_TOKEN }}
+          RELEASE_ACTION: ${{ inputs.action || 'stage' }}
+          RELEASE_CHANNEL: ${{ inputs.channel || (github.event.workflow_run.head_branch == 'main' && 'production' || 'dev') }}
+          RELEASE_COMMIT: ${{ inputs.commit || github.event.workflow_run.head_sha }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run || github.event.workflow_run.id }}
+          RELEASE_REQUEST_ID: ${{ inputs.request_id }}
+          RELEASE_OPERATION_ID: ${{ inputs.operation_id }}

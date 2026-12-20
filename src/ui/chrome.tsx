@@ -1,9 +1,16 @@
 import type { ReactNode } from 'react'
 import type { Quote } from '../sample.ts'
+import { getNetworkNotice, networkLabel } from '../network.ts'
+import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
 import { useNav } from '../nav.tsx'
-import type { TabName } from '../nav.tsx'
+import type { TabName } from '../routes.ts'
+import { useTelegramBack } from '../telegram.ts'
+
+export function Loading({ children }: { children: ReactNode }) {
+  return <span role="status" aria-atomic="true">{children}</span>
+}
 
 export function Phone({
   children,
@@ -22,9 +29,9 @@ export function Phone({
 
 export function Lockup() {
   return (
-    <div className="lockup">
-      <img src={assets.logoMark} alt="" width={28} height={17} />
-      <img src={assets.logoWord} alt="Peak" width={74} height={22} />
+    <div className="lockup" role="img" aria-label="Peak">
+      <Icon src={assets.logoMark} size={28} height={17} />
+      <Icon src={assets.logoWord} size={74} height={22} />
     </div>
   )
 }
@@ -81,21 +88,42 @@ export function PrimaryButton({
   children,
   onClick,
   tone = 'brand',
+  disabled,
 }: {
   children: ReactNode
   onClick: () => void
   tone?: 'brand' | 'tint'
+  disabled?: boolean
 }) {
   return (
     <div className="dock action-dock">
-      <button type="button" className={`primary ${tone}`} onClick={onClick}>
+      <button type="button" className={`primary ${tone}`} onClick={onClick} disabled={disabled}>
         {children}
       </button>
     </div>
   )
 }
 
+/** 已连接钱包所在的 TON 网络（只在网络与本次构建的目标一致时显示）。 */
+export function NetworkTag({ network }: { network: TonNetwork }) {
+  return <span className={`network-tag ${network}`}>{networkLabel[network]}</span>
+}
+
+/** 网络配置无效或钱包网络不符时的提示；可正常连接时不渲染。 */
+export function WalletNetworkNotice({ state }: { state: WalletNetworkState }) {
+  const notice = getNetworkNotice(state)
+  if (!notice) return null
+  return (
+    <p className="network-notice" role="alert">
+      {notice}
+    </p>
+  )
+}
+
 export function BackButton({ onClick }: { onClick: () => void }) {
+  // Telegram 内由顶栏原生返回执行同一 onClick，这里只留 44px 占位，避免出现两个返回。
+  const isNativeBack = useTelegramBack(onClick)
+  if (isNativeBack) return <div className="icon-button" />
   return (
     <RoundButton label="返回" onClick={onClick}>
       <Icon src={assets.iconArrowLeft} size={20} />
@@ -146,7 +174,7 @@ export function Pair({ base = 'sol', size = 24 }: { base?: Base; size?: 24 | 34 
   return (
     <span className={size === 44 ? 'pair xl' : size === 34 ? 'pair lg' : 'pair'}>
       <img className="usdt" src={assets.tokenUsdt} alt="" width={size} height={size} />
-      <img className="dot" src={assets.pairDot} alt="" width={size + 3} height={size + 3} />
+      <Icon className="dot" src={assets.pairDot} size={size + 3} />
       <img className="base" src={tokenIcon[base]} alt="" width={size} height={size} />
     </span>
   )

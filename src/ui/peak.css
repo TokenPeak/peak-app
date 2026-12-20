@@ -30,11 +30,92 @@
   padding: 0 14px;
 }
 
+/* Icon 的单色图标：原 SVG 作遮罩、颜色变量填色（见 assets.ts 的 iconColor），尺寸与原 <img> 相同。 */
+.icon {
+  display: block;
+  flex: none;
+  -webkit-mask: center / 100% 100% no-repeat content-box;
+  mask: center / 100% 100% no-repeat content-box;
+}
+
 .lockup {
   display: flex;
   align-items: center;
   gap: 5px;
   height: 36px;
+}
+
+/* 00 / 登录 · 方案 1。844px 高时三处弹性留白分别为 168、82、81px。 */
+.login {
+  --ink: var(--login-word);
+  --brand: var(--action);
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px;
+  background: linear-gradient(var(--login-from), var(--login-to));
+  color: var(--login-title);
+  text-align: center;
+  color-scheme: light;
+}
+
+.login::before,
+.login::after { content: ''; }
+.login::before { flex: 168 0 0px; min-height: max(24px, env(safe-area-inset-top)); }
+.login::after { flex: 81 0 0px; min-height: max(24px, env(safe-area-inset-bottom)); }
+
+.login .lockup {
+  width: 112px;
+  margin-right: 8px;
+  box-sizing: border-box;
+  padding-left: 0.65px;
+}
+
+.login-visual {
+  position: relative;
+  width: min(299px, 100%, 36svh);
+  margin-top: 36px;
+}
+
+.login-visual img { width: 100%; height: auto; }
+
+/* 175:6992 的路径框 55 × 29.464 不含描边。以原始 SVG 的完整描边框定位。 */
+.login-coin {
+  --brand: var(--white);
+  position: absolute;
+  left: 47.1572%;
+  top: 54.7599%;
+  max-width: 21.2415%;
+  max-height: 12.7012%;
+  transform: translate(-50%, -50%);
+}
+
+.login h1 {
+  margin: 11px 0 0;
+  font: 500 24px/32px var(--sans);
+}
+
+.login-notice {
+  flex: 82 0 0px;
+  min-height: 48px;
+  display: grid;
+  align-items: center;
+  margin: 0;
+  font: 500 14px/20px var(--sans);
+}
+
+.login .primary:disabled {
+  color: var(--white);
+  background: var(--action);
+  cursor: wait;
+}
+
+.login-terms {
+  margin: 29px 0 0;
+  color: var(--login-caption);
+  font: 500 12px/18px var(--sans);
 }
 
 .icon-button {
@@ -137,6 +218,58 @@
 
 .profile-body { padding-top: 6px; }
 
+/* 16 / 我的：20px Moon 实例内的图形（含描边）约为 17px。 */
+.theme-row .badge .icon {
+  box-sizing: border-box;
+  padding: 1.5px;
+}
+
+.theme-switch {
+  --switch-easing: 200ms cubic-bezier(0.2, 0, 0, 1);
+  --switch-feedback: var(--ink);
+  flex: none;
+  width: 60px;
+  height: 32px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--hair);
+  transition: background-color var(--switch-easing);
+}
+
+.theme-switch::before {
+  content: '';
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: var(--switch-shadow);
+  transition: transform var(--switch-easing), box-shadow var(--switch-easing);
+}
+
+.theme-row[aria-checked='true'] .theme-switch {
+  --switch-feedback: var(--switch-on);
+  background: var(--switch-on);
+}
+
+.theme-row[aria-checked='true'] .theme-switch::before { transform: translateX(28px); }
+
+@media (hover: hover) {
+  .theme-row:hover .theme-switch::before {
+    box-shadow: var(--switch-shadow), 0 0 0 6px color-mix(in srgb, var(--switch-feedback) 8%, transparent);
+  }
+}
+
+.theme-row:is(:focus-visible, :active) .theme-switch::before {
+  box-shadow: var(--switch-shadow), 0 0 0 6px color-mix(in srgb, var(--switch-feedback) 10%, transparent);
+}
+
+@media (forced-colors: active) {
+  .theme-switch,
+  .theme-switch::before { outline: 1px solid currentColor; }
+}
+
 .profile {
   min-height: 186px;
   display: flex;
@@ -148,8 +281,14 @@
 
 .profile h1 {
   margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
   font: 400 17px/24px var(--sans);
 }
+
+.profile .link { margin: 0; }
+.profile .link:disabled { color: var(--secondary); cursor: wait; }
 
 .profile-note {
   margin: 0;
@@ -193,11 +332,14 @@
   align-items: center;
   padding: 5px;
   box-sizing: border-box;
-  border: 1px solid var(--white);
+  border: 1px solid var(--paper); /* Figma 绑定 color/white */
   border-radius: 999px;
   background: color-mix(in srgb, var(--paper) 94%, transparent);
   box-shadow: var(--shadow);
 }
+
+/* 无深色画板的推导值：深色底上阴影看不见，卡片滚到 Tab 栏下方时边缘会融在一起，改用细线色描边分出边界。 */
+:root[data-theme='dark'] .tabs { border-color: var(--line); }
 
 .tab {
   flex: 1;
@@ -218,6 +360,10 @@
   color: var(--brand);
 }
 
+/* 无深色画板的推导值：深色下选中胶囊对 Tab 栏仅约 1.3:1，选中/未选中文字色差约 2.2:1，均不足 3:1；
+   加一圈细线（对 Tab 栏约 3.6:1），用中性色以免与品牌色焦点框混淆。 */
+:root[data-theme='dark'] .tab[aria-current='page'] { box-shadow: inset 0 0 0 1px var(--hair); }
+
 .action-dock {
   padding: 12px 16px calc(37px + env(safe-area-inset-bottom));
 }
@@ -226,7 +372,7 @@
   width: 100%;
   height: 52px;
   border-radius: 999px;
-  background: var(--brand);
+  background: var(--action);
   color: var(--white);
   font-size: 17px;
   font-weight: 500;
@@ -236,13 +382,18 @@
 
 /* Peak / Button：Primary、Pressed、Secondary（tint）、Disabled；方向按钮用 up/down。 */
 .primary.brand:active:not(:disabled) { background: var(--active); }
-.primary.tint { background: var(--tint); color: var(--brand); }
+.primary.tint { background: var(--tint); color: var(--on-tint); }
 .primary.soft { background: var(--soft); color: var(--brand); }
-.primary.up { background: var(--up); }
-.primary.down { background: var(--down); }
+.primary.up { background: var(--control-up); }
+.primary.down { background: var(--control-down); }
 
 .primary:disabled {
   background: var(--smoke);
+  color: var(--secondary);
+  cursor: not-allowed;
+}
+
+.row:disabled {
   color: var(--secondary);
   cursor: not-allowed;
 }
@@ -358,6 +509,30 @@
   line-height: 24px;
 }
 
+/* 钱包网络标签与提示：Figma 暂无对应设计（见 DESIGN.md 第 13 节），沿用现有色板。 */
+.network-tag {
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  font: 500 12px/18px var(--sans);
+  white-space: nowrap;
+}
+
+.network-tag.mainnet { background: var(--wash); color: var(--up); }
+.network-tag.testnet { background: var(--caution); color: var(--warn); }
+
+.network-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--caution);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 21px;
+}
+
 .detail {
   min-height: 40px;
   display: flex;
@@ -438,7 +613,7 @@
   flex: none;
 }
 
-.pair img {
+.pair > * {
   position: absolute;
   top: 0;
 }
@@ -959,6 +1134,10 @@ button.market-row:active,
 
 .chart-full { inset: 0; }
 
+/* 已结束/已锁定走势图是双色整图、无法按变量填色。深色下约等于与白色混合 43%，
+   把 #694BE9 / #8B8B96 映射到接近 chart/line、chart/target 深色值（#AA9AFE / #BABAC2）的颜色，与终点圆点同色系；属推导值。 */
+:root[data-theme='dark'] .chart-full { filter: contrast(0.39) brightness(1.44); }
+
 .chart-target {
   top: 141.5px;
   left: 4px;
@@ -1229,7 +1408,7 @@ button.market-row:active,
   white-space: nowrap;
 }
 
-.history td img {
+.history td :is(img, .icon) {
   display: inline-block;
   margin-right: 6px;
   vertical-align: -4px;
@@ -1242,7 +1421,7 @@ button.market-row:active,
   text-align: right;
 }
 
-.history td:last-child img {
+.history td:last-child :is(img, .icon) {
   margin-right: 5px;
   vertical-align: -1px;
 }
