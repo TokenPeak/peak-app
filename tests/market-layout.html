@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Market layout regression test</title>
+<!-- Open /tests/market-layout.html with npm run dev. No wallet or Telegram startup. -->
+<pre id="results">Checking layout…</pre>
+<iframe title="Market preview" width="390" height="844"></iframe>
+<script type="module">
+  import { createElement as h } from 'react'
+  import { flushSync } from 'react-dom'
+  import { createRoot } from 'react-dom/client'
+  import { NavProvider } from '../src/NavProvider.tsx'
+  import { MarketScreen } from '../src/screens/MarketScreen.tsx'
+  import { OrdersScreen } from '../src/screens/OrdersScreen.tsx'
+  import { PairsScreen } from '../src/screens/PairsScreen.tsx'
+  import { LoginScreen } from '../src/screens/LoginScreen.tsx'
+  import base from '../src/index.css?inline'
+  import styles from '../src/ui/peak.css?inline'
+
+  const frame = document.querySelector('iframe')
+  const results = document.querySelector('#results')
+  frame.onload = () => {
+    const doc = frame.contentDocument
+    doc.head.appendChild(doc.createElement('style')).textContent = base + styles
+    const root = createRoot(doc.getElementById('root'))
+    const failures = []
+    const viewports = [
+      [320, 568], [360, 800], [375, 812], [390, 844], [393, 852], [412, 915],
+      [414, 896], [428, 926], [430, 932], [440, 956], [480, 960], [540, 720],
+      [600, 800], [601, 800], [768, 1024], [1280, 800],
+    ]
+    const screens = [h(LoginScreen, { status: 'signedOut', onLogin() {} }), h(OrdersScreen), h(PairsScreen), h(MarketScreen)]
+    for (const screen of screens) {
+      flushSync(() => root.render(h(NavProvider, null, screen)))
+      for (const [width, height] of viewports) {
+        frame.width = width
+        frame.height = height
+        const viewport = doc.documentElement.clientWidth
+        const market = screen.type === MarketScreen
+        const expected = market && width <= 600 ? viewport : Math.min(viewport, 390)
+        const label = screen.type.name + ' at ' + width + '×' + height
+        if (frame.contentWindow.innerWidth !== width) failures.push(label + ' wrong viewport')
+        function checkBox(selector, inset) {
+          const box = doc.querySelector(selector).getBoundingClientRect()
+          if (box.width !== expected - 2 * inset || box.left !== (viewport - expected) / 2 + inset) {
+            failures.push(label + ' ' + selector + ' left=' + box.left + ' width=' + box.width)
+          }
+        }
+        checkBox('.phone', 0)
+        if (doc.documentElement.scrollWidth > viewport) failures.push(label + ' horizontal overflow')
+        if (market) {
+          for (const selector of ['.summit', '.summit-mesh', '.card.list', '.market-row']) checkBox(selector, 16)
+          checkBox('.tabs', 20)
+        }
+      }
+    }
+    frame.width = 390
+    frame.height = 844
+    results.textContent = failures.length ? failures.join('\n') : 'PASS: ' + screens.length * viewports.length + ' layouts'
+  }
+  frame.srcdoc = '<!doctype html><html lang="zh-CN"><div id="root"></div>'
+</script>
+</html>

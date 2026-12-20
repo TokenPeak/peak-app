@@ -730,6 +730,10 @@
 .list-divider.order { margin-left: 66px; }
 
 /* 01 市场首页 */
+@media (max-width: 600px) {
+  .phone:has(> .market-body) { width: 100%; }
+}
+
 .market-top {
   height: 65px;
   padding: 0 14px;
@@ -793,6 +797,9 @@
   position: absolute;
   top: 125px;
   left: 0;
+  width: 100%;
+  object-fit: cover;
+  object-position: top;
   opacity: 0.45;
 }
 
