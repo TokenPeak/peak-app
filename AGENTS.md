@@ -119,7 +119,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 - Keep login progress in a persistent status region outside the busy button. Preserve the consent description and use only confirmed policy destinations. Check both 320 × 568 and 390 × 844.
 - Motion: no animation library is installed. Use CSS transitions/animations, and turn them off or reduce them under `prefers-reduced-motion: reduce`. Do not add dependencies for motion.
 - Copy: UI copy is written directly in Simplified Chinese, with terms consistent with existing pages (such as “付款钱包” (payment wallet), “收款钱包” (payout wallet), “连接钱包” (connect wallet)). Do not add an i18n library unless the user asks for multiple languages.
-- Layout targets a 390px-wide phone (the `.phone` container); bottom actions use `dock` / `PrimaryButton`.
+- Keep `.phone` and the trade `.sheet` full width through 600 CSS px and centered at 390px on larger screens. Use `dock` / `PrimaryButton` for bottom actions.
 - The profile footer uses the version label injected at build time. Keep the same artifact's label when rolling back.
 - Wallet connection, addresses and signing use the hooks and UI already provided by `@tonconnect/ui-react` (`useTonWallet`, `useTonAddress`, `useTonConnectModal`, `useTonConnectUI`); do not implement them yourself.
 - Solve ordinary needs with native browser features and existing dependencies first; if a new dependency is truly needed, stop, explain why and let the user decide.
@@ -203,7 +203,7 @@ Choose checks by the scope of the change:
 - For code changes run `npm run check`. This includes lint, tests and the same gated build that Vercel runs. Do not make `build` call `check` or rely on GitHub Actions to gate Vercel releases.
 - For release changes also run `node --test tests/integration/release.test.mjs` separately. It uses real in-memory Vite builds with offline provider doubles. It must stay outside the build gate to avoid nested builds. Both Verify Peak matrix jobs run it after `npm run check`.
 - Keep [release recovery](README.md#release-coordination) fail-closed. Exercise negative evidence, ambiguous responses, queue replacements and conditional-write races with offline doubles. A migration plan cannot authorize its own output or change the first version, baseline or identity.
-- UI changes: additionally check in `npm run dev` with a 390px-wide viewport, walk the focus order with the keyboard, and check each interaction state; if you cannot actually look, say so in the report.
+- UI changes: additionally check in `npm run dev` with a 390px-wide viewport, walk the focus order with the keyboard, and check each interaction state; if you cannot actually look, say so in the report. For layout changes, open [the browser regression test](tests/market-layout.html) at `/tests/market-layout.html` with the member service disabled.
 - Use `npm test` for focused amount, route and monitoring checks. Keep tests offline. Get the user's consent before adding checks for new logic or bringing in additional dependencies.
 - The current build warns that the main chunk exceeds 500 kB (caused by the size of TonConnect UI). This is a known warning, not a failure; if a change makes it noticeably larger, say so.
 - When there is no relevant change or new doubt, do not rerun checks that already passed; do not substitute old results for checks this change requires.

@@ -174,7 +174,7 @@ Text styles (`7:2`, `8:88`):
 
 ## 7. Layout
 
-- Frames are 390 × 844. In code, `.phone` is `min(100%, 390px)` wide and centered, on an outer `--smoke` background.
+- Design dimensions below refer to the 390 × 844 frame. At viewport widths up to 600 CSS px, pages and trade sheets fill the available width. Wider viewports center both at 390 px on the outer `--smoke` background.
 - [Login option 1](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) uses the same light gradient in both themes. At 390 × 844 the lockup starts at (135, 168), the 299 px blank illustration at (45.5, 240), the heading at y = 550, the 358 × 52 button at (16, 664) and the terms at y = 745. The separate white mark uses the existing `logo-mark.svg` mask. Its center is (186.5, 403.732) including the stroke. The illustration and mask scale together on narrow screens.
 - The login illustration is capped at 36svh. At 320 × 568 this leaves a 204.48 px square for the artwork and keeps the 52 px button and 12/18 terms text unchanged. Allow scrolling when larger text or safe areas require more room.
 - Top bar heights:
@@ -182,8 +182,8 @@ Text styles (`7:2`, `8:88`):
   - Second-level pages `.topbar-nav` 62.
   - Orders page title bar 76.
 - Bottom actions:
-  - Top-level pages use `TabBar` (350 × 65, pill shaped).
-  - Second-level pages use `PrimaryButton` (358 × 52).
+  - Top-level pages use `TabBar` (350 × 65, pill shaped) with 20 px side insets.
+  - Second-level pages use `PrimaryButton` (358 × 52) with 16 px side insets.
   - The round screen uses two direction buttons (173 × 52 each, 12 apart).
   - Every sticky bottom area includes `env(safe-area-inset-bottom)`.
 - No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The trade preview uses samples and requests no real transaction or signature.
@@ -198,7 +198,7 @@ Text styles (`7:2`, `8:88`):
 | Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
 | Peak / Market row `7:515`, `82:1595` | `MarketRow` | Height 64. Change is shown with the ↗/↘ text glyphs. Divider inset 80 from the left. |
 | Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | Price in Data/Hero with the `00` decimals in Data/Brand. The change is the text triangle “▲ 6.00%” followed by “+$30.00”, both Data/Small. |
-| Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
+| Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
 | Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive (the sample chart does not change with the time range). |
 | Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
 | 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
@@ -307,7 +307,7 @@ Text styles (`7:2`, `8:88`):
    - The ended and locked chart images are two-color SVGs that a mask cannot recolor. In dark mode `filter: contrast(0.39) brightness(1.44)` mixes them about 43% toward white, which renders the line `#A99AF1` and the target `#BCBCC3`, close to the dark chart/line `#AA9AFE` and chart/target `#BABAC2` and the same hue as the end dot. The earlier `brightness(1.35)` rendered the line `#8D65FF`, visibly darker than the dot. The live chart uses the exact variables.
    - The candlestick icon keeps its light up/down colors. The XRP and SOL token images have dark circles that blend into dark cards; brand assets stay unchanged.
    - The Switch tracks (`--hair` off, `--switch-on` on) and the avatar keep their values; Material's dark Switch colors are not applied.
-   - The page background outside the 390 px phone uses dark smoke `#353538`.
+   - The background outside the centered large-screen preview uses dark smoke `#353538`.
 2. **Brand color bindings**: on the brand page only ink black is bound to a variable; the other brand colors are raw values. The symbol color `#AA9AFE` in the dark primary lockup is inferred from a screenshot.
 3. **Chart**:
    - `chart/line` `#694BE9` differs from brand `#6448E7`.
