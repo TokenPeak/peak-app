@@ -12,6 +12,12 @@ export const firstCommit = 'a'.repeat(40)
 export const secondCommit = 'b'.repeat(40)
 export const thirdCommit = 'c'.repeat(40)
 
+export function makeChangelog(...entries) {
+  const groups = Map.groupBy(entries, ([group]) => group)
+  return '# Changelog\n\n## Unreleased\n' + [...groups].map(([group, items]) =>
+    `\n### ${group}\n\n` + items.map(([, text]) => `- ${text}\n`).join('')).join('')
+}
+
 export function makeFixture() {
   const tree = ['.github/workflows/verify.yml', 'package.json', 'vercel.json', 'vite.config.ts', 'release.config.json']
     .map(path => ({ path, mode: '100644', type: 'blob', sha: thirdCommit }))
@@ -33,6 +39,10 @@ export function makeFixture() {
   const heads = { main: firstCommit, dev: firstCommit }
   const ledger = makeLedger(config.initialVersion, getLedgerScope(scope), baseline)
   const state = {
+    // Each commit has its own published file and declares its own fix unless a test overrides it.
+    published: new Map(),
+    changelogs: new Map([firstCommit, secondCommit, thirdCommit].map((commit, index, commits) =>
+      [commit, makeChangelog(...commits.slice(0, index + 1).map(item => ['Fixed', 'Sample ' + item[0]]))])),
     evidence: {}, tree, comparisons: new Map(), listing: null,
     ledger, aliases, project, heads, deployments: new Map(), files: new Map(), runs: new Map(),
     conflicts: 0, creates: 0, switches: 0, hook: null, loseReply: null, unavailable: false,
@@ -44,7 +54,13 @@ export function makeFixture() {
     const run = { ...makePushRun(scope, channel), id: Number(runId), head_sha: commit,
       head_branch: ref, display_title: 'peak-push-' + commit }
     state.runs.set(runId, run)
-    Object.assign(state.evidence, makePrEvidence(scope, run).data)
+    const { data, ids } = makePrEvidence(scope, run)
+    // The commit also names its tree, so that each revision can have different files.
+    for (const id of [commit, ids.testMerge]) {
+      const key = 'git/commits/' + id
+      data[key] = { ...data[key], sha: id, tree: { sha: commit } }
+    }
+    Object.assign(state.evidence, data)
     return { commit, channel, requestId: 'build-' + runId, runId }
   }
 
@@ -73,7 +89,18 @@ export function makeFixture() {
       }
       const key = path.slice('/repos/sample/app/'.length) + url.search
       if (Object.hasOwn(state.evidence, key)) return Response.json(state.evidence[key])
-      if (path.includes('/git/trees/')) return Response.json({ sha: path.split('/').at(-1), truncated: false, tree })
+      if (path.includes('/git/trees/')) {
+        const sha = path.split('/').at(-1)
+        const blob = (file, id) => ({ path: file, mode: '100644', type: 'blob', sha: id })
+        return Response.json({ sha, truncated: false, tree: [...tree,
+          blob('src/App.tsx', state.published.get(sha) ?? sha),
+          blob('CHANGELOG.md', gitBlobSha(Buffer.from(state.changelogs.get(sha)))),
+        ] })
+      }
+      if (path.includes('/git/blobs/')) {
+        const text = [...state.changelogs.values()].find(item => gitBlobSha(Buffer.from(item)) === path.split('/').at(-1))
+        return Response.json({ encoding: 'base64', content: Buffer.from(text).toString('base64') })
+      }
       if (path.includes('/git/ref/heads/')) {
         const ref = path.split('/').at(-1)
         return Response.json({ ref: 'refs/heads/' + ref, object: { type: 'commit', sha: heads[ref] } })

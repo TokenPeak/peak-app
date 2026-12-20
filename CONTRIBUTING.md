@@ -36,13 +36,13 @@ Record each change that users or integrators notice under `Unreleased` in [CHANG
 - When a numbered production release is confirmed live, move its entries to `## x.y.z - YYYY-MM-DD` below an empty `Unreleased` section, using the released version. Do not list `dev` or preview versions.
 - `npm run check:docs` checks the structure, dates and version order. It rejects any released version while `initialVersion` in [release.config.json](release.config.json) is unset. It cannot tell whether a version was deployed or an entry is missing.
 
-Today the changelog never sets a version or starts a release. Its groups are the planned input for [semantic versioning](#semantic-versioning).
+The changelog never starts a release. Its groups are the input for [semantic versioning](#semantic-versioning), which is not enabled.
 
 ## Semantic versioning
 
-**Status: target design, not enabled.** Nothing allocates a production version today. `initialVersion` is unset, the release workflow is an inactive draft, and every hosted build shows an unnumbered preview label. The current [ledger code](scripts/release.mjs) can only raise the patch number. It gives each new revision a number, even for a docs-only commit, and does not read the changelog. Do not set `initialVersion` or activate the draft to try these rules.
+**Status: implemented and tested offline, not enabled.** Nothing allocates a production version today. `initialVersion` is unset, the release workflow is an inactive draft, and every hosted build shows an unnumbered preview label. The [classifier](scripts/release-impact.mjs) and [ledger](scripts/release.mjs) have run only against simulated GitHub and Vercel responses. Do not set `initialVersion` or activate the draft to try these rules.
 
-The target follows [Semantic Versioning 2.0.0](https://semver.org/). CI/CD, never a person or a commit subject, derives the next production version from what changed since the live production release. The highest impact applies once per release.
+The rules follow [Semantic Versioning 2.0.0](https://semver.org/). The release job, never a person or a commit subject, derives the next production version from what changed since the live production release. The highest impact applies once per release. The first release uses `initialVersion` as is.
 
 | Actual effect on users or integrators | Changelog entry | Version |
 | --- | --- | --- |
@@ -54,13 +54,13 @@ The target follows [Semantic Versioning 2.0.0](https://semver.org/). CI/CD, neve
 
 `Changed` says nothing about compatibility, so it has no default level. Each entry there needs exactly one of the four markers. Other groups need no marker. They accept `**Breaking:**`, or a marker that matches their own level. A missing, repeated, misplaced or contradictory marker is an error, as is the same unreleased text listed at two levels.
 
-Classify by compatibility and behavior, not by the commit type or the word "refactor". A refactor that fixes a bug is a patch, one that adds a capability is a minor change, and one that breaks an existing use is a major change. Use the markers now so that entries need no rewrite later. `npm run check:docs` does not check them yet.
+Classify by compatibility and behavior, not by the commit type or the word "refactor". A refactor that fixes a bug is a patch, one that adds a capability is a minor change, and one that breaks an existing use is a major change. `npm run check:docs` enforces the markers. Preview a classification with `node scripts/release-job.mjs impact <live-sha> <new-sha>`, which only reads local Git.
 
-An implementation must meet these conditions before activation is considered:
+The implementation keeps these guarantees:
 
 - **Fail closed.** Published files changed without a new entry, an edited or missing released entry, an unclear impact level or unreadable evidence blocks the release. None of them defaults to a patch.
-- **Idempotent.** Repeating a request, retrying a failed build or adding a docs-only commit to an unreleased candidate never consumes another number.
-- **Safe under concurrency.** The classification is tied to the live release it was compared with and is written in the same conditional ledger update. A changed live release rejects it. Numbers never go down or repeat, including after a rollback.
+- **Idempotent.** Repeating a request, retrying a failed build or adding a docs-only commit to an unreleased candidate never consumes another production number. The docs-only commit takes over the candidate's number, and the old candidate can no longer go live.
+- **Safe under concurrency.** The classification is tied to the live release it was compared with and is written in the same conditional ledger update. A changed live release rejects it. Numbers never go down or repeat, including after a rollback. If the computed number was already used, the next free patch above the highest one applies. Docs-only commits do not restage content that was rolled back.
 
 Activation also needs the separate [release controls](README.md#before-any-live-use).
 

@@ -17,6 +17,17 @@ export function parseVersion(value: unknown) {
   return parts
 }
 
+export function isNewerVersion(left: number[], right: number[]) {
+  const index = left.findIndex((part, position) => part !== right[position])
+  return index !== -1 && left[index] > right[index]
+}
+
+export function bumpVersion([major, minor, patch]: number[], impact: string) {
+  const next = { major: [major + 1, 0, 0], minor: [major, minor + 1, 0], patch: [major, minor, patch + 1] }[impact]
+  if (!next) throw new Error('Unknown release impact')
+  return parseVersion(next.join('.'))
+}
+
 export function requireCommit(value: unknown): asserts value is string {
   if (typeof value !== 'string' || !/^[a-f0-9]{40}$/.test(value)) throw new Error('Expected a full Git SHA')
 }

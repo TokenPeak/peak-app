@@ -126,15 +126,15 @@ The profile footer, build log and `dist/version.json` come from the same build i
 
 [release.config.json](release.config.json) separates the local example (`localVersion`) from the first production patch (`initialVersion`). The latter is intentionally unset, so every Vercel build, including `dev` and `main`, uses the unnumbered preview label and needs no ledger. Setting it turns on numbered builds for `dev` and `main`, which then fail without a reservation. Configure a numeric `major.minor.patch` before initializing the ledger. Never replace an existing ledger with a seed. A different series requires a coordinated migration.
 
-**Planned, not enabled:** CI/CD is to choose a major, minor or patch increment from the actual impact of a change, and no increment for docs-only changes. The [semantic versioning design](CONTRIBUTING.md#semantic-versioning) defines the rules. The table below describes the current code, which only increments the patch number.
+**Not enabled:** the release code chooses a major, minor or patch increment from the declared impact of a change, and none for docs-only changes. See the [semantic versioning rules](CONTRIBUTING.md#semantic-versioning). It has only been tested offline. The numbered rows below apply after a separately authorized activation.
 
 | Source | Display | Allocation |
 | --- | --- | --- |
 | Local development and ordinary CI | `v<localVersion>-local（本地）` | None |
 | Preview from a feature branch | `v<base>-preview.g<short-sha>（预览）` | None. Uses the initial series or the local example if unset |
 | Any Vercel build while `initialVersion` is unset | `v<localVersion>-preview.g<short-sha>（预览）` | None |
-| Preview from `dev` | `v<next-patch>-dev.N（测试）` | Independent sequence for the next unallocated patch |
-| Production from `main` | `v<major.minor.patch>` | One patch per distinct source revision |
+| Preview from `dev` | `v<next-version>-dev.N（测试）` | Separate sequence for each planned production version |
+| Production from `main` | `v<major.minor.patch>` | One number per release, raised by its highest impact. None for docs-only or internal-only changes |
 
 **Numbered builds require a Git reservation and a deployment binding.** Once `initialVersion` is set, neither production nor dev can use a locally supplied version. The builder reads the protected Git ledger using independent read-only authorization. It checks the full revision, branch, repository, project, team, policy digest and platform deployment ID. A direct build with a different ID fails even when its source matches. If the builder starts before the coordinator binds the ID it can wait five times for two seconds each, only for the same pending reservation. Conflicts, missing records and timeouts fail the build. The output check repeats the lookup. Feature previews and local checks need no release credentials.
 
@@ -144,7 +144,7 @@ The profile footer, build log and `dist/version.json` come from the same build i
 
 | Action | Evidence and effect |
 | --- | --- |
-| `stage` | Verify the exact branch head, approved build inputs, push CI and, for production, [merged PR evidence](scripts/release-evidence.mjs). Reserve the version and evidence digest in Git. Append a single creation intent before requesting a deployment. Pin both Git blob IDs in provider metadata and check the returned source and identity before binding. |
+| `stage` | Verify the exact branch head, approved build inputs, push CI and, for production, [merged PR evidence](scripts/release-evidence.mjs). Classify the change against the live release and stop as `skipped` if it needs no number. Reserve the version, its impact and the evidence digest in Git. Append a single creation intent before requesting a deployment. Pin both Git blob IDs in provider metadata and check the returned source and identity before binding. |
 | `check` | Poll the bound ID only. A ready candidate must match its creator, project, team, source, metadata, target, build command and immutable artifact. Record the digest of the version manifest, HTML and entry script. A failed or canceled build consumes its number. Retry with a fresh request ID for the same latest revision to reuse that number. |
 | `promote` | Claim the latest verified candidate in Git, recheck the artifact, traffic, verification run and head. Record dispatch before sending a single provider request. Production uses a staged production build. Dev may assign only its dedicated preview alias. |
 | `rollback` | Claim a previously confirmed production artifact, verify its original digest and request rollback without rebuilding. A confirmed rollback blocks earlier automatic promotions and keeps the counter high-water mark. |
@@ -152,7 +152,7 @@ The profile footer, build log and `dist/version.json` come from the same build i
 | `recover-binding` | For a lost create reply, scan the complete project deployment inventory twice (maximum 20 pages per scan). Require a single matching, unassigned deployment with the correct request, intent, reservation, source and creator. A ready candidate that bypassed binding is ineligible. Run `check` on the recovered ID. Never retry the create request. |
 | `cancel-unsent` | Close only a reservation with no creation intent, or a claimed switch without a dispatch marker. The original request and any traffic operation ID must match. The conditional cancellation fences the original runner. |
 | `confirm-failure` | Production only. Require a recorded acknowledgement and a fresh matching failed job with stable evidence that the prior project target and all aliases still serve the previous deployment. Keep the version and original traffic target. A new attempt needs a new operation ID. |
-| `audit-queue` | Revalidate the supplied push SHA and run against the current head. Report outstanding work or a missed reservation. This is a read-only check and cannot trigger a replacement. |
+| `audit-queue` | Revalidate the supplied push SHA and run against the current head. Report outstanding work, a missed reservation or a change that needs no release. This is a read-only check and cannot trigger a replacement. |
 
 The public `binding` digest links the version and HTML to an attempt. It is a correlation value, not a signature. The coordinator fetches artifacts only from the provider-reported deployment host, without API credentials or redirects. Protected or inaccessible output blocks the release. A provider ID is never a product version.
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { parseVersion, requireCommit } from './version.ts'
+import { bumpVersion, isNewerVersion, parseVersion, requireCommit } from './version.ts'
 
 export function requireId(value, name) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) throw new Error(`Invalid ${name}`)
@@ -21,7 +21,7 @@ export function gitBlobSha(bytes) {
 
 function makeChannel(current) {
   requireDeploymentId(current)
-  return { current, releases: new Map(), promoted: new Set(), pending: null, active: null, latest: null, lastFailure: null }
+  return { current, releases: new Map(), promoted: new Set(), pending: null, active: null, latest: null, last: null, lastFailure: null }
 }
 
 function requireDigest(value) {
@@ -33,19 +33,30 @@ export function makeLedger(initialVersion, scope, baseline) {
   requireDeploymentId(baseline.production)
   requireDeploymentId(baseline.dev)
   if (baseline.production === baseline.dev) throw new Error('Separate traffic baselines required')
-  return { schema: 2, initialVersion, scope, baseline, events: [] }
+  return { schema: 3, initialVersion, scope, baseline, events: [] }
 }
 
 function makeReleaseState(ledger) {
-  const [major, minor, patch] = parseVersion(ledger.initialVersion)
   const channels = { production: makeChannel(ledger.baseline.production), dev: makeChannel(ledger.baseline.dev) }
   const attempts = new Map()
   const deployments = new Map()
   const operations = new Map()
-  let nextPatch = patch
-  let nextDev = 1
+  // Highest production number ever reserved, including failed, canceled and rolled-back ones.
+  let highest = null
+  const devCounts = new Map()
   let currentPolicy = ledger.scope.policyDigest
   const policies = new Set([currentPolicy])
+
+  // Null while production still serves the unversioned baseline.
+  function getLiveCommit() {
+    return deployments.get(channels.production.current)?.commit ?? null
+  }
+
+  function getNextVersion(impact) {
+    const live = deployments.get(channels.production.current)
+    const version = live ? bumpVersion(parseVersion(live.version), impact) : parseVersion(ledger.initialVersion)
+    return highest && !isNewerVersion(version, highest) ? bumpVersion(highest, 'patch') : version
+  }
 
   function apply(command, index) {
     const { type, channel, commit, requestId, deploymentId, operationId } = command
@@ -74,32 +85,50 @@ function makeReleaseState(ledger) {
     if (type === 'reserve') {
       requireCommit(commit)
       requireId(command.runId, 'verification run')
-      const { evidenceDigest } = command
+      const { evidenceDigest, impact, baseCommit, replaces } = command
       requireDigest(evidenceDigest)
       if (ticket) {
         if (commit !== ticket.commit || command.runId !== ticket.runId ||
-            ticket.evidenceDigest !== evidenceDigest) throw new Error('Conflicting request')
+            ticket.evidenceDigest !== evidenceDigest || ticket.impact !== impact ||
+            ticket.baseCommit !== baseCommit || ticket.replaces !== replaces) throw new Error('Conflicting request')
         return null
       }
       if (state.pending || state.active) throw new Error('Resolve the outstanding request first')
+      // The classification holds only for the live release it was compared with.
+      if (baseCommit !== getLiveCommit()) throw new Error('Stale release classification')
+      if (!(baseCommit === null ? ['initial'] : ['patch', 'minor', 'major']).includes(impact)) {
+        throw new Error('Change does not authorize a release')
+      }
+      // A commit with the same published files takes over the number of the last
+      // candidate. That candidate was never live and can no longer become live.
+      const replaced = replaces === null ? null : attempts.get(replaces)
+      if (replaces !== null && (!replaced || replaced !== state.last || replaced.commit === commit ||
+          state.promoted.has(replaced.deploymentId) || (channel === 'dev' && replaced.baseCommit !== baseCommit))) {
+        throw new Error('Cannot take over this release number')
+      }
       let version = state.releases.get(commit)
       if (version) {
         if (state.latest?.commit !== commit || !['failed', 'canceled'].includes(state.latest.status)) {
           throw new Error('Only a failed latest build may be retried')
         }
-      } else {
-        if (!Number.isSafeInteger(nextPatch)) throw new Error('Patch number out of range')
-        const base = `${major}.${minor}.${nextPatch}`
-        version = channel === 'dev' ? `${base}-dev.${nextDev++}` : base
-        if (channel === 'production') {
-          nextPatch++
-          nextDev = 1
+        // A dev number names the production release it precedes. Renew it once that moved.
+        if (channel === 'dev' && state.latest.baseCommit !== baseCommit) version = undefined
+      } else version = replaced?.version
+      if (!version) {
+        const next = getNextVersion(impact)
+        version = next.join('.')
+        if (channel === 'production') highest = next
+        else {
+          const count = (devCounts.get(version) ?? 0) + 1
+          devCounts.set(version, count)
+          version += '-dev.' + count
         }
-        state.releases.set(commit, version)
       }
-      const event = { type, channel, commit, version, requestId, runId: command.runId, evidenceDigest }
+      state.releases.set(commit, version)
+      const event = { type, channel, commit, version, requestId, runId: command.runId, evidenceDigest,
+        impact, baseCommit, replaces }
       const reservation = { ...event, status: 'reserved', index }
-      state.active = state.latest = reservation
+      state.active = state.latest = state.last = reservation
       attempts.set(requestId, reservation)
       return event
     }
@@ -211,7 +240,7 @@ function makeReleaseState(ledger) {
     state.lastFailure = null
     return { type, ...identity, operationId, observedDeploymentId: deploymentId, observedHead }
   }
-  return { apply, channels, attempts, deployments, operations, getPolicy: () => currentPolicy }
+  return { apply, channels, attempts, deployments, operations, getLiveCommit, getPolicy: () => currentPolicy }
 }
 
 export function readLedger(ledger, initialVersion, scope) {

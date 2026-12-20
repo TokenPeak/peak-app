@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { gitBlobSha, ledgerBytes } from './release.mjs'
 import { parseVersion, requireCommit } from './version.ts'
 import { verifyReleaseEvidence } from './release-evidence.mjs'
+import { classifyChange, hasShippedChange } from './release-impact.mjs'
 
 const branch = 'release-ledger'
 
@@ -95,7 +96,40 @@ export function makeLedgerReader(scope, initialVersion, token, request = fetch) 
 export function makeGitLedger(scope, initialVersion, token, request = fetch) {
   const reader = makeLedgerReader(getLedgerScope(scope), initialVersion, token, request)
   const git = makeGitApi(reader.scope.repository, token, request)
-  const verifiedTrees = new Set()
+  const trees = new Map()
+
+  async function readTree(commit) {
+    requireCommit(commit)
+    if (trees.has(commit)) return trees.get(commit)
+    const source = await git('git/commits/' + commit)
+    requireCommit(source.tree?.sha)
+    const result = await git(`git/trees/${source.tree.sha}?recursive=1`)
+    if (source.sha !== commit || result.sha !== source.tree.sha || result.truncated !== false) {
+      throw new Error('Incomplete source tree')
+    }
+    trees.set(commit, result.tree)
+    return result.tree
+  }
+
+  async function readChangelog(commit) {
+    const entry = (await readTree(commit)).find(item => item.path === 'CHANGELOG.md')
+    if (entry?.type !== 'blob' || entry.mode !== '100644') throw new Error('Missing changelog')
+    const blob = await git('git/blobs/' + entry.sha)
+    const bytes = Buffer.from(blob.content ?? '', 'base64')
+    if (blob.encoding !== 'base64' || gitBlobSha(bytes) !== entry.sha) throw new Error('Invalid changelog blob')
+    return bytes.toString('utf8')
+  }
+
+  async function hasPublishedChange(base, commit) {
+    return hasShippedChange(await readTree(base), await readTree(commit))
+  }
+
+  // Derived only from two immutable commits. Never from a label, commit subject or caller.
+  async function classify(base, commit) {
+    if (base === null) return 'initial'
+    if (!await hasPublishedChange(base, commit)) return 'none'
+    return classifyChange(await readChangelog(base), await readChangelog(commit), initialVersion)
+  }
 
   async function readHead(channel) {
     const ref = channel === 'production' ? 'main' : 'dev'
@@ -110,13 +144,8 @@ export function makeGitLedger(scope, initialVersion, token, request = fetch) {
     requireCommit(commit)
     if (!/^[1-9]\d*$/.test(runId)) throw new Error('Invalid verification run ID')
     const ref = channel === 'production' ? 'main' : 'dev'
-    if (!verifiedTrees.has(commit)) {
-      const source = await git('git/commits/' + commit)
-      requireCommit(source.tree?.sha)
-      const tree = await git(`git/trees/${source.tree.sha}?recursive=1`)
-      if (source.sha !== commit || tree.sha !== source.tree.sha || tree.truncated !== false ||
-          getGateDigest(tree.tree) !== scope.gateDigest) throw new Error('Unapproved verification or build inputs')
-      verifiedTrees.add(commit)
+    if (getGateDigest(await readTree(commit)) !== scope.gateDigest) {
+      throw new Error('Unapproved verification or build inputs')
     }
     const run = await git('actions/runs/' + runId)
     if (String(run.id) !== runId || String(run.workflow_id) !== scope.workflowId ||
@@ -143,13 +172,20 @@ export function makeGitLedger(scope, initialVersion, token, request = fetch) {
   }
 
   return {
-    ...reader, verifySource,
+    ...reader, verifySource, classify, hasPublishedChange,
     async compareAndSwap(revision, ledger) {
       requireCommit(revision)
       const bytes = ledgerBytes(ledger)
       if (bytes.length > 1024 * 1024) throw new Error('Archive the Git ledger before it exceeds 1 MiB')
       const event = ledger.events.at(-1)
-      if (event.type === 'reserve') await verifySource(event)
+      if (event.type === 'reserve') {
+        await verifySource(event)
+        const replaced = ledger.events.find(item => item.type === 'reserve' && item.requestId === event.replaces)
+        if (await classify(event.baseCommit, event.commit) !== event.impact ||
+            (event.replaces !== null && (!replaced || await hasPublishedChange(replaced.commit, event.commit)))) {
+          throw new Error('Release classification does not match the source')
+        }
+      }
       const result = await git('contents/releases.json', {
         branch, sha: revision, content: bytes.toString('base64'),
         message: `chore(release): record ${event.type} in version ledger`,

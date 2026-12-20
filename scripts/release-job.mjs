@@ -4,6 +4,7 @@ import { makeCoordinator } from './coordinator.mjs'
 import { getGateDigest, getLedgerScope, makeGitLedger } from './git-ledger.mjs'
 import { makeLedger, requireId } from './release.mjs'
 import { makeVercelProvider } from './vercel.mjs'
+import { classifyChange, hasShippedChange } from './release-impact.mjs'
 import { readVersionConfig, requireCommit } from './version.ts'
 
 // Only a protected, separately enabled workflow may use the provider clients.
@@ -33,7 +34,8 @@ export async function runReleaseJob(config, env, request = fetch) {
   requireId(requestId, 'request ID')
 
   if (action === 'stage') {
-    await coordinator.stage({ channel, requestId, commit: env.RELEASE_COMMIT, runId: env.VERIFY_RUN_ID })
+    const result = await coordinator.stage({ channel, requestId, commit: env.RELEASE_COMMIT, runId: env.VERIFY_RUN_ID })
+    if (result.status === 'skipped') return result
   }
   if (action === 'stage' || action === 'check') {
     for (let poll = 0; poll < 60; poll++) {
@@ -53,17 +55,25 @@ export async function runReleaseJob(config, env, request = fetch) {
   throw new Error('Unknown release job')
 }
 
+function listTree(commit) {
+  requireCommit(commit)
+  const entries = execFileSync('git', ['ls-tree', '-r', '-z', commit], { encoding: 'utf8' })
+  return entries.split('\0').filter(Boolean).map(entry => {
+    const [mode, type, sha] = entry.slice(0, entry.indexOf('\t')).split(' ')
+    return { mode, type, sha, path: entry.slice(entry.indexOf('\t') + 1) }
+  })
+}
+
 if (import.meta.main) {
   const config = readVersionConfig()
   if (process.argv[2] === 'policy') {
-    const commit = process.argv[3]
-    requireCommit(commit)
-    const entries = execFileSync('git', ['ls-tree', '-r', '-z', commit], { encoding: 'utf8' })
-    const tree = entries.split('\0').filter(Boolean).map(entry => {
-      const [mode, type, sha] = entry.slice(0, entry.indexOf('\t')).split(' ')
-      return { mode, type, sha, path: entry.slice(entry.indexOf('\t') + 1) }
-    })
-    console.log(getGateDigest(tree))
+    console.log(getGateDigest(listTree(process.argv[3])))
+  } else if (process.argv[2] === 'impact') {
+    // Read-only local preview. The release job classifies again from GitHub.
+    const [base, commit] = process.argv.slice(3)
+    const readChangelog = revision => execFileSync('git', ['show', revision + ':CHANGELOG.md'], { encoding: 'utf8' })
+    console.log(hasShippedChange(listTree(base), listTree(commit))
+      ? classifyChange(readChangelog(base), readChangelog(commit), config.initialVersion) : 'none')
   } else if (process.argv[2] === 'seed') {
     const scope = getLedgerScope(JSON.parse(process.env.PEAK_RELEASE_SCOPE ?? '{}'))
     const baseline = JSON.parse(process.env.PEAK_RELEASE_BASELINE ?? '{}')
