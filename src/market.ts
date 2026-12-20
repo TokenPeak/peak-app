@@ -1,4 +1,4 @@
-import type { Candle, CandleWindow } from './marketApi.ts'
+import type { Candle, CandleWindow } from './api/marketApi.ts'
 
 // 行情展示用的纯函数。价格文字始终来自服务端字符串；浮点数只用于图形坐标和涨跌幅取整，不参与金额或结算。
 

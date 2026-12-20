@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { isDeepStrictEqual } from 'node:util'
-import { parseApiConfig } from '../src/apiConfig.ts'
+import { parseApiConfig } from '../src/api/apiConfig.ts'
 import { makeMemberSession } from '../src/memberSession.ts'
 import { getBinding } from '../src/tonProof.ts'
 

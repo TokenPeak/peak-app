@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { TonConnect, TonConnectUI, TonConnectUIProvider } from '@tonconnect/ui-react'
-import { apiConfig } from './apiConfig.ts'
+import { apiConfig } from './api/apiConfig.ts'
 import App from './App.tsx'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
 import { startTelegram } from './telegram.ts'

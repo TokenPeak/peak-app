@@ -57,7 +57,7 @@ Configuration is read from environment variables. Copy `.env.example` to `.env` 
 | `VITE_PEAK_PAYLOAD_FIELD` | empty | Top-level challenge key, or `$` for a confirmed direct string |
 | `VITE_TON_PUBLIC_CHALLENGE` | empty | Set `true` only after confirming the challenge is an opaque public nonce suitable for a wallet link |
 
-All `VITE_` inputs are public. Never configure a bot token, signing secret, launch data, member token, wallet proof or signature here. Use separate deployment scopes. The runtime checks the complete tuple and actual page origin in [apiConfig.ts](src/apiConfig.ts).
+All `VITE_` inputs are public. Never configure a bot token, signing secret, launch data, member token, wallet proof or signature here. Use separate deployment scopes. The runtime checks the complete tuple and actual page origin in [apiConfig.ts](src/api/apiConfig.ts).
 
 | Scope | App | Network | API |
 | --- | --- | --- | --- |
@@ -68,7 +68,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 
 ### Market data
 
-`VITE_API_ORIGIN` alone enables three public, read-only endpoints, for example `VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev`. `parseMarketOrigin` in [apiConfig.ts](src/apiConfig.ts) accepts only an approved origin, from any page except an app site of another environment. Otherwise the pages show “行情服务未启用” and send nothing.
+`VITE_API_ORIGIN` alone enables three public, read-only endpoints, for example `VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev`. `parseMarketOrigin` in [apiConfig.ts](src/api/apiConfig.ts) accepts only an approved origin, from any page except an app site of another environment. Otherwise the pages show “行情服务未启用” and send nothing.
 
 | Endpoint | Used by |
 | --- | --- |
@@ -76,7 +76,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 | `GET /api/market/pairs/{code}` | Open round: price |
 | `GET /api/market/pairs/{code}/candles` | Open round: price line for the latest minute |
 
-- Requests carry no identity, cookie or wallet data. [marketApi.ts](src/marketApi.ts) validates each response; [useMarket.ts](src/useMarket.ts) cancels requests that are no longer needed.
+- Requests carry no identity, cookie or wallet data. [marketApi.ts](src/api/marketApi.ts) validates each response; [useMarket.ts](src/useMarket.ts) cancels requests that are no longer needed.
 - The OpenAPI document leaves `data` untyped. The field names, and code 40401 for an unknown pair, come from public responses observed on 2026-12-20. Ask the service owner to publish the schema. A response that does not match is shown as a failure.
 - Candles cover one second each and a request returns at most 3600, so the design's 4-hour and 1-day ranges need a coarser interval from the service. The time filter stays display only, as in the design. The chart keeps the design's 5-minute axis, which contains the pair's latest candle, and draws only the selected “1分钟”: the last 60 seconds, or less just after the axis starts.
 - Quotes load when a page opens. There is no polling, streaming or retry control. The screens keep the original rows and chart frame at all times: while loading, after a failure and for pairs the service does not offer, values show “--” without a message. Pairs outside the design's six tokens are not listed.

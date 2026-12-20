@@ -1,8 +1,8 @@
 import { isCurrentEnvironment } from './apiConfig.ts'
 import type { ApiConfig } from './apiConfig.ts'
 import { anySignal, fetchEnvelope, hasText, isObject } from './http.ts'
-import { isRawAddress } from './tonProof.ts'
-import type { Binding, Challenge, WalletRole, Wallets } from './tonProof.ts'
+import { isRawAddress } from '../tonProof.ts'
+import type { Binding, Challenge, WalletRole, Wallets } from '../tonProof.ts'
 
 type Operation =
   | { path: '/api/auth/telegram'; initData: string }

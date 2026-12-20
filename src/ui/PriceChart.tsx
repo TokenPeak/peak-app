@@ -1,5 +1,5 @@
 import { barCount, formatPrice, formatTime, getExtremes, toBars } from '../market.ts'
-import type { Candle, CandleWindow } from '../marketApi.ts'
+import type { Candle, CandleWindow } from '../api/marketApi.ts'
 
 /** K 线走势图，只用于展示。candles 不能为空。 */
 export function PriceChart({ candles, window }: { candles: Candle[]; window: CandleWindow }) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiConfig } from '../apiConfig.ts'
-import { ping } from '../memberApi.ts'
+import { apiConfig } from '../api/apiConfig.ts'
+import { ping } from '../api/memberApi.ts'
 import { sampleAddress } from '../sample.ts'
 import type { Wallets } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
