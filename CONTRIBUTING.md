@@ -40,7 +40,7 @@ The changelog never starts a release. Its groups are the input for [semantic ver
 
 ## Semantic versioning
 
-**Status: implemented and tested offline, not enabled.** Nothing allocates a production version today. `initialVersion` is unset, the release workflow is an inactive draft, and every hosted build shows an unnumbered preview label. The [classifier](scripts/release-impact.mjs) and [ledger](scripts/release.mjs) have run only against simulated GitHub and Vercel responses. Do not set `initialVersion` or activate the draft to try these rules.
+**Status: implemented and tested offline, not enabled.** Nothing allocates a production version today. `initialVersion` is set, but there is no ledger and the release workflow is an inactive draft. Hosted `dev` and `main` builds with this setting fail until the ledger exists. The [classifier](scripts/release-impact.mjs) and [ledger](scripts/release.mjs) have run only against simulated GitHub and Vercel responses. Do not change `initialVersion` or activate the draft to try these rules.
 
 The rules follow [Semantic Versioning 2.0.0](https://semver.org/). The release job, never a person or a commit subject, derives the next production version from what changed since the live production release. The highest impact applies once per release. The first release uses `initialVersion` as is.
 
