@@ -66,8 +66,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    outputs:
-      answer: ${{ steps.claude.outputs.structured_output }}
     steps:
       # Inline on purpose: this job must not check out or run repository code.
       - name: Check runner isolation
@@ -84,7 +82,6 @@ jobs:
           done
           if compgen -e | grep -qE '^(CLAUDE|ANTHROPIC)'; then fail "Claude environment"; fi
       - name: Run Claude review
-        id: claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           ACTIONS_STEP_DEBUG: "false"
@@ -107,33 +104,17 @@ jobs:
           left=$(files -print)
           [ -z "$left" ] || { echo "Temporary files remain"; exit 1; }
 
-  # A fresh runner. It always fails, because nothing here can approve a merge.
+  # GitHub can print any value passed between jobs, so the answer never leaves the review job.
+  # This job receives nothing, has no permissions and always fails.
   record:
     name: record
     needs: review
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      pull-requests: read
-      actions: read
-      statuses: read
+    timeout-minutes: 5
+    permissions: {}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout: scripts/pr-gate
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Check and record the answer
-        run: node scripts/pr-gate/claude-action.mjs record
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          VERIFY_RUN_ID: ${{ inputs.verify_run }}
-          PR_HEAD_SHA: ${{ inputs.head_sha }}
-          PEAK_VERIFY_SHA256: ${{ vars.PEAK_VERIFY_SHA256 }}
-          PEAK_CLAUDE_MODEL: ${{ vars.PEAK_CLAUDE_MODEL }}
-          REVIEW_ANSWER: ${{ needs.review.outputs.answer }}
+      - name: Refuse the result
+        shell: bash
+        run: |
+          echo "No safe answer channel. Nothing was recorded or approved."
+          exit 1

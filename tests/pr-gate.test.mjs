@@ -1865,22 +1865,23 @@ async function actionFixture(specs) {
     complete: true, verdict: 'PASS', reviewedFiles: f.files.map((_, index) => index + 1), findings: [],
   }
   const record = (text = JSON.stringify(answer), options = {}) =>
-    recordReview({ ...target, ...options.target }, text, options.get ?? get, message => f.logs.push(message))
+    recordReview({ ...target, ...options.target }, text, options.get ?? get)
   return { ...f, ownRun, reviewJobs, target, prepared, answer, record, get }
 }
 
-test('a clean synthetic Claude Action answer is recorded but never approves', async () => {
+test('a clean synthetic Claude Action answer never approves and never names a finding', async () => {
   const f = await actionFixture()
   f.answer.findings.push({ ...issue, severity: 'P2' })
   const result = await f.record()
-  assert.equal(result.state, 'error')
-  assert.match(result.description, /No platform receipt, no merge approval/)
-  assert.deepEqual(f.logs, ['claude P2 wallet file #1 line 2'])
+  assert.deepEqual(result, {
+    state: 'error', description: 'Claude reported no blocking issue. No platform receipt, no merge approval.',
+  })
   for (const change of [{ verdict: 'BLOCK' }, { findings: [issue] }, { findings: [{ ...issue, severity: 'P0' }] }]) {
-    assert.equal((await f.record(JSON.stringify({ ...f.answer, ...change }))).state, 'failure')
+    assert.deepEqual(await f.record(JSON.stringify({ ...f.answer, ...change })),
+      { state: 'failure', description: 'Claude blocked this change' })
   }
   const source = readFileSync(new URL('../scripts/pr-gate/claude-action.mjs', import.meta.url), 'utf8')
-  assert.doesNotMatch(source, /state: 'success'|publish|OAUTH/)
+  assert.doesNotMatch(source, /state: 'success'|publish|OAUTH|REVIEW_ANSWER/)
   // Release evidence needs an App status. This text must not pass for one.
   assert.doesNotMatch(result.description, /approved/i)
 })
@@ -1910,7 +1911,7 @@ test('a malformed, partial or foreign Claude Action answer blocks', async () => 
     JSON.stringify({ ...f.answer, reviewId: 'f'.repeat(64) }), JSON.stringify({ ...f.answer, complete: false }),
     JSON.stringify({ ...f.answer, verdict: 'INCOMPLETE' }), JSON.stringify({ ...f.answer, reviewedFiles: [] }),
     JSON.stringify({ ...f.answer, receipt: 'genuine' }), ' '.repeat(100001) + text]) {
-    await assert.rejects(recordReview(f.target, answer, f.get, () => {}), undefined, String(answer).slice(0, 80))
+    await assert.rejects(recordReview(f.target, answer, f.get), undefined, String(answer).slice(0, 80))
   }
   assert.equal((await f.record()).state, 'error')
 })
@@ -2027,15 +2028,71 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.match(steps[2], /if: always\(\)\n/)
   const inputs = steps[1].split(/^ {8}with:\n/m)[1].matchAll(/^ {10}(\w+):/gm)
   assert.deepEqual([...inputs].map(([, name]) => name), ['claude_code_oauth_token', 'github_token', 'prompt', 'claude_args'])
-  assert.match(review, /answer: \$\{\{ steps\.claude\.outputs\.structured_output \}\}\n/)
-  for (const job of [prepare, record]) {
-    assert.doesNotMatch(job, /secrets\.|environment:/)
-    assert.match(job, /ref: \$\{\{ github\.sha \}\}\n/)
-  }
+  assert.doesNotMatch(prepare + record, /secrets\.|environment:/)
+  assert.match(prepare, /ref: \$\{\{ github\.sha \}\}\n/)
   assert.match(prepare, /github\.ref == 'refs\/heads\/main' && github\.ref_protected/)
   // Untrusted text reaches shells only through the environment.
   for (const [, command] of actionDraft.matchAll(/ run: (.*)/g)) assert.doesNotMatch(command, /\$\{\{/)
   assert.throws(() => readFileSync(new URL('../.github/workflows/peak-claude-review.yml', import.meta.url)))
+})
+
+// Any expression in env, with, run or outputs can end up in a public log. List every allowed one.
+function assertNoAnswerChannel(text) {
+  assert.deepEqual([...new Set(Array.from(text.matchAll(/\$\{\{\s*(.*?)\s*\}\}/gs), ([, value]) => value))].sort(), [
+    'github.sha', 'github.token', 'inputs.head_sha', 'inputs.verify_run', 'needs.prepare.outputs.args',
+    'needs.prepare.outputs.prompt', 'secrets.CLAUDE_CODE_OAUTH_TOKEN', 'steps.prepare.outputs.args',
+    'steps.prepare.outputs.prompt', 'vars.PEAK_CLAUDE_MODEL', 'vars.PEAK_VERIFY_SHA256',
+  ])
+  assert.doesNotMatch(text, /structured_output|REVIEW_ANSWER|claude-action\.mjs record/)
+  const [prepare, review, record] = text.split(/^ {2}(?:prepare|review|record):\n/m).slice(1)
+  assert.equal(text.match(/^ *outputs:/gm).length, 1)
+  assert.match(prepare, /^ {4}outputs:\n/m)
+  assert.doesNotMatch(review, /GITHUB_(?:OUTPUT|ENV|STATE)/)
+  assert.doesNotMatch(record, /\$|uses:|env:|with:|\bif:/)
+  assert.match(record, /^ {4}permissions: \{\}\n/m)
+}
+
+test('no part of the Claude Action draft can hand the raw answer to another job', () => {
+  assertNoAnswerChannel(actionDraft)
+  const add = (after, text) => {
+    assert.equal(actionDraft.split(after).length, 2, after)
+    return actionDraft.replace(after, () => after + text)
+  }
+  const reviewName = '    name: review\n'
+  const refuse = '      - name: Refuse the result\n'
+  for (const draft of [
+    add(reviewName, '    outputs:\n      answer: ${{ steps.claude.outputs.structured_output }}\n'),
+    add(reviewName, '    outputs:\n      other: ${{ steps.claude.outputs.result }}\n'),
+    add(reviewName, '    outputs:\n      other: ${{ toJSON(steps) }}\n'),
+    add(reviewName, '    outputs:\n      fixed: value\n'),
+    add(refuse, '        env:\n          REVIEW_ANSWER: ${{ needs.review.outputs.answer }}\n'),
+    add(refuse, '        env:\n          OTHER: ${{ toJSON(needs) }}\n'),
+    add(refuse, '        if: success()\n'),
+    add('          left=$(files -print)\n', '          cat "$RUNNER_TEMP"/*.json >> "$GITHUB_OUTPUT"\n'),
+    actionDraft.replace('          exit 1\n', () => '          node scripts/pr-gate/claude-action.mjs record\n'),
+    actionDraft.replace(/( {4}name: record\n[\s\S]*)permissions: \{\}/, '$1permissions: read-all'),
+  ]) {
+    assert.notEqual(draft, actionDraft)
+    assert.throws(() => assertNoAnswerChannel(draft), assert.AssertionError)
+  }
+})
+
+test('the record entry always fails with fixed text, even when an answer is supplied', async t => {
+  const f = await actionFixture()
+  const marker = 'offline-answer-marker'
+  const answers = [JSON.stringify(f.answer), marker, '::error::' + marker, undefined]
+  for (const answer of answers) {
+    const step = runDraftStep(t, 'Refuse the result', undefined, { REVIEW_ANSWER: answer })
+    assert.equal(step.status, 1)
+    assert.equal(step.stdout + step.stderr, 'No safe answer channel. Nothing was recorded or approved.\n')
+    // The checker has no record command either. It stops before any request.
+    const direct = spawnSync(process.execPath, ['scripts/pr-gate/claude-action.mjs', 'record'], {
+      cwd: new URL('..', import.meta.url), encoding: 'utf8', timeout: 10000,
+      env: { PATH: process.env.PATH, ...reviewEnv, REVIEW_ANSWER: answer },
+    })
+    assert.equal(direct.status, 1)
+    assert.equal(direct.stdout + direct.stderr, 'Claude Action candidate did not approve. It never authorizes a merge.\n')
+  }
 })
 
 test('Claude gets no tools, and the prompt carries the exact patch', async () => {

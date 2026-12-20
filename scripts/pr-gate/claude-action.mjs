@@ -7,8 +7,8 @@ import { digest, makeManifest } from './manifest.mjs'
 import { assessReport, makePrompt, strictJson } from './review.mjs'
 import schema from './schema.json' with { type: 'json' }
 
-// Inactive candidate for anthropics/claude-code-action. It can record a review or block.
-// It has no way to approve: a finished job proves neither a provider receipt nor that
+// Inactive candidate for anthropics/claude-code-action. Its workflow can only prepare a review
+// and then fail. It has no way to approve: a finished job proves neither a provider receipt nor that
 // CI and reviews stay current until the merge.
 const repository = 'TokenPeak/peak-app'
 const workflowPath = '.github/workflows/peak-claude-review.yml'
@@ -84,8 +84,9 @@ export async function prepareReview(target, get) {
   }
 }
 
-// Runs in a fresh job. Only the answer crosses over from the job that ran the action.
-export async function recordReview(target, answer, get, log) {
+// Offline tests only. No workflow may pass an answer here: GitHub can print it before this check.
+// The result names no file or line, because that would reveal where an open issue is.
+export async function recordReview(target, answer, get) {
   const review = await inspect(target, get)
   const { total_count: count, jobs } = await get('/actions/runs/' + target.run + '/attempts/' + target.attempt + '/jobs')
   requireEvidence(count === 3 && jobs.length === 3, 'Unexpected review jobs')
@@ -99,10 +100,7 @@ export async function recordReview(target, answer, get, log) {
     'Missing or failed review job')
   }
   requireEvidence(typeof answer === 'string' && answer.length > 0 && answer.length <= 100000, 'Missing review answer')
-  const { passed, findings } = assessReport(strictJson(answer), review)
-  for (const { severity, category, file, line } of findings) {
-    log('claude ' + severity + ' ' + category + ' file #' + file + ' line ' + line)
-  }
+  const { passed } = assessReport(strictJson(answer), review)
   requireEvidence((await inspect(target, get)).id === review.id, 'Evidence changed during the check')
   return passed
     ? { state: 'error', description: 'Claude reported no blocking issue. No platform receipt, no merge approval.' }
@@ -110,19 +108,14 @@ export async function recordReview(target, answer, get, log) {
 }
 
 async function main(action, env) {
+  if (action !== 'prepare') throw new Error('Unknown action')
   const target = readRequest(env)
   const get = path => request('/repos/' + repository + path, env.GITHUB_TOKEN)
-  if (action === 'prepare') {
-    for (const [name, value] of Object.entries(await prepareReview(target, get))) {
-      // The prompt holds untrusted patches. An unpredictable delimiter keeps them inside one output.
-      const end = randomUUID()
-      appendFileSync(env.GITHUB_OUTPUT, `${name}<<${end}\n${value}\n${end}\n`)
-    }
-  } else if (action === 'record') {
-    const { description } = await recordReview(target, env.REVIEW_ANSWER, get, message => console.log(message))
-    console.log(description)
-    throw new Error('Not an approval')
-  } else throw new Error('Unknown action')
+  for (const [name, value] of Object.entries(await prepareReview(target, get))) {
+    // The prompt holds untrusted patches. An unpredictable delimiter keeps them inside one output.
+    const end = randomUUID()
+    appendFileSync(env.GITHUB_OUTPUT, `${name}<<${end}\n${value}\n${end}\n`)
+  }
 }
 
 if (import.meta.main) {
