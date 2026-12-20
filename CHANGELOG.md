@@ -22,5 +22,6 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 
 ### Fixed
 
+- The market home screen fills the width of screens from 391 to 600 pixels wide instead of leaving gaps at the sides.
 - Unknown or malformed links are checked before a screen opens.
 - Moving between screens is reported as a page view. This still needs verification on a Vercel deployment.
