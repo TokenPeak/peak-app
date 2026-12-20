@@ -146,11 +146,20 @@ const isolation = [
 // A working local CLI is not proof of service availability or actual model routing.
 export async function preflightReviewers(env, execute = exec) {
   const policy = reviewPolicyId(env)
-  const options = { env: { PATH: process.env.PATH }, timeout: 90000, maxBuffer: 16384 }
+  const options = { env: { PATH: process.env.PATH }, timeout: 90000, killSignal: 'SIGKILL', maxBuffer: 16384 }
   for (const [provider, image] of [['codex', env.PEAK_CODEX_IMAGE], ['claude', env.PEAK_CLAUDE_IMAGE]]) {
     await execute('docker', ['pull', '--quiet', image], options)
-    const result = await execute('docker', [...isolation, '--network=none', '--entrypoint=timeout',
-      image, '--kill-after=5s', '30s', provider, '--version'], options)
+    const container = 'peak-probe-' + randomUUID()
+    let isKilled = true
+    let result
+    try {
+      result = await execute('docker', [...isolation, '--name=' + container, '--network=none', '--entrypoint=timeout',
+        image, '--kill-after=5s', '30s', provider, '--version'], options)
+      isKilled = false
+    } finally {
+      // No proof of removal throws here, so neither review starts.
+      await removeContainer(container, isKilled, execute)
+    }
     if (!result.stdout?.trim()) throw new Error('CLI preflight failed')
   }
   return policy
@@ -180,8 +189,8 @@ export function cliEvidence(provider, result, review) {
 // Killing the docker client leaves its container running, with the provider key. Remove only the
 // container named for this call. An error from rm can mean it is already gone, so ask for proof.
 // A killed client may still have a create request in flight: then require two looks, not one.
-async function removeContainer(name, isKilled) {
-  const docker = args => exec('docker', args,
+async function removeContainer(name, isKilled, execute = exec) {
+  const docker = async args => execute('docker', args,
     { env: { PATH: process.env.PATH }, timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 16384 })
   let looks = 0
   for (let attempt = 0; attempt < 4; attempt++) {

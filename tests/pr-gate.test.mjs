@@ -1113,10 +1113,11 @@ test('the second image must start without any provider data before either review
   f.options.getPolicyId = () => preflightReviewers(offlineConfig(), (program, args, options) => {
     probes.push({ program, args, options })
     if (args.includes('claude')) throw new Error('offline CLI probe failed')
-    return { stdout: 'synthetic version' }
+    return { stdout: args[0] === 'ps' ? '' : 'synthetic version' }
   })
   await assert.rejects(runGate(f.options))
-  assert.equal(probes.length, 4)
+  // One look proves the finished probe gone. The failed one needs two.
+  assert.deepEqual(probes.map(({ args }) => args[0]), ['pull', 'run', 'rm', 'ps', 'pull', 'run', 'rm', 'ps', 'rm', 'ps'])
   for (const { program, args, options } of probes) {
     assert.equal(program, 'docker')
     assert.deepEqual(Object.keys(options.env), ['PATH'])
@@ -1127,6 +1128,46 @@ test('the second image must start without any provider data before either review
   }
   assert.deepEqual(f.calls, [])
 })
+
+for (const [name, change, isAccepted] of [
+  ['both probes finish', {}, true],
+  ['a finished probe is still listed at first', { slow: true }, true],
+  ['a probe hits its time limit', { run: Object.assign(new Error('offline'), { killed: true }) }, false],
+  ['a probe cannot be removed', { stuck: true }, false],
+  ['the removal hangs', { rm: Object.assign(new Error('offline'), { killed: true }) }, false],
+  ['the check for leftovers fails', { ps: new Error('offline') }, false],
+]) {
+  test('version probe containers: ' + name, async () => {
+    const f = fixture()
+    const running = new Set(['peak-probe-of-someone-else'])
+    const names = new Set()
+    f.options.getPolicyId = () => preflightReviewers(offlineConfig(), async (program, args) => {
+      const container = args.find(arg => arg.startsWith('--name='))?.slice(7)
+      if (container) {
+        assert.match(container, /^peak-probe-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+        assert.equal(names.has(container), false)
+        names.add(container)
+        running.add(container)
+      }
+      if (change[args[0]]) throw change[args[0]]
+      if (args[0] === 'rm' && !change.stuck && !change.slow) running.delete(args.at(-1))
+      const listed = [...running].filter(item => args.at(-1) === 'name=' + item)
+      // Docker can still list a container for a moment after its own --rm.
+      if (args[0] === 'ps' && change.slow) running.delete(listed[0])
+      return { stdout: args[0] === 'ps' ? listed.join('\n') : 'synthetic version' }
+    })
+    if (isAccepted) {
+      assert.equal(await runGate(f.options), 'success')
+      assert.equal(names.size, 2)
+    } else {
+      await assert.rejects(runGate(f.options), /Missing or invalid gate evidence/)
+      assert.deepEqual(f.calls, [])
+      assert.deepEqual(f.states, ['pending', 'error'])
+    }
+    if (!change.stuck && !change.rm) assert.deepEqual([...running], ['peak-probe-of-someone-else'])
+    assert.ok(running.has('peak-probe-of-someone-else'))
+  })
+}
 
 test('raw duplicate and escaped keys are rejected before they can hide a rejection', () => {
   const { reports, input } = fixture()
