@@ -54,6 +54,7 @@ const failures = {
     value.pending.target_url = value.status.target_url = value.status.target_url.replace('https://', 'https://unexpected@')
   },
   'different positive status text': value => { value.status.description = 'Other outcome' },
+  'offline gate simulation text': value => { value.status.description = 'Synthetic simulation only. No merge approval.' },
   'a repeated check name hides an ignored failure': value => {
     const job = value.data['actions/runs/31/attempts/2/jobs'].jobs[0]
     job.steps.push({ ...job.steps[0], conclusion: 'failure' })

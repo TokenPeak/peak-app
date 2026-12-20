@@ -195,7 +195,8 @@ async function hasNewerRevocation(merge, get, writer, successId) {
     ['pending', 'error', 'failure'].includes(own[0].state)
 }
 
-export async function runGate({ run, base, expectedDigest, getPolicyId, get, publish, review, log }) {
+// `simulation` is for offline tests only. The workflow entry point never sets it.
+export async function runGate({ run, base, expectedDigest, getPolicyId, get, publish, review, log, simulation }) {
   const invalidate = sha => publish(sha, 'pending', 'Checking CI ' + run.id + ', attempt ' + run.run_attempt)
   const { pr } = await target(run, base, get, invalidate)
   const merge = pr.merge_commit_sha
@@ -229,7 +230,7 @@ export async function runGate({ run, base, expectedDigest, getPolicyId, get, pub
     requireEvidence(/^[0-9a-f]{64}$/.test(policyId), 'Missing reviewer configuration')
     const evidence = { jobs, policyId, workflowDigest: expectedDigest }
     const manifest = await makeManifest(pr, run, pendingId, get, evidence)
-    decision = await reviewAll(manifest, review, checkpoint, log)
+    decision = await reviewAll(manifest, review, checkpoint, log, simulation)
     if (decision.state === 'success') {
       requireEvidence(JSON.stringify(jobs) === JSON.stringify(checkJobs(run, await loadJobs())), 'CI jobs changed')
       await requireUnused(merge, get, pendingId)

@@ -273,6 +273,20 @@ The app uses `history.replaceState` to update the hash when switching screens. `
 
 Run `node --test tests/pr-gate.test.mjs` offline with Node 24. It uses synthetic workflow, PR, patch, provider and status records. It needs no dependency installation, model, network, Docker or secrets.
 
+### Official reviews and synthetic tests
+
+The controller classifies every reviewer result by how it was produced, never by a label in the result.
+
+| Source | Evidence recorded | Outcome after two PASS verdicts |
+| --- | --- | --- |
+| Injected, copied or edited result | Logged as `SYNTHETIC` | `error`. Only the offline test option `simulation: true` continues, with the text `Synthetic simulation only. No merge approval.`, which release evidence rejects |
+| Codex CLI started by [the adapter](scripts/pr-gate/review.mjs) | Thread ID. Its events do not name the model, so it is logged as `unreported` | `error`: provider platform receipts unavailable |
+| Claude Code CLI started by the adapter | Session ID and a reported model that exactly matches the configured one | `error`: provider platform receipts unavailable |
+
+Missing credentials, results, IDs or Claude model usage block. So do a second or fallback model and a mix of CLI and synthetic results. A session ID and model name are the CLI's own claims, and a local executable can imitate them. This repository has no trusted verifier for provider receipts, so even two genuine passes cannot approve and nothing produces the formal approval text. The tests replace `docker` with a local double. The output fields still need checking against the pinned official CLI images.
+
+This classification does not change [rerun behavior](#reruns-and-status-ownership): an older green status can still be visible until it is invalidated.
+
 ### Integration and activation
 
 The [verification workflow](.github/workflows/verify.yml) supplies the PR evidence. Keep this candidate offline. The controls below are additional requirements for a separately authorized future design. Even all of them together cannot establish the missing [merge authority](#merge-authority-and-cutover). Approve the PR gate and the release process separately before live use.

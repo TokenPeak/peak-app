@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
@@ -10,7 +12,7 @@ import { runGate, statusContext } from '../scripts/pr-gate/gate.mjs'
 import { digest, makeManifest } from '../scripts/pr-gate/manifest.mjs'
 import { forProvider, makeBatches } from '../scripts/pr-gate/batches.mjs'
 import { runWorkflowGate, verifyPage } from '../scripts/pr-gate/main.mjs'
-import { assess, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
+import { assess, cliEvidence, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
 
 const base = 'a'.repeat(40)
 const head = 'b'.repeat(40)
@@ -165,6 +167,7 @@ function fixture(specs = changes(1)) {
       return id
     },
     log: message => logs.push(message),
+    simulation: true,
   }
   return { options, run, data, jobs, pr, files, reports, states, calls, logs, input, requests }
 }
@@ -1371,7 +1374,7 @@ test('the trusted workflow entry point uses the guarded publisher', () => {
   assert.match(workflowText, /^ +run: node scripts\/pr-gate\/main\.mjs$/m)
   const entry = controller.slice(controller.indexOf('async function main(env)'))
   assert.match(entry, /await runWorkflowGate\(\{/)
-  assert.doesNotMatch(entry, /\brunGate\(/)
+  assert.doesNotMatch(entry, /\brunGate\(|simulation/)
 })
 
 test('the workflow withholds success after valid CI and both reviews, even on a fresh SHA', async () => {
@@ -1442,6 +1445,127 @@ test('an unavailable blocking write cannot turn a withheld approval into success
   await assert.rejects(runWorkflowGate(f.options), /offline write failure/)
   assert.deepEqual(attempted, ['pending', 'error'])
   assert.deepEqual(f.states, ['pending'])
+})
+
+const sampleSession = '00000000-0000-4000-8000-000000000001'
+
+// Replace only the docker executable. The actual adapter starts a local double, so
+// this exercises CLI plumbing without a container, network, credential or model.
+async function withDockerDouble(change, action) {
+  const folder = mkdtempSync(join(tmpdir(), 'peak-docker-double-'))
+  const path = process.env.PATH
+  writeFileSync(join(folder, 'docker'), `#!${process.execPath}
+const { readFileSync } = require('node:fs')
+const change = ${JSON.stringify(change)}
+const provider = process.argv.includes('claude') ? 'claude' : 'codex'
+const prompt = readFileSync(0, 'utf8')
+const files = JSON.parse(prompt.split('\\n').at(-1)).files
+const report = { verdict: 'PASS', complete: true, findings: [], reviewedFiles: files.map(file => file.index),
+  reviewId: /Copy this reviewId exactly: (\\w+)/.exec(prompt)[1], ...change[provider + 'Report'] }
+const lines = provider === 'claude'
+  ? [{ type: 'result', subtype: 'success', is_error: false, structured_output: report,
+      session_id: '${sampleSession}', modelUsage: { 'claude-sample': {} }, ...change.claude }]
+  : [{ type: 'thread.started', thread_id: '${sampleSession}', ...change.codex }, { type: 'turn.started' },
+      { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(report) } },
+      { type: 'turn.completed' }]
+// A null override removes the field.
+console.log(lines.map(line => JSON.stringify(line, (key, value) => value === null ? undefined : value)).join('\\n'))
+`, { mode: 0o755 })
+  process.env.PATH = folder + delimiter + path
+  try {
+    return await action()
+  } finally {
+    process.env.PATH = path
+    rmSync(folder, { recursive: true })
+  }
+}
+
+function cliReview(provider, request) {
+  const config = offlineConfig()
+  return provider === 'codex'
+    ? runReviewer(provider, request, config.PEAK_CODEX_IMAGE, config.CODEX_API_KEY, config.PEAK_CODEX_MODEL)
+    : runReviewer(provider, request, config.PEAK_CLAUDE_IMAGE, config.ANTHROPIC_API_KEY, config.PEAK_CLAUDE_MODEL)
+}
+
+test('synthetic passes never approve outside the explicit simulation', async () => {
+  for (const simulation of [undefined, false, 'true', 1]) {
+    for (const gate of [runGate, runWorkflowGate]) {
+      const f = fixture()
+      await assert.rejects(gate({ ...f.options, simulation }), /Synthetic review results cannot approve/)
+      assert.deepEqual(f.calls, ['codex', 'claude'])
+      assert.deepEqual(f.states, ['pending', 'error'])
+    }
+  }
+})
+
+test('the offline simulation publishes text that is not the formal approval', async () => {
+  const f = fixture()
+  const { publish } = f.options
+  const texts = []
+  f.options.publish = (sha, state, text) => { texts.push(text); return publish(sha, state) }
+  assert.equal(await runGate(f.options), 'success')
+  assert.equal(texts.at(-1), 'Synthetic simulation only. No merge approval.')
+  assert.ok(f.logs.includes('codex SYNTHETIC result') && f.logs.includes('claude SYNTHETIC result'))
+})
+
+test('two complete CLI passes still block without provider platform receipts, in every mode', async () => {
+  await withDockerDouble({}, async () => {
+    for (const simulation of [undefined, true]) {
+      for (const gate of [runGate, runWorkflowGate]) {
+        const f = fixture(changes(33))
+        await assert.rejects(gate({ ...f.options, simulation, review: cliReview }), /platform receipts unavailable/)
+        assert.deepEqual(f.states, ['pending', 'error'])
+        // Two batches and the synthesis all ran. The stop is the receipt, not missing coverage.
+        for (const line of ['codex CLI session ' + sampleSession + ', model unreported',
+          'claude CLI session ' + sampleSession + ', model claude-sample']) {
+          assert.equal(f.logs.filter(item => item === line).length, 3)
+        }
+      }
+    }
+  })
+})
+
+test('one CLI result mixed with one synthetic result blocks, even in the simulation', async () => {
+  await withDockerDouble({}, async () => {
+    for (const real of ['codex', 'claude']) {
+      const f = fixture()
+      const { review } = f.options
+      f.options.review = (provider, request) => (provider === real ? cliReview : review)(provider, request)
+      await assert.rejects(runGate(f.options), /Synthetic review results cannot approve/)
+      assert.deepEqual(f.states, ['pending', 'error'])
+    }
+  })
+})
+
+for (const [name, change, reason] of [
+  ['missing Claude session', { claude: { session_id: null } }, /claude incomplete/],
+  ['malformed Codex thread', { codex: { thread_id: 'line\nbreak' } }, /codex incomplete/],
+  ['missing Claude model usage', { claude: { modelUsage: null } }, /claude incomplete/],
+  ['fallback model', { claude: { modelUsage: { 'claude-other': {} } } }, /claude incomplete/],
+  ['an additional model', { claude: { modelUsage: { 'claude-sample': {}, 'claude-other': {} } } }, /claude incomplete/],
+  ['a CLI rejection', { codexReport: { verdict: 'BLOCK' } }, /review blocked/],
+]) {
+  test('CLI evidence fails closed on ' + name, async () => {
+    await withDockerDouble(change, async () => {
+      const f = fixture()
+      await assert.rejects(runGate({ ...f.options, review: cliReview }), reason)
+      assert.equal(f.states.includes('success'), false)
+    })
+  })
+}
+
+test('CLI origin cannot be copied, relabelled, edited or moved to another request', async () => {
+  await withDockerDouble({}, async () => {
+    const data = JSON.stringify({ files: [{ index: 1 }] })
+    const request = { id: digest('claude\n' + data), first: 1, count: 1, data }
+    const result = await cliReview('claude', request)
+    assert.equal(cliEvidence('claude', result, request).session, sampleSession)
+    assert.equal(cliEvidence('claude', { ...result }, request), null)
+    assert.equal(cliEvidence('claude', { ...result, source: 'cli', official: true }, request), null)
+    assert.throws(() => { result.stdout = '' }, TypeError)
+    assert.throws(() => cliEvidence('codex', result, request), /mismatch/)
+    assert.throws(() => cliEvidence('claude', result, { ...request, id: 'other' }), /mismatch/)
+  })
 })
 
 const newPng = { filename: 'public/a.png', before: null, after: png() }

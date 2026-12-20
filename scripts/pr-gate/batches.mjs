@@ -1,5 +1,5 @@
 import { digest, ManifestError } from './manifest.mjs'
-import { assess } from './review.mjs'
+import { assess, cliEvidence } from './review.mjs'
 
 const providers = ['codex', 'claude']
 const maxBytes = 96000
@@ -53,10 +53,14 @@ function synthesis(manifest, receipts) {
   return { phase: 'cross-batch', first: 1, count: files.length, data }
 }
 
-async function reviewPair(inputs, review, log) {
+async function reviewPair(inputs, review, log, sources) {
   const results = await Promise.allSettled(providers.map(async provider => {
     const input = inputs[provider]
-    const result = assess(provider, await review(provider, input), input)
+    const output = await review(provider, input)
+    const result = assess(provider, output, input)
+    const evidence = cliEvidence(provider, output, input)
+    sources.add(evidence ? 'cli' : 'synthetic')
+    log(provider + (evidence ? ' CLI session ' + evidence.session + ', model ' + evidence.model : ' SYNTHETIC result'))
     log(provider + (result.passed ? ' PASS' : ' BLOCK'))
     for (const item of result.findings) {
       log(provider + ' ' + item.severity + ' ' + item.category + ' file #' + item.file + ' line ' + item.line)
@@ -73,9 +77,22 @@ async function reviewPair(inputs, review, log) {
   return { reports: results.map(result => result.value) }
 }
 
-export async function reviewAll(manifest, review, checkpoint, log) {
+// A CLI exit, session ID or model name is the CLI's own claim. No trusted verifier of
+// provider receipts exists here, so a real pair of passes still cannot approve.
+// Only the explicit offline simulation may continue, under text no consumer accepts.
+function conclude(sources, simulation) {
+  const isSynthetic = sources.size === 1 && sources.has('synthetic')
+  if (simulation === true && isSynthetic) {
+    return { state: 'success', description: 'Synthetic simulation only. No merge approval.' }
+  }
+  return { state: 'error', description: sources.has('synthetic')
+    ? 'Synthetic review results cannot approve' : 'Provider platform receipts unavailable' }
+}
+
+export async function reviewAll(manifest, review, checkpoint, log, simulation = false) {
   const batches = makeBatches(manifest)
   const receipts = []
+  const sources = new Set()
   // Reject even a bare inventory that cannot fit before spending any model budget.
   if (batches.length > 1) synthesis(manifest, receipts)
   let covered = 0
@@ -84,7 +101,7 @@ export async function reviewAll(manifest, review, checkpoint, log) {
     await checkpoint()
     log('Reviewing files ' + batch.first + '-' + (batch.first + batch.count - 1))
     const inputs = Object.fromEntries(providers.map(provider => [provider, forProvider(provider, batch)]))
-    const result = await reviewPair(inputs, review, log)
+    const result = await reviewPair(inputs, review, log, sources)
     if (result.state) return result
     if (batch.first !== covered + 1) throw new Error('Non-contiguous batches')
     covered += batch.count
@@ -101,8 +118,8 @@ export async function reviewAll(manifest, review, checkpoint, log) {
       }))
       return [provider, forProvider(provider, synthesis(manifest, ownReceipts))]
     }))
-    const final = await reviewPair(inputs, review, log)
+    const final = await reviewPair(inputs, review, log, sources)
     if (final.state) return final
   }
-  return { state: 'success', description: 'Codex, Claude Code and Node 24/26 passed' }
+  return conclude(sources, simulation)
 }

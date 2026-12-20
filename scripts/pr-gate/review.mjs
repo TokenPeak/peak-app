@@ -151,6 +151,27 @@ export async function preflightReviewers(env, execute = exec) {
   return policy
 }
 
+// Results created by the pinned CLI adapter in this process. An injected, copied or
+// relabelled result is synthetic. This proves the local call path only, not that a
+// provider platform served the request: an executable named docker could be a double.
+const cliRuns = new WeakMap()
+const sessionId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+// Returns null for synthetic results. A CLI result without usable identity evidence throws.
+export function cliEvidence(provider, result, review) {
+  const call = cliRuns.get(result)
+  if (!call) return null
+  if (call.provider !== provider || call.reviewId !== review.id) throw new Error('Reviewer result mismatch')
+  const isClaude = provider === 'claude'
+  const reply = strictJson(isClaude ? result.stdout : result.stdout.trim().split('\n')[0])
+  const session = isClaude ? reply.session_id : reply.thread_id
+  if (typeof session !== 'string' || !sessionId.test(session)) throw new Error('Missing reviewer session')
+  // Codex JSON events do not name the model. Never report the requested one as confirmed.
+  if (!isClaude) return { session, model: 'unreported' }
+  if (!hasExactKeys(reply.modelUsage, [call.model])) throw new Error('Unexpected reviewer model')
+  return { session, model: call.model }
+}
+
 export function runReviewer(provider, review, image, key, model) {
   if (!validKey(key) || !validTarget(provider, image, model)) {
     throw new Error('Reviewer unavailable')
@@ -190,7 +211,9 @@ export function runReviewer(provider, review, image, key, model) {
     child.once('error', reject)
     child.once('close', (code, signal) => {
       clearTimeout(timer)
-      resolve({ code, signal, timedOut, stdout })
+      const result = Object.freeze({ code, signal, timedOut, stdout })
+      cliRuns.set(result, { provider, reviewId: review.id, model })
+      resolve(result)
     })
     child.stdin.on('error', reject)
     child.stdin.end(makePrompt(provider, review))
