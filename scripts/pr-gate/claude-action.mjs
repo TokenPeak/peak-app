@@ -50,7 +50,7 @@ async function checkOwnRun({ base, head, verifyRun, run: id, attempt }, get) {
 }
 
 // An earlier green on either SHA may still be used for a merge. Refuse to add to it.
-async function requireNoApproval(sha, get) {
+export async function requireNoApproval(sha, get) {
   const statuses = await get('/commits/' + sha + '/statuses?per_page=100')
   requireEvidence(Array.isArray(statuses) && statuses.length < 100 && !statuses.hasNextPage &&
     !statuses.some(status => status.context.toLowerCase() === statusContext.toLowerCase() &&
