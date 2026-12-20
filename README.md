@@ -301,13 +301,17 @@ Run `node --test tests/pr-gate.test.mjs` offline with Node 24. It uses synthetic
 
 The controller classifies every reviewer result by how it was produced, never by a label in the result.
 
-| Source | Evidence recorded | Outcome after two PASS verdicts |
+| Source | Evidence checked | Outcome after two PASS verdicts |
 | --- | --- | --- |
-| Injected, copied or edited result | Logged as `SYNTHETIC` | `error`. Only the offline test option `simulation: true` continues, with the text `Synthetic simulation only. No merge approval.`, which release evidence rejects |
-| Codex CLI started by [the adapter](scripts/pr-gate/review.mjs) | Thread ID. Its events do not name the model, so it is logged as `unreported` | `error`: provider platform receipts unavailable |
+| Injected, copied or edited result | None. The log says `Source: synthetic` | `error`. Only the offline test option `simulation: true` continues, with the text `Synthetic simulation only. No merge approval.`, which release evidence rejects |
+| Codex CLI started by [the adapter](scripts/pr-gate/review.mjs) | Thread ID. Its events do not name the model, so it stays unconfirmed | `error`: provider platform receipts unavailable |
 | Claude Code CLI started by the adapter | Session ID and a reported model that exactly matches the configured one | `error`: provider platform receipts unavailable |
 
 Missing credentials, results, IDs or Claude model usage block. So do a second or fallback model and a mix of CLI and synthetic results. A session ID and model name are the CLI's own claims, and a local executable can imitate them. This repository has no trusted verifier for provider receipts, so even two genuine passes cannot approve and nothing produces the formal approval text. The tests replace `docker` with a local double. The output fields still need checking against the pinned official CLI images.
+
+The public log holds only the manifest ID, the file and batch counts and one fixed line with `PASS`, `BLOCK` or `INVALID` per provider. It names no finding, file, line, batch, session or error text, and nothing goes to a step summary or output. To see why a change was blocked, a maintainer reviews it locally. Offline tests compare everything the adapter process prints with the exact expected text, using a local double for `docker`. They cover failed, oversized and malformed answers, a timeout and cancellation. They do not show what a real CLI, container or GitHub runner does.
+
+Every review container has a random name. After each call, also after a timeout, `SIGINT` or `SIGTERM`, the adapter force-removes only that name and then asks Docker whether it is gone. Each of these commands has five seconds. A remaining container is tried at most four times, and a command that hangs ends the cleanup at once. Without that proof the review is `INVALID`, even with a complete PASS. Limits: `SIGKILL` or a lost runner skips the cleanup, and the container then ends by its own limit of 420 seconds. After a cancellation, a container that Docker creates later than the second look is missed. The credential-free version probes are not covered and end within 30 seconds. The tests model Docker with files. Confirm the behavior of real `rm` and `ps` commands, and that GitHub delivers the signal to this process, before any live use.
 
 This classification does not change [rerun behavior](#reruns-and-status-ownership): an older green status can still be visible until it is invalidated.
 

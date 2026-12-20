@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
@@ -180,7 +180,8 @@ test('only both explicit passes with exact CI evidence authorize the current tes
   assert.equal(await runGate(f.options), 'success')
   assert.deepEqual(f.states, ['pending', 'success'])
   assert.deepEqual(f.calls, ['codex', 'claude'])
-  assert.ok(f.logs.includes('claude P2 wallet file #1 line 2'))
+  // An advisory finding stays out of the log.
+  assert.deepEqual(f.logs.slice(1), ['codex PASS, claude PASS. Source: synthetic. Not an approval.'])
 })
 
 test('in-progress CI only publishes pending and does not spend model credits', async () => {
@@ -1457,14 +1458,36 @@ test('an unavailable blocking write cannot turn a withheld approval into success
 
 const sampleSession = '00000000-0000-4000-8000-000000000001'
 
+const otherContainer = 'peak-review-of-someone-else'
+
 // Replace only the docker executable. The actual adapter starts a local double, so
 // this exercises CLI plumbing without a container, network, credential or model.
-async function withDockerDouble(change, action) {
+async function withDockerDouble(change, action, isOnPath = true) {
   const folder = mkdtempSync(join(tmpdir(), 'peak-docker-double-'))
   const path = process.env.PATH
+  mkdirSync(join(folder, 'containers'))
+  writeFileSync(join(folder, 'containers', otherContainer), '')
   writeFileSync(join(folder, 'docker'), `#!${process.execPath}
-const { readFileSync } = require('node:fs')
+const { appendFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const change = ${JSON.stringify(change)}
+// The folder stands in for the daemon: a container outlives a killed client until rm or its own end.
+const daemon = __dirname + '/containers/'
+const [command, ...args] = process.argv.slice(2)
+const name = command === 'run' ? args.find(arg => arg.startsWith('--name=')).slice(7) : args.at(-1).replace('name=', '')
+appendFileSync(__dirname + '/calls', command + ' ' + (command === 'run' ? name : args.join(' ')) + '\\n')
+if (change.stderr) console.error(change.stderr)
+if (change[command] === 'hang') return setTimeout(() => {}, 20000)
+if (change[command] === 'fail') return process.exitCode = 1
+if (command === 'rm') return rmSync(daemon + name, { force: true })
+if (command === 'ps') {
+  if (change.ps === 'slow') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+  console.log(readdirSync(daemon).filter(item => item.includes(name)).join('\\n'))
+  // The create request of a killed client arrives after the first look.
+  const late = __dirname + '/late-' + name
+  if (change.late && !existsSync(late)) for (const path of [late, daemon + name]) writeFileSync(path, '')
+  return
+}
+if (!change.late) writeFileSync(daemon + name, '')
 const provider = process.argv.includes('claude') ? 'claude' : 'codex'
 const prompt = readFileSync(0, 'utf8')
 const files = JSON.parse(prompt.split('\\n').at(-1)).files
@@ -1477,13 +1500,19 @@ const lines = provider === 'claude'
       { type: 'item.completed', item: { type: 'agent_message', text: JSON.stringify(report) } },
       { type: 'turn.completed' }]
 // A null override removes the field.
-console.log(lines.map(line => JSON.stringify(line, (key, value) => value === null ? undefined : value)).join('\\n'))
+const answer = lines.map(line => JSON.stringify(line, (key, value) => value === null ? undefined : value)).join('\\n')
+process.exitCode = change.code ?? 0
+// A slow double ends by itself with a valid PASS, so a missing timeout cannot look like a rejection.
+setTimeout(() => {
+  console.log((change.before ?? '') + (change.raw ?? answer) + ' '.repeat(change.padding ?? 0))
+  if (!change.stuck) rmSync(daemon + name, { force: true })
+}, change.delay ?? 0)
 `, { mode: 0o755 })
-  process.env.PATH = folder + delimiter + path
+  if (isOnPath) process.env.PATH = folder + delimiter + path
   try {
-    return await action()
+    return await action(folder)
   } finally {
-    process.env.PATH = path
+    if (isOnPath) process.env.PATH = path
     rmSync(folder, { recursive: true })
   }
 }
@@ -1513,7 +1542,7 @@ test('the offline simulation publishes text that is not the formal approval', as
   f.options.publish = (sha, state, text) => { texts.push(text); return publish(sha, state) }
   assert.equal(await runGate(f.options), 'success')
   assert.equal(texts.at(-1), 'Synthetic simulation only. No merge approval.')
-  assert.ok(f.logs.includes('codex SYNTHETIC result') && f.logs.includes('claude SYNTHETIC result'))
+  assert.equal(f.logs.at(-1), 'codex PASS, claude PASS. Source: synthetic. Not an approval.')
 })
 
 test('two complete CLI passes still block without provider platform receipts, in every mode', async () => {
@@ -1524,10 +1553,8 @@ test('two complete CLI passes still block without provider platform receipts, in
         await assert.rejects(gate({ ...f.options, simulation, review: cliReview }), /platform receipts unavailable/)
         assert.deepEqual(f.states, ['pending', 'error'])
         // Two batches and the synthesis all ran. The stop is the receipt, not missing coverage.
-        for (const line of ['codex CLI session ' + sampleSession + ', model unreported',
-          'claude CLI session ' + sampleSession + ', model claude-sample']) {
-          assert.equal(f.logs.filter(item => item === line).length, 3)
-        }
+        assert.match(f.logs[0], /^Manifest [0-9a-f]{64}, 33 files, 2 batches$/)
+        assert.deepEqual(f.logs.slice(1), ['codex PASS, claude PASS. Source: cli. Not an approval.'])
       }
     }
   })
@@ -1574,6 +1601,199 @@ test('CLI origin cannot be copied, relabelled, edited or moved to another reques
     assert.throws(() => cliEvidence('codex', result, request), /mismatch/)
     assert.throws(() => cliEvidence('claude', result, { ...request, id: 'other' }), /mismatch/)
   })
+})
+
+// The adapter in its own process, with the double on PATH. Everything it prints or writes is
+// compared literally, so input, arguments, credentials, raw output and findings cannot slip through.
+const marker = 'offline-marker'
+function startAdapter(folder) {
+  const config = offlineConfig()
+  const manifest = { id: 'e'.repeat(64), version: { merge }, entries: [{ index: 1, kind: 'text', filename: marker + '.ts', patch: '+' + marker }] }
+  const channels = ['GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'GITHUB_ENV', 'GITHUB_STATE'].map(name => [name, join(folder, name)])
+  for (const [, path] of channels) writeFileSync(path, '')
+  const script = join(folder, 'adapter.mjs')
+  writeFileSync(script, `
+import { reviewAll } from ${JSON.stringify(new URL('../scripts/pr-gate/batches.mjs', import.meta.url).href)}
+import { runReviewer } from ${JSON.stringify(new URL('../scripts/pr-gate/review.mjs', import.meta.url).href)}
+const config = ${JSON.stringify(config)}
+const review = (provider, input) => provider === 'codex'
+  ? runReviewer(provider, input, config.PEAK_CODEX_IMAGE, config.CODEX_API_KEY, config.PEAK_CODEX_MODEL)
+  : runReviewer(provider, input, config.PEAK_CLAUDE_IMAGE, config.ANTHROPIC_API_KEY, config.PEAK_CLAUDE_MODEL)
+const { state, description } = await reviewAll(${JSON.stringify(manifest)}, review, () => {}, message => console.log(message), true)
+console.log(state + ': ' + description)
+`)
+  const child = spawn(process.execPath, [script], { cwd: folder, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { PATH: folder, ...Object.fromEntries(channels) } })
+  let text = ''
+  for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', chunk => { text += chunk })
+  const done = new Promise(resolve => child.once('close', (code, signal) => resolve({ code, signal, text,
+    written: channels.map(([, path]) => readFileSync(path, 'utf8')).join('') })))
+  return { child, done }
+}
+const adapterStart = 'Manifest ' + 'e'.repeat(64) + ', 1 files, 1 batches\n'
+const passed = 'codex PASS, claude PASS. Source: cli. Not an approval.\nerror: Provider platform receipts unavailable\n'
+const invalid = 'codex INVALID, claude INVALID\nerror: codex and claude incomplete or unavailable\n'
+const claudeInvalid = 'codex PASS, claude INVALID\nerror: claude incomplete or unavailable\n'
+
+for (const [name, change, expected] of [
+  ['a clean pair', {}, passed],
+  ['diagnostics on stderr', { stderr: marker }, passed],
+  ['advisory findings', { claudeReport: { findings: [{ ...issue, severity: 'P3', line: 4242 }] } }, passed],
+  ['a P0 finding', { claudeReport: { findings: [{ ...issue, severity: 'P0', line: 4242 }] } },
+    'codex PASS, claude BLOCK\nfailure: At least one review blocked this change\n'],
+  ['a blocking verdict from both', { codexReport: { verdict: 'BLOCK' }, claudeReport: { verdict: 'BLOCK' } },
+    'codex BLOCK, claude BLOCK\nfailure: At least one review blocked this change\n'],
+  ['one blocking and one invalid answer', { codexReport: { verdict: 'BLOCK' }, claudeReport: { complete: false } },
+    'codex BLOCK, claude INVALID\nerror: claude incomplete or unavailable\n'],
+  ['free text in a finding', { claudeReport: { findings: [{ ...issue, text: marker }] } }, claudeInvalid],
+  ['free text as a category', { claudeReport: { findings: [{ ...issue, category: marker }] } }, claudeInvalid],
+  ['free text as a line', { claudeReport: { findings: [{ ...issue, line: marker }] } }, claudeInvalid],
+  ['an extra answer field', { claudeReport: { note: marker } }, claudeInvalid],
+  ['an unknown verdict', { claudeReport: { verdict: '::notice::' + marker } }, claudeInvalid],
+  ['free text as a session', { claude: { session_id: marker } }, claudeInvalid],
+  ['an unrequested model', { claude: { modelUsage: { [marker]: {} } } }, claudeInvalid],
+  ['a failed process with a valid answer', { code: 1 }, invalid],
+  ['a workflow command', { raw: '::error::' + marker }, invalid],
+  ['a workflow command before the answer', { before: '::add-mask::' + marker + '\n' }, invalid],
+  ['no answer', { raw: '' }, invalid],
+  ['an oversized answer', { padding: 600000 }, invalid],
+]) {
+  test('the adapter process reveals only fixed verdicts for ' + name, async () => {
+    await withDockerDouble(change, async folder => {
+      assert.deepEqual(await startAdapter(folder).done, { code: 0, signal: null, text: adapterStart + expected, written: '' })
+    })
+  })
+}
+
+test('the adapter process stays silent about a CLI that cannot start', async () => {
+  await withDockerDouble({}, async folder => {
+    rmSync(join(folder, 'docker'))
+    assert.deepEqual(await startAdapter(folder).done, { code: 0, signal: null, text: adapterStart + invalid, written: '' })
+  })
+})
+
+const containers = folder => readdirSync(join(folder, 'containers'))
+async function until(check) {
+  for (let turn = 0; !check(); turn++) {
+    assert.ok(turn < 500, 'The double did not get ready')
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+}
+
+for (const [name, change, expected] of [['success', {}, passed], ['failure', { code: 1 }, invalid],
+  ['a container that outlives its client', { stuck: true }, passed]]) {
+  test('only the two containers of this run are removed after ' + name, async () => {
+    await withDockerDouble(change, async folder => {
+      assert.equal((await startAdapter(folder).done).text, adapterStart + expected)
+      assert.deepEqual(containers(folder), [otherContainer])
+      const calls = readFileSync(join(folder, 'calls'), 'utf8').trim().split('\n')
+      const own = calls.filter(call => call.startsWith('run ')).map(call => call.slice(4))
+      assert.equal(new Set(own).size, 2)
+      for (const item of own) assert.match(item, /^peak-review-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+      assert.deepEqual(calls.sort(), own.flatMap(item =>
+        ['run ' + item, 'rm --force ' + item, 'ps --all --quiet --filter name=' + item]).sort())
+    })
+  })
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  for (const [name, change] of [['', {}], [' while the container is still being created', { late: true }]]) {
+    test(signal + name + ' removes the containers and gives no pass', async () => {
+      await withDockerDouble({ ...change, delay: 4000 }, async folder => {
+        const { child, done } = startAdapter(folder)
+        await until(() => existsSync(join(folder, 'calls')))
+        child.kill(signal)
+        assert.deepEqual(await done, { code: 0, signal: null, text: adapterStart + invalid, written: '' })
+        assert.deepEqual(containers(folder), [otherContainer])
+      })
+    })
+  }
+}
+
+test('SIGKILL gives no verdict but leaves the containers to their own time limit', async () => {
+  await withDockerDouble({ delay: 4000 }, async folder => {
+    const { child, done } = startAdapter(folder)
+    await until(() => containers(folder).length === 3)
+    child.kill('SIGKILL')
+    assert.deepEqual(await done, { code: null, signal: 'SIGKILL', text: adapterStart, written: '' })
+    assert.equal(containers(folder).length, 3)
+  })
+})
+
+// The answers are valid in every case. Only the proof of removal is missing. Each adapter has
+// its own process and daemon folder, so the slow cases can wait at the same time.
+test('two complete passes become invalid within a bounded time without proof of removal', async () => {
+  await Promise.all([
+    ['rm fails', { stuck: true, rm: 'fail' }], ['ps fails', { ps: 'fail' }], ['rm hangs', { rm: 'hang' }],
+    ['ps hangs', { ps: 'hang' }], ['cancelled during cleanup', { rm: 'hang' }, 'SIGTERM'],
+  ].map(([name, change, signal]) => withDockerDouble({ ...change, stderr: marker }, async folder => {
+    const start = Date.now()
+    const { child, done } = startAdapter(folder)
+    if (signal) {
+      await until(() => existsSync(join(folder, 'calls')) && readFileSync(join(folder, 'calls'), 'utf8').split('rm ').length === 3)
+      child.kill(signal)
+    }
+    assert.deepEqual(await done, { code: 0, signal: null, text: adapterStart + invalid, written: '' }, name)
+    assert.ok(Date.now() - start < 15000, name)
+    assert.ok(containers(folder).includes(otherContainer), name)
+  }, false)))
+})
+
+test('a signal during the cleanup turns a finished answer into an error', async () => {
+  await withDockerDouble({ ps: 'slow' }, async folder => {
+    const { child, done } = startAdapter(folder)
+    await until(() => existsSync(join(folder, 'calls')) && readFileSync(join(folder, 'calls'), 'utf8').split('ps ').length === 3)
+    child.kill('SIGTERM')
+    assert.equal((await done).text, adapterStart + invalid)
+  })
+})
+
+for (const [name, change, isRunning] of [['a running container', {}, true], ['a client that has not started', {}, false],
+  ['a container created late', { late: true }, true]]) {
+  test('the time limit removes ' + name + ' and cannot pass', async t => {
+    await withDockerDouble({ ...change, delay: 4000 }, async folder => {
+      const data = JSON.stringify({ files: [{ index: 1 }] })
+      const request = { id: digest('claude\n' + data), first: 1, count: 1, data }
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const result = cliReview('claude', request)
+      const check = assert.rejects(result, /^Error: Reviewer timed out$/)
+      t.mock.timers.tick(8 * 60 * 1000 - 1)
+      for (let turn = 0; isRunning && !existsSync(join(folder, 'calls')) && turn < 1e6; turn++) await new Promise(resolve => setImmediate(resolve))
+      t.mock.timers.tick(1)
+      t.mock.timers.reset()
+      await check
+      assert.deepEqual(containers(folder), [otherContainer])
+      assert.equal(process.listenerCount('SIGINT') + process.listenerCount('SIGTERM'), 0)
+    })
+  })
+}
+
+test('an unfinished review leaves the status pending', async () => {
+  const f = fixture()
+  const started = new Promise(resolve => { f.options.review = () => { resolve(); return new Promise(() => {}) } })
+  runGate(f.options)
+  await started
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(f.states, ['pending'])
+  assert.equal(f.logs.length, 1)
+})
+
+test('the log does not show which batch or pass was blocked', async () => {
+  const logs = []
+  for (const blocked of [1, 2, 3]) {
+    const f = fixture(changes(33))
+    const { review } = f.options
+    let pass = 0
+    f.options.review = async (provider, request) => {
+      const result = await review(provider, request)
+      return provider === 'claude' && ++pass === blocked ? editClaude(result, { verdict: 'BLOCK' }) : result
+    }
+    await assert.rejects(runGate(f.options), /At least one review blocked/)
+    logs.push(f.logs)
+  }
+  assert.deepEqual(logs[0].slice(1), ['codex PASS, claude BLOCK'])
+  assert.deepEqual(logs[1], logs[0])
+  assert.deepEqual(logs[2], logs[0])
 })
 
 const newPng = { filename: 'public/a.png', before: null, after: png() }

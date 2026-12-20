@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { digest } from './manifest.mjs'
@@ -175,7 +177,27 @@ export function cliEvidence(provider, result, review) {
   return { session, model: call.model }
 }
 
+// Killing the docker client leaves its container running, with the provider key. Remove only the
+// container named for this call. An error from rm can mean it is already gone, so ask for proof.
+// A killed client may still have a create request in flight: then require two looks, not one.
+async function removeContainer(name, isKilled) {
+  const docker = args => exec('docker', args,
+    { env: { PATH: process.env.PATH }, timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 16384 })
+  let looks = 0
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await delay(500)
+    await docker(['rm', '--force', name]).catch(error => {
+      if (error.killed) throw error
+    })
+    const { stdout } = await docker(['ps', '--all', '--quiet', '--filter', 'name=' + name])
+    looks = stdout.trim() ? 0 : looks + 1
+    if (looks === (isKilled ? 2 : 1)) return
+  }
+  throw new Error('Container still present')
+}
+
 export function runReviewer(provider, review, image, key, model) {
+  const container = 'peak-review-' + randomUUID()
   if (!validKey(key) || !validTarget(provider, image, model)) {
     throw new Error('Reviewer unavailable')
   }
@@ -185,7 +207,7 @@ export function runReviewer(provider, review, image, key, model) {
   const args = [
     ...isolation, '-i', '--env=' + name,
     '--mount=type=bind,source=' + schemaFile + ',target=/schema.json,readonly',
-    '--entrypoint=timeout', image, '--kill-after=10s', '420s', provider,
+    '--name=' + container, '--entrypoint=timeout', image, '--kill-after=10s', '420s', provider,
     ...(isCodex
       ? ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--model', model,
         '--ignore-user-config', '-c', 'features.shell_tool=false', '-c', 'web_search="disabled"',
@@ -198,27 +220,41 @@ export function runReviewer(provider, review, image, key, model) {
       env: { PATH: process.env.PATH, [name]: key }, stdio: ['pipe', 'pipe', 'ignore'],
     })
     let stdout = ''
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
+    let failure
+    let finished = false
+    const stop = reason => {
+      failure ??= reason
       child.kill('SIGKILL')
-    }, 8 * 60 * 1000)
+      child.stdout.destroy()
+    }
+    // A cancelled review ends like any other failure, so the caller stops without a verdict.
+    const cancel = () => stop('Reviewer cancelled')
+    process.on('SIGINT', cancel).on('SIGTERM', cancel)
+    const timer = setTimeout(() => stop('Reviewer timed out'), 8 * 60 * 1000)
+    async function finish(code, signal) {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      await removeContainer(container, failure !== undefined || signal !== null).catch(() => {
+        failure ??= 'Reviewer container may still be running'
+      })
+      process.off('SIGINT', cancel).off('SIGTERM', cancel)
+      if (failure) return reject(new Error(failure))
+      const result = Object.freeze({ code, signal, timedOut: false, stdout })
+      cliRuns.set(result, { provider, reviewId: review.id, model })
+      resolve(result)
+    }
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', chunk => {
       stdout += chunk
-      if (stdout.length > 512000) {
-        child.kill('SIGKILL')
-        reject(new Error('Reviewer output too large'))
-      }
+      if (stdout.length > 512000) stop('Reviewer output too large')
     })
-    child.once('error', reject)
-    child.once('close', (code, signal) => {
-      clearTimeout(timer)
-      const result = Object.freeze({ code, signal, timedOut, stdout })
-      cliRuns.set(result, { provider, reviewId: review.id, model })
-      resolve(result)
+    child.once('error', () => {
+      stop('Reviewer could not start')
+      finish(null, null)
     })
-    child.stdin.on('error', reject)
+    child.once('close', finish)
+    child.stdin.on('error', () => stop('Reviewer input failed'))
     child.stdin.end(makePrompt(provider, review))
   })
 }

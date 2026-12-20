@@ -60,13 +60,13 @@ async function reviewPair(inputs, review, log, sources) {
     const result = assess(provider, output, input)
     const evidence = cliEvidence(provider, output, input)
     sources.add(evidence ? 'cli' : 'synthetic')
-    log(provider + (evidence ? ' CLI session ' + evidence.session + ', model ' + evidence.model : ' SYNTHETIC result'))
-    log(provider + (result.passed ? ' PASS' : ' BLOCK'))
-    for (const item of result.findings) {
-      log(provider + ' ' + item.severity + ' ' + item.category + ' file #' + item.file + ' line ' + item.line)
-    }
     return { provider, reviewId: input.id, ...result }
   }))
+  // The log is public. Report one fixed word per provider and only when the run stops, so it
+  // shows neither a finding nor the batch that holds it. Never log a caught error.
+  const verdicts = results.map(({ status, value }, i) =>
+    providers[i] + (status === 'rejected' ? ' INVALID' : value.passed === true ? ' PASS' : ' BLOCK')).join(', ')
+  if (/INVALID|BLOCK/.test(verdicts)) log(verdicts)
   const unavailable = results.flatMap((result, i) => result.status === 'rejected' ? [providers[i]] : [])
   if (unavailable.length) {
     return { state: 'error', description: unavailable.join(' and ') + ' incomplete or unavailable' }
@@ -80,7 +80,8 @@ async function reviewPair(inputs, review, log, sources) {
 // A CLI exit, session ID or model name is the CLI's own claim. No trusted verifier of
 // provider receipts exists here, so a real pair of passes still cannot approve.
 // Only the explicit offline simulation may continue, under text no consumer accepts.
-function conclude(sources, simulation) {
+function conclude(sources, simulation, log) {
+  log('codex PASS, claude PASS. Source: ' + [...sources].sort().join(' and ') + '. Not an approval.')
   const isSynthetic = sources.size === 1 && sources.has('synthetic')
   if (simulation === true && isSynthetic) {
     return { state: 'success', description: 'Synthetic simulation only. No merge approval.' }
@@ -99,7 +100,6 @@ export async function reviewAll(manifest, review, checkpoint, log, simulation = 
   log('Manifest ' + manifest.id + ', ' + manifest.entries.length + ' files, ' + batches.length + ' batches')
   for (const batch of batches) {
     await checkpoint()
-    log('Reviewing files ' + batch.first + '-' + (batch.first + batch.count - 1))
     const inputs = Object.fromEntries(providers.map(provider => [provider, forProvider(provider, batch)]))
     const result = await reviewPair(inputs, review, log, sources)
     if (result.state) return result
@@ -110,7 +110,6 @@ export async function reviewAll(manifest, review, checkpoint, log, simulation = 
   if (covered !== manifest.entries.length || !covered) throw new Error('Incomplete coverage')
   if (batches.length > 1) {
     await checkpoint()
-    log('Reviewing cross-batch risks')
     // Keep the second pass independent. Neither service receives the other's findings.
     const inputs = Object.fromEntries(providers.map(provider => {
       const ownReceipts = receipts.map(({ first, count, reports }) => ({
@@ -121,5 +120,5 @@ export async function reviewAll(manifest, review, checkpoint, log, simulation = 
     const final = await reviewPair(inputs, review, log, sources)
     if (final.state) return final
   }
-  return conclude(sources, simulation)
+  return conclude(sources, simulation, log)
 }
