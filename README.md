@@ -131,7 +131,7 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 
 Run `npm run check` before handing off code. It calls `npm run build` once. Source failures stop the command before compilation. Failed output checks return a nonzero exit code even if `dist/` exists. Discard artifacts from failed builds. The existing TON Connect chunk size warning is informational.
 
-- [Vercel configuration](vercel.json) sets `buildCommand` to `npm run build` for Preview and Production source builds using this repository root. Vercel runs the checks itself. Build inputs must include the scripts, tests, project docs, `.github/workflows/`, `.github/drafts/peak-release.yml.example` and `.env.example`, and the build environment needs the locked dev dependencies.
+- [Vercel configuration](vercel.json) sets `buildCommand` to `npm run build` for Preview and Production source builds using this repository root. Vercel runs the checks itself. Build inputs must include the scripts, tests, project docs, `.github/workflows/`, `.github/drafts/` and `.env.example`, and the build environment needs the locked dev dependencies.
 - GitHub Actions (`.github/workflows/verify.yml`) runs `npm ci` and `npm run check` on Node 24 and 26 for pushes and pull requests targeting `dev` or `main`, and on manual dispatch. Each matrix job also runs `node --test tests/integration/release.test.mjs` separately after the build. It has read-only repository permissions and no deployment step. Checkout fetches two commits so that pull request runs can compare the changelog with the target branch. A failing Actions job does not automatically block Vercel.
 - Direct `vite build`, uploading prebuilt output, promoting an existing production artifact and rolling back can skip this command. A different build root, replacement configuration or revision without this gate can also bypass it.
 - Privacy checks cover the monitoring hooks and recognizable API references in `src/`. They cannot prove what third-party scripts transmit or catch every dynamically constructed call. Asset checks cover structure and references, not visual fidelity.
@@ -310,6 +310,22 @@ The controller classifies every reviewer result by how it was produced, never by
 Missing credentials, results, IDs or Claude model usage block. So do a second or fallback model and a mix of CLI and synthetic results. A session ID and model name are the CLI's own claims, and a local executable can imitate them. This repository has no trusted verifier for provider receipts, so even two genuine passes cannot approve and nothing produces the formal approval text. The tests replace `docker` with a local double. The output fields still need checking against the pinned official CLI images.
 
 This classification does not change [rerun behavior](#reruns-and-status-ownership): an older green status can still be visible until it is invalidated.
+
+### Claude Code Action candidate
+
+**Not active and not a formal review.** The [workflow draft](.github/drafts/peak-claude-review.yml) and [its checker](scripts/pr-gate/claude-action.mjs) prepare a second way to run the Claude review, through `anthropics/claude-code-action` with a Claude subscription token. They are not connected to the main gate. GitHub does not run files in `.github/drafts/`, and the action reference is a placeholder that cannot resolve. No credential exists or was used. All tests are offline and use synthetic answers.
+
+- **Trusted source.** A person starts the workflow on protected `main`. A pull request cannot supply the workflow, the checker or the prompt. Only the `review` job names the credential. It checks out nothing, runs no repository code and has read-only access.
+- **Exact binding.** The review ID covers the PR, head, base, test merge, all patches, the CI run and attempt, both Node job IDs, the review run and attempt, the model and the schema. A separate `record` job derives it again from GitHub twice. A push, a moved base, a CI retry or a rerun of the review makes the answer invalid.
+- **No approval path.** A clean answer ends as an error, a blocking answer as a failure. The run always fails and writes no status. Drafts, image changes, earlier approvals and changes larger than one review batch are refused.
+
+A finished action step shows only that GitHub ran that step. It is no receipt from Anthropic, and nothing sees a CI retry that starts after the last read. Before any live use:
+
+1. The account owner confirms that their plan may be used this way. They create the token themselves and store it as `CLAUDE_CODE_OAUTH_TOKEN` in a GitHub environment named `peak-claude-review`, limited to protected `main`. Never put it in the repository, a local environment file or a chat. It belongs to one person's subscription, so usage limits and its revocation affect every review.
+2. Review one full commit of the action and replace the placeholder with it. Confirm at that commit that `claude_args` accepts these flags, that the `structured_output` output exists, that a manual run works with a read-only `github_token`, and that logs contain no secret.
+3. Set the variables `PEAK_VERIFY_SHA256` and `PEAK_CLAUDE_MODEL` to independently reviewed values. Both jobs outside the environment read them, so define them for the repository.
+4. Land the checker on `main` first, then move the draft to `.github/workflows/`. Run one harmless change and one with a deliberate defect. Compare the real run, job and answer fields with the tested ones.
+5. Keep this separate from authorization until a verifier accepts real receipts for both reviewers and the [merge authority](#merge-authority-and-cutover) closes the old-green race.
 
 ### Integration and activation
 

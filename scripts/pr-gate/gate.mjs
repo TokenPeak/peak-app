@@ -74,7 +74,7 @@ async function target(event, base, get, invalidate) {
   return { pr, run }
 }
 
-async function currentSnapshot(event, base, get) {
+export async function currentSnapshot(event, base, get) {
   const { pr, run } = await target(event, base, get)
   const { number, merge_commit_sha: merge } = pr
   const [main, dev, commit, workflow] = await Promise.all([
@@ -91,9 +91,10 @@ async function currentSnapshot(event, base, get) {
     run.pull_requests?.some(link => link.number === number && link.head.sha === pr.head.sha &&
       link.base.sha === base),
   'Superseded or unrelated CI attempt')
+  return pr
 }
 
-function checkJobs(run, jobs) {
+export function checkJobs(run, jobs) {
   requireEvidence(run.status === 'completed' && run.conclusion === 'success' &&
     jobs.total_count === 2 && jobs.jobs.length === 2 &&
     jobs.jobs.every(job => Number.isSafeInteger(job.id) && job.id > 0 && Array.isArray(job.steps)) &&
@@ -111,7 +112,7 @@ function checkJobs(run, jobs) {
   return jobs.jobs.map(job => [job.name, job.id]).sort()
 }
 
-async function verifyInputs(get, pr, expectedDigest) {
+export async function verifyInputs(get, pr, expectedDigest) {
   const read = async path => {
     const file = await get('/contents/' + path + '?ref=' + pr.merge_commit_sha)
     requireEvidence(file.type === 'file' && file.encoding === 'base64' && file.size > 0, 'Missing CI input')

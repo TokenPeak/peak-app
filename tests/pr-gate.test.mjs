@@ -12,6 +12,7 @@ import { runGate, statusContext } from '../scripts/pr-gate/gate.mjs'
 import { digest, makeManifest } from '../scripts/pr-gate/manifest.mjs'
 import { forProvider, makeBatches } from '../scripts/pr-gate/batches.mjs'
 import { runWorkflowGate, verifyPage } from '../scripts/pr-gate/main.mjs'
+import { prepareReview, readRequest, recordReview } from '../scripts/pr-gate/claude-action.mjs'
 import { assess, cliEvidence, preflightReviewers, reviewPolicyId, runReviewer, targetDigest } from '../scripts/pr-gate/review.mjs'
 
 const base = 'a'.repeat(40)
@@ -1827,4 +1828,193 @@ test('the decoder handles split data and every frame of a mixed ICO', () => {
     assert.equal(digest(bytes), evidence.pngSha256)
     assert.deepEqual(bytes, png(evidence.width))
   }
+})
+
+// Claude Action candidate. Every platform record and answer below is synthetic. No model runs.
+const actionDraft = readFileSync(new URL('../.github/drafts/peak-claude-review.yml', import.meta.url), 'utf8')
+const reviewEnv = {
+  GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: repo.full_name,
+  GITHUB_REF: 'refs/heads/main', GITHUB_REF_PROTECTED: 'true', GITHUB_SHA: base, GITHUB_WORKFLOW_SHA: base,
+  GITHUB_WORKFLOW_REF: 'TokenPeak/peak-app/.github/workflows/peak-claude-review.yml@refs/heads/main',
+  GITHUB_RUN_ID: '21', GITHUB_RUN_ATTEMPT: '1', VERIFY_RUN_ID: '13', PR_HEAD_SHA: head,
+  PEAK_CLAUDE_MODEL: 'claude-offline-model', PEAK_VERIFY_SHA256: digest(workflow),
+}
+
+async function actionFixture(specs) {
+  const f = fixture(specs)
+  const ownRun = {
+    id: 21, run_attempt: 1, event: 'workflow_dispatch', path: '.github/workflows/peak-claude-review.yml',
+    head_branch: 'main', head_sha: base, repository: repo, head_repository: repo,
+    display_title: 'peak-claude-13-' + head, actor: { type: 'User' }, triggering_actor: { type: 'User' },
+  }
+  const reviewJobs = [['prepare', 'Prepare review input'], ['review', 'Run Claude review'], ['record', 'Check']].map(([name, step]) => ({
+    name, run_id: 21, run_attempt: 1, head_sha: base, status: 'completed', conclusion: 'success',
+    steps: [{ name: step, status: 'completed', conclusion: 'success' }],
+  }))
+  Object.assign(f.data, {
+    '/actions/runs/21': ownRun, '/actions/runs/21/attempts/1/jobs': { total_count: 3, jobs: reviewJobs },
+    ['/commits/' + head + '/statuses?per_page=100']: [],
+  })
+  const target = readRequest(reviewEnv)
+  const { get } = f.options
+  const prepared = await prepareReview(target, get)
+  const answer = {
+    reviewId: /^Return only.*: ([0-9a-f]{64})$/m.exec(prepared.prompt)[1],
+    complete: true, verdict: 'PASS', reviewedFiles: f.files.map((_, index) => index + 1), findings: [],
+  }
+  const record = (text = JSON.stringify(answer), options = {}) =>
+    recordReview({ ...target, ...options.target }, text, options.get ?? get, message => f.logs.push(message))
+  return { ...f, ownRun, reviewJobs, target, prepared, answer, record, get }
+}
+
+test('a clean synthetic Claude Action answer is recorded but never approves', async () => {
+  const f = await actionFixture()
+  f.answer.findings.push({ ...issue, severity: 'P2' })
+  const result = await f.record()
+  assert.equal(result.state, 'error')
+  assert.match(result.description, /No platform receipt, no merge approval/)
+  assert.deepEqual(f.logs, ['claude P2 wallet file #1 line 2'])
+  for (const change of [{ verdict: 'BLOCK' }, { findings: [issue] }, { findings: [{ ...issue, severity: 'P0' }] }]) {
+    assert.equal((await f.record(JSON.stringify({ ...f.answer, ...change }))).state, 'failure')
+  }
+  const source = readFileSync(new URL('../scripts/pr-gate/claude-action.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /state: 'success'|publish|OAUTH/)
+  // Release evidence needs an App status. This text must not pass for one.
+  assert.doesNotMatch(result.description, /approved/i)
+})
+
+test('the Claude Action runs only from protected main with a complete configuration', () => {
+  assert.equal(readRequest(reviewEnv).base, base)
+  for (const change of [
+    { GITHUB_ACTIONS: undefined }, { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_EVENT_NAME: 'pull_request_target' },
+    { GITHUB_EVENT_NAME: 'issue_comment' }, { GITHUB_REPOSITORY: 'fork/peak-app' }, { GITHUB_REF: 'refs/heads/dev' },
+    { GITHUB_REF_PROTECTED: 'false' }, { GITHUB_WORKFLOW_SHA: other },
+    { GITHUB_WORKFLOW_REF: 'TokenPeak/peak-app/.github/workflows/verify.yml@refs/heads/main' },
+    { GITHUB_RUN_ID: '0' }, { GITHUB_RUN_ATTEMPT: '' }, { VERIFY_RUN_ID: '13/../14' }, { PR_HEAD_SHA: 'dev' },
+  ]) assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Untrusted execution context/)
+  for (const change of [{ PEAK_CLAUDE_MODEL: undefined }, { PEAK_CLAUDE_MODEL: 'claude-opus-latest' },
+    { PEAK_CLAUDE_MODEL: 'claude-x --tools Bash' }, { PEAK_CLAUDE_MODEL: 'gpt-offline' }, { PEAK_VERIFY_SHA256: '' }]) {
+    assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Missing review configuration/)
+  }
+})
+
+test('a malformed, partial or foreign Claude Action answer blocks', async () => {
+  const f = await actionFixture()
+  const text = JSON.stringify(f.answer)
+  for (const answer of [undefined, '', 'PASS', '{}', 'null', text + text, text.replace('{', '{"verdict":"BLOCK",'),
+    JSON.stringify({ ...f.answer, reviewId: 'f'.repeat(64) }), JSON.stringify({ ...f.answer, complete: false }),
+    JSON.stringify({ ...f.answer, verdict: 'INCOMPLETE' }), JSON.stringify({ ...f.answer, reviewedFiles: [] }),
+    JSON.stringify({ ...f.answer, receipt: 'genuine' }), ' '.repeat(100001) + text]) {
+    await assert.rejects(recordReview(f.target, answer, f.get, () => {}), undefined, String(answer).slice(0, 80))
+  }
+  assert.equal((await f.record()).state, 'error')
+})
+
+for (const [name, change] of Object.entries({
+  'a new head': f => { f.pr.head.sha = other },
+  'a moved dev branch': f => { f.data['/git/ref/heads/dev'].object.sha = other },
+  'a new base': f => { f.data['/git/ref/heads/main'].object.sha = other },
+  'a retargeted pull request': f => { f.pr.base.ref = 'dev' },
+  'a draft': f => { f.pr.draft = true },
+  'a closed pull request': f => { f.pr.state = 'closed' },
+  'a fork': f => { f.pr.head.repo = { full_name: 'fork/peak-app' } },
+  'another test merge': f => { f.pr.merge_commit_sha = other },
+  'changed content': f => { f.data['/git/commits/' + head].tree.sha = baseTree },
+  'a running CI retry': f => { Object.assign(f.run, { run_attempt: 3, status: 'in_progress', conclusion: null }) },
+  'a newer CI run': f => {
+    f.data[historyPath].workflow_runs.push({ ...f.run, id: 14, run_number: 9 })
+    f.data[historyPath].total_count = 2
+  },
+  'a failed Node job': f => { f.jobs[1].conclusion = 'failure' },
+  'a changed CI workflow': f => { f.data['/contents/.github/workflows/verify.yml?ref=' + merge] = fileResponse(workflow + '#') },
+  'an earlier green on the test merge': f => { f.data[statusPath].push({ context: statusContext.toUpperCase(), state: 'success' }) },
+  'a revoked green on the head': f => {
+    f.data['/commits/' + head + '/statuses?per_page=100'].push(
+      { context: statusContext, state: 'error' }, { context: statusContext, state: 'success' })
+  },
+  'a status history that may be cut': f => { f.data[statusPath].push(...Array(100).fill({ context: 'x', state: 'pending' })) },
+  'a bot that started the review': f => { f.ownRun.triggering_actor.type = 'Bot' },
+  'a review run from another branch': f => { f.ownRun.head_branch = 'dev' },
+  'a review run of another workflow': f => { f.ownRun.path = '.github/workflows/other.yml' },
+  'a review run for another head': f => { f.ownRun.display_title = 'peak-claude-13-' + other },
+  'a repeated review run': f => { f.ownRun.run_attempt = 2 },
+  'a failed action step': f => { f.reviewJobs[1].steps[0].conclusion = 'failure' },
+  'a skipped review job': f => { f.reviewJobs[1].conclusion = 'skipped' },
+  'a second review job': f => { f.reviewJobs[2].name = 'review' },
+  'an unexpected extra job': f => {
+    f.data['/actions/runs/21/attempts/1/jobs'] = { total_count: 4, jobs: [...f.reviewJobs, { ...f.reviewJobs[2], name: 'extra' }] }
+  },
+  'a review job at another commit': f => { f.reviewJobs[1].head_sha = other },
+})) {
+  test('the Claude Action candidate rejects ' + name, async () => {
+    const f = await actionFixture()
+    change(f)
+    await assert.rejects(f.record())
+  })
+}
+
+test('an answer is tied to one review run, attempt, CI attempt and model', async () => {
+  const f = await actionFixture()
+  await assert.rejects(f.record(undefined, { target: { model: 'claude-other-model' } }), /Invalid or incomplete review/)
+  // A complete, successful CI retry on the same SHAs still needs a new review.
+  f.run.run_attempt = 3
+  const jobs = f.jobs.map(job => ({ ...job, id: job.id + 1000, run_attempt: 3 }))
+  f.data['/actions/runs/13/attempts/3/jobs'] = { total_count: 2, jobs }
+  await assert.rejects(f.record(), /Invalid or incomplete review/)
+  const rerun = await actionFixture()
+  rerun.ownRun.run_attempt = 2
+  rerun.data['/actions/runs/21/attempts/2/jobs'] = { total_count: 3, jobs: rerun.reviewJobs.map(job => ({ ...job, run_attempt: 2 })) }
+  await assert.rejects(rerun.record(undefined, { target: { attempt: 2 } }), /Invalid or incomplete review/)
+})
+
+test('a change while the Claude answer is checked blocks, but a later one is not seen', async () => {
+  const f = await actionFixture()
+  let reads = 0
+  const racing = path => {
+    if (path === '/actions/runs/21' && ++reads === 2) f.data['/git/ref/heads/main'].object.sha = other
+    return f.get(path)
+  }
+  await assert.rejects(f.record(undefined, { get: racing }), /Stale/)
+  // The old-green race: nothing observes a retry that starts after the last read.
+  // This gap is why even a clean record stays an error and publishes no status.
+  const late = await actionFixture()
+  const result = await late.record()
+  Object.assign(late.run, { run_attempt: 3, status: 'in_progress', conclusion: null })
+  assert.equal(result.state, 'error')
+  await assert.rejects(late.record())
+})
+
+test('changes that need several batches or an image review are refused before any review', async () => {
+  await assert.rejects(actionFixture(changes(40)), /Change too large/)
+  await assert.rejects(actionFixture([{ filename: 'public/a.png', before: null, after: Buffer.from('x') }]), /visual review/)
+})
+
+test('the Claude Action draft stays inert and keeps the credential in one isolated job', () => {
+  assert.match(actionDraft, /^on:\n {2}workflow_dispatch:\n/m)
+  assert.doesNotMatch(actionDraft, /pull_request_target|pull_request:|issue_comment|: write|continue-on-error|id-token|always\(\)/)
+  assert.match(actionDraft, /^permissions: \{\}$/m)
+  // A placeholder cannot resolve. Activation must replace it with an independently reviewed commit.
+  assert.match(actionDraft, /uses: anthropics\/claude-code-action@REVIEWED_COMMIT_SHA\n/)
+  for (const [, reference] of actionDraft.matchAll(/uses: actions\/[\w-]+@(\S+)/g)) assert.match(reference, /^[0-9a-f]{40}$/)
+  const [prepare, review, record] = actionDraft.split(/^ {2}(?:prepare|review|record):\n/m).slice(1)
+  assert.deepEqual(actionDraft.match(/secrets\.\w+/g), ['secrets.CLAUDE_CODE_OAUTH_TOKEN'])
+  assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}\n/)
+  assert.match(review, /environment: peak-claude-review\n/)
+  assert.match(review, /github_token: \$\{\{ github\.token \}\}\n/)
+  assert.doesNotMatch(review, /actions\/checkout|run:/)
+  for (const job of [prepare, record]) {
+    assert.doesNotMatch(job, /secrets\.|environment:/)
+    assert.match(job, /ref: \$\{\{ github\.sha \}\}\n/)
+  }
+  assert.match(prepare, /github\.ref == 'refs\/heads\/main' && github\.ref_protected/)
+  // Untrusted text reaches shells only through the environment.
+  for (const [, command] of actionDraft.matchAll(/ run: (.*)/g)) assert.doesNotMatch(command, /\$\{\{/)
+  assert.throws(() => readFileSync(new URL('../.github/workflows/peak-claude-review.yml', import.meta.url)))
+})
+
+test('Claude gets no tools, and the prompt carries the exact patch', async () => {
+  const { prepared } = await actionFixture()
+  assert.match(prepared.args, /^--model claude-offline-model --tools "" --disallowedTools "mcp__\*" --json-schema '\{[^']*\}'$/)
+  assert.ok(prepared.prompt.includes('+new0'))
+  assert.match(prepared.prompt, /"manifestId":"[0-9a-f]{64}"/)
 })

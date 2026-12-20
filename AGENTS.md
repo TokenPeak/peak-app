@@ -70,7 +70,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Member and TON requests, in-memory session | `src/memberApi.ts`, `src/memberSession.ts` |
 | TON proof validation, wallet binding state | `src/tonProof.ts`, `src/walletFlow.ts` |
 | Environment variable reference | `.env.example` |
-| Dual PR review and status publication | `.github/workflows/main-gate.yml`, `scripts/pr-gate/`, `tests/pr-gate.test.mjs` |
+| Dual PR review and status publication | `.github/workflows/main-gate.yml`, `scripts/pr-gate/`, `tests/pr-gate.test.mjs`, inactive `.github/drafts/peak-claude-review.yml` |
 | Verification and build gate | `scripts/`, `tests/`, `package.json`, `vercel.json`, `.github/workflows/verify.yml` |
 | Changelog, its format check and the pull request entry check | `CHANGELOG.md`, `scripts/changelog.mjs` and `scripts/changelog-pr.mjs` (run by `scripts/check-docs.mjs`), `tests/changelog.test.mjs`, `tests/changelog-pr.test.mjs` |
 | Build identity, version impact and version state | `release.config.json`, `scripts/version.ts`, `scripts/release-impact.mjs`, `tests/release-impact.test.mjs`, `scripts/build-version.mjs`, `scripts/release.mjs` |
@@ -234,4 +234,5 @@ Commit messages, types, verification and doc checks follow [CONTRIBUTING.md](CON
 - Keep reviewer configurations and CI job IDs bound to the manifest. Do not share one provider's findings with the other. Never renew a visible prior approval on the same merge SHA. This check cannot close a race with an independent GitHub merge.
 - Keep activation blocked and route the App through `runWorkflowGate` in [main.mjs](scripts/pr-gate/main.mjs). It permits only pending, failure and error. Preserve the offline V2 success simulation and the inherited-green, failed invalidation and late-writer counterexamples. Require independently verified [cutover and merge enforcement](README.md#merge-authority-and-cutover) before any future authorization change.
 - Keep [synthetic and CLI results distinct](README.md#official-reviews-and-synthetic-tests) by call path, never by a field in the result. Only offline tests may set `simulation`. Without a trusted verifier for provider receipts, two CLI passes must stay blocked.
+- Keep the [Claude Code Action candidate](README.md#claude-code-action-candidate) inactive, manual and unable to approve. Keep its credential in the one job without a checkout, and derive the review ID again in a separate job. Never take a job result, comment or bot name as a provider receipt.
 - Approve the exact ordered image/model digest independently. Keep both CLI probes isolated from review data and provider credentials. Keep the same-attempt failure, duplicate-key, foreign status and release-credential counterexamples in the offline suite.

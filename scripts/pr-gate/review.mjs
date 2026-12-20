@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { digest } from './manifest.mjs'
 import schema from './schema.json' with { type: 'json' }
 
-function makePrompt(provider, review) {
+export function makePrompt(provider, review) {
   const focus = provider === 'codex'
     ? 'Pay special attention to regressions, React and TypeScript behavior, CI integrity and missing tests.'
     : 'Pay special attention to wallet, network, signing, amounts, privacy and asynchronous failure states.'
@@ -33,7 +33,7 @@ function hasExactKeys(value, fields) {
 
 // JSON.parse alone discards earlier conflicting keys. After checking syntax, scan
 // tokens in the original document, including escaped spellings and nested objects.
-function strictJson(text) {
+export function strictJson(text) {
   if (typeof text !== 'string') throw new Error('Expected JSON text')
   const value = JSON.parse(text)
   const frames = []
@@ -80,7 +80,10 @@ export function assess(provider, result, review) {
   if (result.code !== 0 || result.signal !== null || result.timedOut !== false) {
     throw new Error('Reviewer process failed')
   }
-  const report = readOutput(provider, result.stdout)
+  return assessReport(readOutput(provider, result.stdout), review)
+}
+
+export function assessReport(report, review) {
   const issue = schema.properties.findings.items
   const validIndex = index => Number.isSafeInteger(index) && index >= review.first && index < review.first + review.count
   if (!hasExactKeys(report, schema.required) || report.reviewId !== review.id || report.complete !== true ||

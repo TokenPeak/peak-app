@@ -1,0 +1,109 @@
+# Inert review draft. GitHub does not run files in this folder, and the action reference
+# below is a placeholder. Do not activate before the conditions in README are met.
+name: Peak Claude review
+run-name: peak-claude-${{ inputs.verify_run }}-${{ inputs.head_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_run:
+        description: "Successful pull request run ID of Verify Peak"
+        type: string
+        required: true
+      head_sha:
+        description: "Full head SHA of the dev to main pull request"
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: peak-claude-review
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: prepare
+    if: github.repository == 'TokenPeak/peak-app' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      statuses: read
+    outputs:
+      prompt: ${{ steps.prepare.outputs.prompt }}
+      args: ${{ steps.prepare.outputs.args }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/pr-gate
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare review input
+        id: prepare
+        run: node scripts/pr-gate/claude-action.mjs prepare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run }}
+          PR_HEAD_SHA: ${{ inputs.head_sha }}
+          PEAK_VERIFY_SHA256: ${{ vars.PEAK_VERIFY_SHA256 }}
+          PEAK_CLAUDE_MODEL: ${{ vars.PEAK_CLAUDE_MODEL }}
+
+  # The only job with the Claude credential. No checkout, no repository code, no write access.
+  review:
+    name: review
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: peak-claude-review
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      answer: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - name: Run Claude review
+        id: claude
+        uses: anthropics/claude-code-action@REVIEWED_COMMIT_SHA
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: ${{ needs.prepare.outputs.prompt }}
+          claude_args: ${{ needs.prepare.outputs.args }}
+
+  # A fresh runner. It always fails, because nothing here can approve a merge.
+  record:
+    name: record
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/pr-gate
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check and record the answer
+        run: node scripts/pr-gate/claude-action.mjs record
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_RUN_ID: ${{ inputs.verify_run }}
+          PR_HEAD_SHA: ${{ inputs.head_sha }}
+          PEAK_VERIFY_SHA256: ${{ vars.PEAK_VERIFY_SHA256 }}
+          PEAK_CLAUDE_MODEL: ${{ vars.PEAK_CLAUDE_MODEL }}
+          REVIEW_ANSWER: ${{ needs.review.outputs.answer }}
