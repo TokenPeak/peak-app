@@ -18,7 +18,7 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 
 ### Changed
 
-- **Internal:** The build's version helper also supports semantic version increments. They are not enabled.
+- **Breaking:** Numbered builds use semantic version increments and reject version ledgers in the previous format. Numbering is off by default, and unnumbered builds are unchanged.
 
 ### Fixed
 

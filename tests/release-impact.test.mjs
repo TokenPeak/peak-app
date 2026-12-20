@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { checkChangelog } from '../scripts/changelog.mjs'
 import { appendEvent } from '../scripts/release.mjs'
-import { classifyChange, isShippedPath } from '../scripts/release-impact.mjs'
+import { classifyChange, hasShippedChange, isShippedPath } from '../scripts/release-impact.mjs'
 import { bumpVersion } from '../scripts/version.ts'
 import { config, firstCommit, makeChangelog, makeFixture, secondCommit, thirdCommit } from './helpers/release-fixture.mjs'
 
@@ -71,6 +72,24 @@ test('only known unpublished paths are ignored and version parts reset', () => {
     ['1.2.4', '1.3.0', '2.0.0'])
   for (const impact of ['none', 'initial', undefined]) assert.throws(() => bumpVersion([1, 2, 3], impact))
   assert.throws(() => bumpVersion([1, 2, Number.MAX_SAFE_INTEGER], 'patch'))
+})
+
+test('every script the build loads counts as published', () => {
+  const inputs = new Set()
+  const visit = path => {
+    if (inputs.has(path)) return
+    inputs.add(path)
+    for (const [, target] of readFileSync(path, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+      visit(new URL(target, 'file:///' + path).pathname.slice(1))
+    }
+  }
+  visit('vite.config.ts')
+  assert.ok(inputs.has('scripts/release.mjs'))
+  for (const path of inputs) {
+    assert.equal(isShippedPath(path), true, path)
+    const tree = sha => [{ path, mode: '100644', type: 'blob', sha }]
+    assert.equal(hasShippedChange(tree(firstCommit), tree(secondCommit)), true, path)
+  }
 })
 
 function commit(fixture, sha, entries, { channel = 'production', sameAs } = {}) {

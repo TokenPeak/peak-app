@@ -54,7 +54,7 @@ The rules follow [Semantic Versioning 2.0.0](https://semver.org/). The release j
 
 `Changed` says nothing about compatibility, so it has no default level. Each entry there needs exactly one of the four markers. Other groups need no marker. They accept `**Breaking:**`, or a marker that matches their own level. A missing, repeated, misplaced or contradictory marker is an error, as is the same unreleased text listed at two levels.
 
-Classify by compatibility and behavior, not by the commit type or the word "refactor". A refactor that fixes a bug is a patch, one that adds a capability is a minor change, and one that breaks an existing use is a major change. `npm run check:docs` enforces the markers. Preview a classification with `node scripts/release-job.mjs impact <live-sha> <new-sha>`, which only reads local Git.
+Classify by compatibility and behavior, not by the commit type or the word "refactor". A refactor that fixes a bug is a patch, one that adds a capability is a minor change, and one that breaks an existing use is a major change. Scripts that the build loads count as published files. Infrastructure is not internal by default: use `**Internal:**` only after comparing builds with numbering off and on. If the effect is unproven, choose the higher level. `npm run check:docs` enforces the markers. Preview a classification with `node scripts/release-job.mjs impact <live-sha> <new-sha>`, which only reads local Git.
 
 The implementation keeps these guarantees:
 
