@@ -23,5 +23,6 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 ### Fixed
 
 - The market home screen fills the width of screens from 391 to 600 pixels wide instead of leaving gaps at the sides.
+- All other screens and the trade sheet also fill the width of screens up to 600 pixels wide, and the price chart scales to fit. Round screen controls no longer wrap or overflow on phones narrower than 375 pixels.
 - Unknown or malformed links are checked before a screen opens.
 - Moving between screens is reported as a page view. This still needs verification on a Vercel deployment.
