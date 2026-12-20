@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { formatDelta, formatPercent, formatPrice, formatUsd, getMinuteWindow, getTrend, toChart } from '../src/market.ts'
-import { loadCandles, loadPair, loadPairs } from '../src/marketApi.ts'
+import { loadCandles, loadPair, loadPairs } from '../src/api/marketApi.ts'
 
 // Synthetic values only. Field names match the public responses observed on 2026-12-20.
 const origin = 'https://api.example.invalid'

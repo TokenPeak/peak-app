@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { marketOrigin } from './apiConfig.ts'
+import { marketOrigin } from './api/apiConfig.ts'
 import { getCandleWindow, getMinuteWindow } from './market.ts'
-import { loadCandles, loadPair, loadPairs } from './marketApi.ts'
-import type { MarketResult } from './marketApi.ts'
+import { loadCandles, loadPair, loadPairs } from './api/marketApi.ts'
+import type { MarketResult } from './api/marketApi.ts'
 
 type Load<T> = (signal: AbortSignal) => Promise<MarketResult<T>>
 

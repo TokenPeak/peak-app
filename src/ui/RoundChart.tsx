@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { toChart } from '../market.ts'
-import type { Candle } from '../marketApi.ts'
+import type { Candle } from '../api/marketApi.ts'
 
 // 绘图区与 peak.css 的 .chart.live 对齐：横向 4 至 295（设计稿 350 宽），纵向第一条网格线 15px，共 145.2px 高。
 const toLeft = (x: number) => 4 + 291 * x

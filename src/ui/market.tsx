@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatPercent, formatPrice, getTrend } from '../market.ts'
 import type { Trend } from '../market.ts'
-import type { MarketPair } from '../marketApi.ts'
+import type { MarketPair } from '../api/marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
 import { Loading, Pair, TokenMark } from './chrome.tsx'
 import { getToken } from './tokens.ts'

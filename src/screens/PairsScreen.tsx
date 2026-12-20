@@ -4,7 +4,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { NavBar, Pair, Phone } from '../ui/chrome.tsx'
 import { MarketList } from '../ui/market.tsx'
 import { getToken } from '../ui/tokens.ts'
-import type { MarketPair } from '../marketApi.ts'
+import type { MarketPair } from '../api/marketApi.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
 

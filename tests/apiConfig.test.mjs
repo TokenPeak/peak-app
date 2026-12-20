@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CHAIN } from '@tonconnect/ui-react'
-import { apiConfig, marketOrigin, parseApiConfig, parseMarketOrigin } from '../src/apiConfig.ts'
+import { apiConfig, marketOrigin, parseApiConfig, parseMarketOrigin } from '../src/api/apiConfig.ts'
 
 const appOrigin = 'https://app.tokenpeak.online'
 const env = {
