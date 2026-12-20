@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import test from 'node:test'
@@ -1847,9 +1848,10 @@ async function actionFixture(specs) {
     head_branch: 'main', head_sha: base, repository: repo, head_repository: repo,
     display_title: 'peak-claude-13-' + head, actor: { type: 'User' }, triggering_actor: { type: 'User' },
   }
-  const reviewJobs = [['prepare', 'Prepare review input'], ['review', 'Run Claude review'], ['record', 'Check']].map(([name, step]) => ({
+  const reviewJobs = [['prepare', 'Prepare review input'],
+    ['review', 'Run Claude review', 'Check runner isolation', 'Remove transcripts'], ['record', 'Check']].map(([name, ...steps]) => ({
     name, run_id: 21, run_attempt: 1, head_sha: base, status: 'completed', conclusion: 'success',
-    steps: [{ name: step, status: 'completed', conclusion: 'success' }],
+    steps: steps.map(step => ({ name: step, status: 'completed', conclusion: 'success' })),
   }))
   Object.assign(f.data, {
     '/actions/runs/21': ownRun, '/actions/runs/21/attempts/1/jobs': { total_count: 3, jobs: reviewJobs },
@@ -1892,6 +1894,9 @@ test('the Claude Action runs only from protected main with a complete configurat
     { GITHUB_WORKFLOW_REF: 'TokenPeak/peak-app/.github/workflows/verify.yml@refs/heads/main' },
     { GITHUB_RUN_ID: '0' }, { GITHUB_RUN_ATTEMPT: '' }, { VERIFY_RUN_ID: '13/../14' }, { PR_HEAD_SHA: 'dev' },
   ]) assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Untrusted execution context/)
+  for (const change of [{ GITHUB_RUN_ATTEMPT: '2' }, { RUNNER_DEBUG: '1' }, { ACTIONS_STEP_DEBUG: 'true' }, { ACTIONS_RUNNER_DEBUG: 'true' }]) {
+    assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Rerun or debug logging/)
+  }
   for (const change of [{ PEAK_CLAUDE_MODEL: undefined }, { PEAK_CLAUDE_MODEL: 'claude-opus-latest' },
     { PEAK_CLAUDE_MODEL: 'claude-x --tools Bash' }, { PEAK_CLAUDE_MODEL: 'gpt-offline' }, { PEAK_VERIFY_SHA256: '' }]) {
     assert.throws(() => readRequest({ ...reviewEnv, ...change }), /Missing review configuration/)
@@ -1939,6 +1944,10 @@ for (const [name, change] of Object.entries({
   'a review run for another head': f => { f.ownRun.display_title = 'peak-claude-13-' + other },
   'a repeated review run': f => { f.ownRun.run_attempt = 2 },
   'a failed action step': f => { f.reviewJobs[1].steps[0].conclusion = 'failure' },
+  'a failed isolation check': f => { f.reviewJobs[1].steps[1].conclusion = 'failure' },
+  'a missing isolation check': f => { f.reviewJobs[1].steps.splice(1, 1) },
+  'a failed cleanup': f => { f.reviewJobs[1].steps[2].conclusion = 'failure' },
+  'a skipped cleanup': f => { f.reviewJobs[1].steps[2].conclusion = 'skipped' },
   'a skipped review job': f => { f.reviewJobs[1].conclusion = 'skipped' },
   'a second review job': f => { f.reviewJobs[2].name = 'review' },
   'an unexpected extra job': f => {
@@ -1991,7 +2000,9 @@ test('changes that need several batches or an image review are refused before an
 
 test('the Claude Action draft stays inert and keeps the credential in one isolated job', () => {
   assert.match(actionDraft, /^on:\n {2}workflow_dispatch:\n/m)
-  assert.doesNotMatch(actionDraft, /pull_request_target|pull_request:|issue_comment|: write|continue-on-error|id-token|always\(\)/)
+  assert.doesNotMatch(actionDraft, /pull_request_target|pull_request:|issue_comment|: write|continue-on-error|id-token/)
+  // Nothing may keep or forward the transcript.
+  assert.doesNotMatch(actionDraft, /upload-artifact|actions\/cache|execution_file|GITHUB_STEP_SUMMARY/)
   assert.match(actionDraft, /^permissions: \{\}$/m)
   // Pinned to the commit whose declared interface was checked. A tag could move.
   assert.deepEqual(actionDraft.match(/claude-code-action@.*/g), ['claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298'])
@@ -2006,8 +2017,15 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
   assert.match(review, /claude_code_oauth_token: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}\n/)
   assert.match(review, /environment: peak-claude-review\n/)
   assert.match(review, /github_token: \$\{\{ github\.token \}\}\n/)
-  assert.doesNotMatch(review, /actions\/checkout|run:/)
-  const inputs = review.split(/^ {8}with:\n/m)[1].matchAll(/^ {10}(\w+):/gm)
+  assert.doesNotMatch(review, /actions\/checkout|scripts\/|\bnode\b/)
+  const steps = review.split(/^ {6}- /m).slice(1)
+  assert.deepEqual(steps.map(step => step.split('\n')[0]),
+    ['name: Check runner isolation', 'name: Run Claude review', 'name: Remove transcripts'])
+  assert.doesNotMatch(steps[0] + steps[2], /\$\{\{|secrets/)
+  assert.match(steps[1], /env:\n {10}ACTIONS_STEP_DEBUG: "false"\n/)
+  assert.deepEqual(actionDraft.match(/\bif: .*/g).slice(1), ['if: always()'])
+  assert.match(steps[2], /if: always\(\)\n/)
+  const inputs = steps[1].split(/^ {8}with:\n/m)[1].matchAll(/^ {10}(\w+):/gm)
   assert.deepEqual([...inputs].map(([, name]) => name), ['claude_code_oauth_token', 'github_token', 'prompt', 'claude_args'])
   assert.match(review, /answer: \$\{\{ steps\.claude\.outputs\.structured_output \}\}\n/)
   for (const job of [prepare, record]) {
@@ -2022,7 +2040,79 @@ test('the Claude Action draft stays inert and keeps the credential in one isolat
 
 test('Claude gets no tools, and the prompt carries the exact patch', async () => {
   const { prepared } = await actionFixture()
-  assert.match(prepared.args, /^--model claude-offline-model --tools "" --disallowedTools "mcp__\*" --json-schema '\{[^']*\}'$/)
+  assert.match(prepared.args, /^--model claude-offline-model --tools "" --disallowedTools "mcp__\*" --restricted --strict-mcp-config --setting-sources user --no-session-persistence --json-schema '\{[^']*\}'$/)
   assert.ok(prepared.prompt.includes('+new0'))
   assert.match(prepared.prompt, /"manifestId":"[0-9a-f]{64}"/)
+})
+
+// Runs the exact shell text of the draft against a fake runner. No action and no model.
+function runDraftStep(t, name, setup = () => {}, change = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'peak-runner-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const [home, workspace, temp] = ['home', 'work', 'temp'].map(part => join(root, part))
+  for (const path of [home, workspace, temp, join(temp, '_runner_file_commands'), join(temp, '_github_workflow')]) mkdirSync(path)
+  const body = actionDraft.split('- name: ' + name + '\n')[1].split('run: |\n')[1]
+  const lines = body.split('\n')
+  const end = lines.findIndex(line => !line.startsWith(' '.repeat(10)))
+  const script = join(temp, 'step.sh')
+  writeFileSync(script, lines.slice(0, end).map(line => line.slice(10)).join('\n') + '\n')
+  setup({ home, workspace, temp })
+  const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
+    encoding: 'utf8', timeout: 10000,
+    env: { PATH: process.env.PATH, HOME: home, GITHUB_WORKSPACE: workspace, RUNNER_TEMP: temp,
+      RUNNER_ENVIRONMENT: 'github-hosted', GITHUB_RUN_ATTEMPT: '1', ...change },
+  })
+  return { ...result, home, temp }
+}
+
+test('the isolation step passes only on an empty first-attempt runner without debug logging', t => {
+  const step = (setup, change) => runDraftStep(t, 'Check runner isolation', setup, change)
+  const clean = step()
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr)
+  for (const [reason, change] of [
+    ['runner', { RUNNER_ENVIRONMENT: 'self-hosted' }], ['rerun', { GITHUB_RUN_ATTEMPT: '2' }],
+    ['debug logging', { RUNNER_DEBUG: '1' }], ['debug logging', { ACTIONS_STEP_DEBUG: 'true' }],
+    ['debug logging', { ACTIONS_RUNNER_DEBUG: 'true' }], ['workspace', { GITHUB_WORKSPACE: '/missing-workspace' }],
+    ['Claude environment', { CLAUDE_CONFIG_DIR: '/tmp' }], ['Claude environment', { ANTHROPIC_BASE_URL: 'https://example.invalid' }],
+  ]) {
+    const result = step(undefined, change)
+    assert.notEqual(result.status, 0, reason)
+    assert.ok(result.stdout.includes('Not isolated: ' + reason), result.stdout)
+  }
+  for (const [reason, setup] of [
+    ['workspace', ({ workspace }) => writeFileSync(join(workspace, '.mcp.json'), '{}')],
+    ['workspace', ({ workspace }) => mkdirSync(join(workspace, '.claude'))],
+    ['Claude settings', ({ home }) => mkdirSync(join(home, '.claude'))],
+    ['Claude settings', ({ home }) => writeFileSync(join(home, '.claude.json'), '{}')],
+    ['Claude settings', ({ home }) => symlinkSync('/missing-settings', join(home, '.claude'))],
+  ]) {
+    const result = step(setup)
+    assert.notEqual(result.status, 0, reason)
+    assert.ok(result.stdout.includes('Not isolated: ' + reason), result.stdout)
+  }
+})
+
+test('the cleanup step removes transcripts whatever their name and fails when it cannot', t => {
+  const marker = 'synthetic transcript'
+  const { status, stdout, stderr, home, temp } = runDraftStep(t, 'Remove transcripts', ({ home, temp }) => {
+    mkdirSync(join(home, '.claude', 'projects'), { recursive: true })
+    mkdirSync(join(temp, 'nested'))
+    for (const path of [join(home, '.claude', 'projects', 'a.jsonl'), join(home, '.claude.json'),
+      join(temp, 'execution output.json'), join(temp, '-renamed'), join(temp, 'nested', '.hidden')]) writeFileSync(path, marker)
+    writeFileSync(join(temp, '_runner_file_commands', 'set_output'), 'runner')
+    writeFileSync(join(temp, '_github_workflow', 'event.json'), '{}')
+  })
+  assert.equal(status, 0, stdout + stderr)
+  assert.doesNotMatch(stdout + stderr, /synthetic/)
+  assert.deepEqual(readdirSync(home), [])
+  assert.deepEqual(readdirSync(temp, { recursive: true }).sort(), ['_github_workflow', '_github_workflow/event.json',
+    '_runner_file_commands', '_runner_file_commands/set_output', 'nested', 'step.sh'])
+  // A removal that reports success without deleting must still fail the step.
+  const bin = mkdtempSync(join(tmpdir(), 'peak-fake-rm-'))
+  t.after(() => rmSync(bin, { recursive: true, force: true }))
+  writeFileSync(join(bin, 'rm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  const stuck = runDraftStep(t, 'Remove transcripts', ({ temp }) => writeFileSync(join(temp, 'kept.json'), marker),
+    { PATH: bin + delimiter + process.env.PATH })
+  assert.notEqual(stuck.status, 0)
+  assert.match(stuck.stdout, /Temporary files remain/)
 })

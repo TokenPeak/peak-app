@@ -30,6 +30,9 @@ export function readRequest(env) {
   requireEvidence(/^claude-[a-z0-9][a-z0-9.-]{3,70}$/.test(env.PEAK_CLAUDE_MODEL) &&
     !env.PEAK_CLAUDE_MODEL.endsWith('-latest') && /^[0-9a-f]{64}$/.test(env.PEAK_VERIFY_SHA256),
   'Missing review configuration')
+  // Debug logging makes the action print every SDK message. GitHub can switch it on for a rerun.
+  requireEvidence(env.GITHUB_RUN_ATTEMPT === '1' && !env.RUNNER_DEBUG && !env.ACTIONS_STEP_DEBUG &&
+    !env.ACTIONS_RUNNER_DEBUG, 'Rerun or debug logging')
   return {
     base: env.GITHUB_SHA, head: env.PR_HEAD_SHA, verifyRun: Number(env.VERIFY_RUN_ID),
     run: Number(env.GITHUB_RUN_ID), attempt: Number(env.GITHUB_RUN_ATTEMPT),
@@ -73,9 +76,11 @@ async function inspect(target, get) {
 }
 
 export async function prepareReview(target, get) {
+  // --bare would also skip settings, but it never reads a subscription token.
   return {
     prompt: makePrompt('claude', await inspect(target, get)),
-    args: `--model ${target.model} --tools "" --disallowedTools "mcp__*" --json-schema '${JSON.stringify(schema)}'`,
+    args: `--model ${target.model} --tools "" --disallowedTools "mcp__*" --restricted --strict-mcp-config ` +
+      `--setting-sources user --no-session-persistence --json-schema '${JSON.stringify(schema)}'`,
   }
 }
 
@@ -84,7 +89,8 @@ export async function recordReview(target, answer, get, log) {
   const review = await inspect(target, get)
   const { total_count: count, jobs } = await get('/actions/runs/' + target.run + '/attempts/' + target.attempt + '/jobs')
   requireEvidence(count === 3 && jobs.length === 3, 'Unexpected review jobs')
-  for (const [name, step] of [['prepare', 'Prepare review input'], ['review', 'Run Claude review']]) {
+  for (const [name, step] of [['prepare', 'Prepare review input'],
+    ['review', 'Check runner isolation'], ['review', 'Run Claude review'], ['review', 'Remove transcripts']]) {
     const matches = jobs.filter(job => job.name === name)
     const steps = matches[0]?.steps?.filter(item => item.name === step)
     requireEvidence(matches.length === 1 && steps?.length === 1 && matches[0].run_id === target.run &&
