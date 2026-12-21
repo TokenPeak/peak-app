@@ -8,7 +8,7 @@ import type { MarketPair } from '../api/marketApi.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
 
-const bases = ['SOL', 'BTC', 'ETH', 'TON', 'BNB', 'XRP']
+const bases = ['SOL', 'BTC', 'ETH', 'GRAM', 'BNB', 'XRP']
 
 export function PairsScreen() {
   const { back, push } = useNav()

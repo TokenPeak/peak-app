@@ -51,7 +51,7 @@ const btc = {
   high: '46984.00', low: '46331.00', updatedAt,
 }
 const eth = { ...btc, code: 'ETH-USDT', base: 'ETH', price: '1548.90', change: '0.40', changePercent: '0.0258' }
-const ton = { ...btc, code: 'TON-USDT', base: 'TON', price: null, change: null, changePercent: null, updatedAt: null }
+const gram = { ...btc, code: 'GRAM-USDT', base: 'GRAM', price: null, change: null, changePercent: null, updatedAt: null }
 const unlisted = { ...btc, code: 'ZZZ-USDT', base: 'ZZZ' }
 const ready = (data) => ({ result: { status: 'ready', data } })
 // Loading, failure, unconfigured and empty lists must all look like the original page without values.
@@ -86,9 +86,11 @@ function click(match) {
   return events
 }
 const byClass = (name) => (props) => props.className === name
-const getRows = (html) => [...html.matchAll(/class="market-row".*?<b>(.*?)<\/b><small>(.*?)<\/small>.*?<b>(.*?)<\/b>.*?<small class="tone-muted">(.*?)<\/small>/g)]
-  .map((row) => row.slice(1).join('|'))
-beforeEach(() => setMarket(ready([btc, eth, ton, unlisted])))
+const getRows = (html) => [...html.matchAll(/class="market-row".*?<b>(.*?)<\/b><small>(.*?)<\/small>.*?<b>(.*?)<\/b>.*?<small class="tone-(\w+)">(.*?)<\/small>/g)]
+  .map((row) => row.slice(1).join('|').replace(/<[^>]+>/g, ''))
+const down = 'down|↘ 24 小时下跌 1.28%'
+const up = 'up|↗ 24 小时上涨 0.03%'
+beforeEach(() => setMarket(ready([btc, eth, gram, unlisted])))
 
 test('the asset card shows unknown wallet values and the five original rows open their rounds', () => {
   const html = render(MarketScreen)
@@ -96,11 +98,11 @@ test('the asset card shows unknown wallet values and the five original rows open
   assert.match(html, /<section class="summit" aria-label="我的资产，总值和涨跌未知"><span class="summit-price">--<\/span>/)
   assert.match(html, /class="summit-change"><span>--<\/span><span>--<\/span>/)
   assert.match(html, /class="summit-qr".*class="summit-mesh"/)
-  assert.deepEqual(getRows(html), ['BTC|Bitcoin|46,377.00|--', 'ETH|Ethereum|1,548.90|--', 'TON|Toncoin|--|--',
-    'XRP|XRP Ledger|--|--', 'BNB|BNB Chain|--|--'])
+  assert.deepEqual(getRows(html), [`BTC|Bitcoin|46,377.00|${down}`, `ETH|Ethereum|1,548.90|${up}`, 'GRAM|Gram|--|muted|24 小时涨跌 --',
+    'XRP|XRP Ledger|--|muted|--', 'BNB|BNB Chain|--|muted|--'])
   assert.equal(buttons.filter(byClass('summit')).length, 0)
   // Rows without quotes are static, as on the pair list.
-  assert.deepEqual(click(byClass('market-row')), [btc, eth, ton].map((pair) => ({ kind: 'round', phase: 'open', pair })))
+  assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
   assert.deepEqual(click(byClass('link')), [{ kind: 'pairs' }])
 })
 
@@ -125,10 +127,10 @@ test('choosing a pair with quotes opens the original round page for that pair', 
   const html = render(PairsScreen)
   assert.match(html, /class="recent-name">--<i>\/<\/i>--/)
   assert.match(html, /class="section-note">本轮涨跌</)
-  assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|--', 'BTC / USDT|Bitcoin|46,377.00|--', 'ETH / USDT|Ethereum|1,548.90|--',
-    'TON / USDT|Toncoin|--|--', 'BNB / USDT|BNB Chain|--|--', 'XRP / USDT|XRP Ledger|--|--'])
+  assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|muted|--', `BTC / USDT|Bitcoin|46,377.00|${down}`, `ETH / USDT|Ethereum|1,548.90|${up}`,
+    'GRAM / USDT|Gram|--|muted|24 小时涨跌 --', 'BNB / USDT|BNB Chain|--|muted|--', 'XRP / USDT|XRP Ledger|--|muted|--'])
   // Rows without quotes are static, like the original rows that could not be opened.
-  assert.deepEqual(click(byClass('market-row')), [btc, eth, ton].map((pair) => ({ kind: 'round', phase: 'open', pair })))
+  assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
   assert.deepEqual(click(byClass('recent')), [{ kind: 'round', phase: 'open', pair: undefined }])
 })
 
@@ -137,7 +139,6 @@ test('the open round shows live values in the original price and chart positions
   const html = render(RoundScreen, { phase: 'open', pair: btc })
   assert.deepEqual(events[0], ['round', btc, true])
   assert.match(html, /class="price-now">\$46,377\.00</)
-  assert.match(html, /<span class="pill tone-muted">--<\/span><span class="tone-muted">--<\/span>/)
   assert.match(html, /aria-label="本轮价格走势示意图"/)
   assert.equal(html.match(/class="chart-y chart-tick"/g).length, 5)
   assert.match(html, /class="chart-line".*<polyline points="-59,[-\d.]+ -40,[-\d.]+ 0,0.000".*class="chart-dot"/)
@@ -164,10 +165,18 @@ test('an unavailable range says so and shows no line from another range', () => 
   }
 })
 
-test('24-hour changes never stand in for the round change of the original design', () => {
-  setMarket(ready([btc, eth, ton]), live)
-  for (const [component, props] of [[MarketScreen], [PairsScreen], [RoundScreen, { phase: 'open', pair: btc }]]) {
-    assert.doesNotMatch(render(component, props), /24 小时|1\.28%|0\.03%|599|0\.40|[↗↘▲▼]/)
+// By the project owner's decision of 2026-12-22 the service change stands in for the round change of the original design.
+test('the open round shows the service change in the original pill and stays muted dashes without it', () => {
+  const pill = (tone, icon, text) => `<span class="${tone}">${icon ? `<span class="icon" style="width:12px;height:12px;background-color:var\\(--${icon}\\)[^"]*"></span>` : ''}<span aria-hidden="true"></span><span class="sr-only">24 小时${text}</span>`
+  const cases = [
+    [btc, pill('pill down', 'down', '下跌 ') + '1\\.28%</span><span class="tone-down">-\\$599\\.00</span>'],
+    [eth, pill('pill', 'up', '上涨 ') + '0\\.03%</span><span class="tone-up">\\+\\$0\\.40</span>'],
+    [{ ...btc, change: '0.00', changePercent: '0.0000' }, pill('pill tone-muted', false, '持平 ') + '0\\.00%</span><span class="tone-muted">\\$0\\.00</span>'],
+    [undefined, '<span class="pill tone-muted">--</span><span class="tone-muted">--</span>'],
+  ]
+  for (const [data, expected] of cases) {
+    setMarket(ready([]), { ...live, data })
+    assert.match(render(RoundScreen, { phase: 'open', pair: btc }), new RegExp(expected))
   }
 })
 
@@ -195,7 +204,7 @@ test('values without a data source stay empty in their original fields', () => {
 })
 
 test('a round without data keeps the chart frame, the chosen pair and the order buttons', () => {
-  for (const [pair, round] of [[undefined, {}], [btc, {}], [ton, { data: ton }], [btc, { data: btc }]]) {
+  for (const [pair, round] of [[undefined, {}], [btc, {}], [gram, { data: gram }], [btc, { data: btc }]]) {
     setMarket({ result: null }, round)
     const html = render(RoundScreen, { phase: 'open', pair })
     assert.match(html, new RegExp(pair ? `${pair.base} / USDT<span class="sr-only">` : '-- / --<span class="sr-only">'))

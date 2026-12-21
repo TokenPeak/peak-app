@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { formatPercent, formatPrice, getTrend } from '../market.ts'
+import { formatPercent, formatPrice, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
 import type { MarketPair } from '../api/marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
@@ -9,7 +9,7 @@ import { getToken } from './tokens.ts'
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
 const trendLabel: Record<Trend, string> = { up: '上涨', down: '下跌', flat: '持平', unknown: '涨跌' }
 
-/** 仅未使用的 PairScreen 引用。24 小时涨跌：箭头、颜色和读屏文字共同表达方向。 */
+/** 接口的 24 小时涨跌幅：箭头、颜色和读屏文字共同表达方向。报价行、本轮走势和未使用的 PairScreen 引用。 */
 export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Record<Trend, string> }) {
   const trend = getTrend(pair.change)
   return (
@@ -33,8 +33,8 @@ function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: Mark
         </span>
         <span className="end">
           <b>{formatPrice(pair?.price)}</b>
-          {/* 原设计此处为本轮涨跌，接口只有 24 小时涨跌，不能代替。 */}
-          <small className="tone-muted">--</small>
+          {/* 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅。 */}
+          <small className={`tone-${trendTone[getTrend(pair?.change ?? null)]}`}>{pair ? <Change pair={pair} /> : '--'}</small>
         </span>
       </span>
     </>

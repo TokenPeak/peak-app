@@ -11,7 +11,7 @@ import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
 import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
 
-const bases = ['BTC', 'ETH', 'TON', 'XRP', 'BNB']
+const bases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
 const trendMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
 const trendWord = { up: '上涨', down: '下跌', flat: '持平', unknown: '' }
 
@@ -41,8 +41,8 @@ export function MarketScreen() {
   const walletNetwork = useWalletNetwork()
   const wallet = walletNetwork.status === 'connected' ? { network: walletNetwork.target, address: walletNetwork.address } : null
   const balances = useWalletBalances(wallet)
-  // 测试网的 TON 也按同一个 TON/USDT 价折算，卡片右上角标“测试网”（项目负责人的决定）。
-  const worth = balances && getWalletWorth(balances, pairs.find((pair) => pair.base === 'TON' && pair.quote === 'USDT'))
+  // 原生币 GRAM 按 GRAM/USDT 折算；测试网也用同一个价，卡片右上角标“测试网”（项目负责人的决定）。
+  const worth = balances && getWalletWorth(balances, pairs.find((pair) => pair.base === 'GRAM' && pair.quote === 'USDT'))
   const [whole, fraction] = formatUsd(worth?.total).split('.')
   const trend = getTrend(worth?.change ?? null)
   const changeLabel = worth?.change == null ? '涨跌未知'
