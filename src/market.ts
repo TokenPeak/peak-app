@@ -201,6 +201,46 @@ export function getChartTarget(candles: Candle[], seconds: number): ChartTarget 
   }
 }
 
+export type Point = [x: number, y: number]
+
+const toFixed3 = (value: number) => Math.round(value * 1000) / 1000
+
+/**
+ * 依次经过各点的平滑曲线，返回 SVG path 的 d。单调三次插值（同 d3 curveMonotoneX）：相邻两点之间的曲线不超出
+ * 这两点的高低，不画出数据里没有的高点和低点。before、after 是相邻另一段线上的点，让两段在接点处方向一致。
+ * x 必须递增。
+ */
+export function toSmoothPath(points: Point[], before?: Point, after?: Point) {
+  if (points.length === 0) return ''
+  const all = [...(before ? [before] : []), ...points, ...(after ? [after] : [])]
+  const slope = ([x0, y0]: Point, [x1, y1]: Point) => (y1 - y0) / (x1 - x0) || 0
+  const tangents = all.map((point, index) => {
+    const previous = all[index - 1]
+    const next = all[index + 1]
+    if (!previous || !next) return 0
+    const left = slope(previous, point)
+    const right = slope(point, next)
+    const weighted = (left * (next[0] - point[0]) + right * (point[0] - previous[0])) / (next[0] - previous[0])
+    return (Math.sign(left) + Math.sign(right)) * Math.min(Math.abs(left), Math.abs(right), Math.abs(weighted) / 2) || 0
+  })
+  const last = all.length - 1
+  if (last === 1) tangents[0] = tangents[1] = slope(all[0], all[1])
+  if (last > 1) {
+    tangents[0] = (3 * slope(all[0], all[1]) - tangents[1]) / 2
+    tangents[last] = (3 * slope(all[last - 1], all[last]) - tangents[last - 1]) / 2
+  }
+  const start = before ? 1 : 0
+  let path = `M${toFixed3(all[start][0])},${toFixed3(all[start][1])}`
+  for (let index = start; index < start + points.length - 1; index++) {
+    const [x0, y0] = all[index]
+    const [x1, y1] = all[index + 1]
+    const third = (x1 - x0) / 3
+    path += `C${toFixed3(x0 + third)},${toFixed3(y0 + third * tangents[index])} `
+      + `${toFixed3(x1 - third)},${toFixed3(y1 - third * tangents[index + 1])} ${toFixed3(x1)},${toFixed3(y1)}`
+  }
+  return path
+}
+
 /**
  * 展示 seconds 长的窗口时要画的 K 线。不超过 1 小时逐根绘制；更长时每段只留首、尾、最高、最低收盘价的真实数据点，外形不变。
  * 时间段按绝对时间划分，走势滚动时取点不变。candles 不能为空。

@@ -9,7 +9,10 @@ type Load<T> = (signal: AbortSignal) => Promise<MarketResult<T>>
 
 export type MarketQuery<T> = { result: MarketResult<T> | null; isLoading: boolean; reload: () => void }
 
-/** load 变化即为新请求：旧请求取消，旧结果不再返回。手动刷新期间保留上次结果。load 为 null 时不请求。 */
+/**
+ * load 变化即为新请求：旧请求取消，旧结果不再返回。刷新期间保留上次结果；刷新失败时也保留上次成功的结果，
+ * 同本轮走势。load 为 null 时不请求。
+ */
 function useMarketQuery<T>(load: Load<T> | null): MarketQuery<T> {
   const [attempt, setAttempt] = useState(0)
   const [settled, setSettled] = useState<{ load: Load<T>; attempt: number; result: MarketResult<T> } | null>(null)
@@ -18,7 +21,9 @@ function useMarketQuery<T>(load: Load<T> | null): MarketQuery<T> {
     if (!load) return
     const controller = new AbortController()
     void load(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setSettled({ load, attempt, result })
+      if (controller.signal.aborted) return
+      setSettled((previous) => result.status !== 'ready' && previous?.load === load && previous.result.status === 'ready'
+        ? { ...previous, attempt } : { load, attempt, result })
     })
     return () => controller.abort()
   }, [load, attempt])
@@ -33,8 +38,20 @@ function useMarketQuery<T>(load: Load<T> | null): MarketQuery<T> {
 
 const loadAll = (signal: AbortSignal) => loadPairs(marketOrigin, signal)
 
+// ponytail: 固定间隔轮询；需要更快或按需推送时再换。
+const pairsRefreshMs = 3000
+
+/** 全部交易对的报价：上一次请求结束 3 秒后再取一次，停留期间持续更新。 */
 export function usePairs(isEnabled = true) {
-  return useMarketQuery(isEnabled ? loadAll : null)
+  const query = useMarketQuery(isEnabled ? loadAll : null)
+  const { result, isLoading, reload } = query
+  const isUnconfigured = result?.status === 'unconfigured'
+  useEffect(() => {
+    if (!isEnabled || isLoading || isUnconfigured) return
+    const timer = setTimeout(reload, pairsRefreshMs)
+    return () => clearTimeout(timer)
+  }, [isEnabled, isLoading, isUnconfigured, reload])
+  return query
 }
 
 export function usePair(code: string) {
