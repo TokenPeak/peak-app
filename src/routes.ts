@@ -1,7 +1,9 @@
-export const tabNames = ['market', 'orders', 'me'] as const
+// me 是不在底部导航里的“我的”页，与 settings 内容相同。
+export const tabNames = ['market', 'orders', 'explore', 'me'] as const
 export type TabName = (typeof tabNames)[number]
 
-export const pageNames = ['settings', 'connect', 'payout', 'rules', 'pairs', 'draft', 'verify', 'verified'] as const
+// learn、guide 是探索页的两篇活动详情。
+export const pageNames = ['settings', 'connect', 'payout', 'rules', 'pairs', 'draft', 'verify', 'verified', 'learn', 'guide'] as const
 type Page = (typeof pageNames)[number]
 
 // 订单详情 / 收款凭证共用一个模板，id 对应 Figma 画板的订单状态。

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { createElement } from 'react'
+import { TonConnectUIContext } from '@tonconnect/ui-react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadComponents } from './helpers/tsx-loader.mjs'
 
@@ -79,11 +80,18 @@ const config = {
   profileFields: ['subject', 'display'], expiryMs: () => null,
 }
 
-test('the app stays open without a member service, in a browser and in Telegram', (t) => {
+test('without a member service every route waits behind the wallet login, in a browser and in Telegram', (t) => {
   t.after(() => { delete globalThis.window })
+  // The smallest TON Connect stand-in the hooks read while rendering: no wallet, modal closed.
+  const tonConnect = { wallet: null, modal: { state: null } }
   for (const Telegram of [undefined, { WebApp: { platform: 'test', initData: 'offline-only' } }]) {
     globalThis.window = { location: new URL(origin + '/#/market'), Telegram }
-    assert.ok(!render(App, {}).includes('欢迎来到 Peak'))
+    const html = render(() => createElement(TonConnectUIContext, { value: tonConnect }, createElement(App)), {})
+    assert.ok(html.includes('欢迎来到 Peak') && !html.includes('class="summit"'))
+    // Node tests have no VITE_TON_NETWORK, which counts as a missing network: the button stays disabled.
+    assert.ok(html.includes('钱包网络配置缺失或无效'))
+    assert.equal(buttons.length, 1)
+    assert.equal(buttons[0].disabled, true)
   }
 })
 

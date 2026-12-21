@@ -1,0 +1,62 @@
+<svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="68" height="68" fill="#F5F5F5"/>
+<g id="&#230;&#142;&#162;&#231;&#180;&#162; V2 / &#230;&#180;&#187;&#229;&#138;&#168;&#229;&#136;&#151;&#232;&#161;&#168;">
+<rect x="-12" y="-205.5" width="358" height="287" rx="24" fill="white"/>
+<g id="&#231;&#164;&#190;&#229;&#140;&#186;&#232;&#181;&#132;&#232;&#174;&#175;">
+<g id="&#230;&#180;&#187;&#229;&#138;&#168;&#231;&#188;&#169;&#231;&#149;&#165;&#229;&#155;&#190; / &#231;&#164;&#190;&#229;&#140;&#186;&#232;&#181;&#132;&#232;&#174;&#175;">
+<g clip-path="url(#clip0_209_3246)">
+<rect width="68" height="68" rx="16" fill="url(#paint0_linear_209_3246)"/>
+<g id="&#228;&#184;&#187;&#233;&#162;&#152;&#232;&#167;&#134;&#232;&#167;&#137; / &#231;&#164;&#190;&#229;&#140;&#186;&#232;&#181;&#132;&#232;&#174;&#175;" clip-path="url(#clip1_209_3246)">
+<g id="&#229;&#143;&#175;&#231;&#188;&#150;&#232;&#190;&#145;&#229;&#155;&#190;&#229;&#189;&#162;" clip-path="url(#clip2_209_3246)">
+<ellipse id="&#230;&#159;&#148;&#229;&#146;&#140;&#229;&#133;&#137;&#230;&#150;&#145;" cx="42.31" cy="30.57" rx="40.67" ry="39.69" fill="#AA9AFE"/>
+<circle id="&#229;&#164;&#150;&#228;&#190;&#167;&#232;&#189;&#168;&#232;&#191;&#185;" cx="40.84" cy="34" r="38.955" stroke-width="0.49" stroke="#AA9AFE"/>
+<circle id="&#229;&#134;&#133;&#228;&#190;&#167;&#232;&#189;&#168;&#232;&#191;&#185;" cx="41.33" cy="34" r="30.135" stroke-width="0.49" stroke="#AA9AFE"/>
+<circle id="&#232;&#189;&#168;&#232;&#191;&#185;&#232;&#138;&#130;&#231;&#130;&#185;" cx="12.9099" cy="37.43" r="1.47" fill="#AA9AFE"/>
+<g id="Peak &#230;&#160;&#135;&#229;&#191;&#151;&#229;&#186;&#149;&#229;&#186;&#167;" filter="url(#filter0_d_209_3246)">
+<rect x="22.71" y="14.4" width="38.71" height="38.71" rx="10.78" transform="rotate(12 22.71 14.4)" fill="url(#paint1_linear_209_3246)"/>
+<rect x="22.8987" y="14.6906" width="38.22" height="38.22" rx="10.535" transform="rotate(12 22.8987 14.6906)" stroke="#AA9AFE" stroke-width="0.49"/>
+<g id="Peak / &#229;&#142;&#159;&#229;&#147;&#129;&#231;&#137;&#140;&#230;&#160;&#135;&#229;&#191;&#151;" clip-path="url(#clip3_209_3246)">
+<g id="Group">
+<path id="Line-1" d="M30.3162 36.0448L34.5041 33.3252C35.5743 32.6301 36.4569 32.8177 37.1519 33.888L39.1463 36.959" stroke-width="2.29507" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Line-2" d="M44.9197 38.6675L40.7319 41.3872C39.6616 42.0822 38.779 41.8946 38.084 40.8243L36.0896 37.7533" stroke-width="2.29507" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_209_3246" x="8.78174" y="10.97" width="61.5924" height="61.5924" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="1.96" dy="4.41"/>
+<feGaussianBlur stdDeviation="3.92"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.129412 0 0 0 0 0.0901961 0 0 0 0 0.262745 0 0 0 0.48 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_209_3246"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_209_3246" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_209_3246" x1="-1.47498" y1="19.0407" x2="68.0838" y2="48.3727" gradientUnits="userSpaceOnUse">
+<stop stop-color="#211C3C"/>
+<stop offset="1" stop-color="#49338C"/>
+</linearGradient>
+<linearGradient id="paint1_linear_209_3246" x1="21.8703" y1="25.2392" x2="61.4677" y2="41.9369" gradientUnits="userSpaceOnUse">
+<stop stop-color="#7457EE"/>
+<stop offset="1" stop-color="#5036CC"/>
+</linearGradient>
+<clipPath id="clip0_209_3246">
+<rect width="68" height="68" rx="16" fill="white"/>
+</clipPath>
+<clipPath id="clip1_209_3246">
+<rect width="68" height="68" fill="white"/>
+</clipPath>
+<clipPath id="clip2_209_3246">
+<rect width="98" height="74.48" fill="white" transform="translate(-16 -3.24001)"/>
+</clipPath>
+<clipPath id="clip3_209_3246">
+<rect width="17.1247" height="10.2396" fill="white" transform="translate(30.3071 30.568) rotate(12)"/>
+</clipPath>
+</defs>
+</svg>

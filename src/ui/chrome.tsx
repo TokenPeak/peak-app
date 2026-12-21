@@ -59,7 +59,7 @@ export function TabBar({ current }: { current: TabName | null }) {
   const items: { id: TabName; label: string; icon: string; active: string }[] = [
     { id: 'market', label: '市场', icon: assets.iconMarket, active: assets.iconMarketBrand },
     { id: 'orders', label: '订单', icon: assets.iconOrders, active: assets.iconOrdersBrand },
-    { id: 'me', label: '探索', icon: assets.iconCompass, active: assets.iconCompassBrand },
+    { id: 'explore', label: '探索', icon: assets.iconCompass, active: assets.iconCompassBrand },
   ]
   return (
     <div className="dock">

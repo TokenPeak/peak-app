@@ -1,21 +1,52 @@
+import { useEffect, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
+import { NetworkTag, Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
 import { MarketList } from '../ui/market.tsx'
-import { formatUsd } from '../market.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
+import { useWalletNetwork } from '../network.ts'
+import type { TonNetwork } from '../network.ts'
+import { loadWalletBalances } from '../api/walletApi.ts'
+import type { WalletBalances } from '../api/walletApi.ts'
+import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
 
 const bases = ['BTC', 'ETH', 'TON', 'XRP', 'BNB']
+const trendMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
+const trendWord = { up: '上涨', down: '下跌', flat: '持平', unknown: '' }
+
+/** 打开首页或换钱包时读一次余额；换钱包、断开或离开页面时取消。结果只属于发出请求的地址。 */
+function useWalletBalances(wallet: { network: TonNetwork; address: string } | null) {
+  const [loaded, setLoaded] = useState<{ address: string; balances: WalletBalances | null } | null>(null)
+  const network = wallet?.network
+  const address = wallet?.address
+
+  useEffect(() => {
+    if (!network || !address) return
+    const controller = new AbortController()
+    void loadWalletBalances(network, address, controller.signal).then((balances) => {
+      if (!controller.signal.aborted) setLoaded({ address, balances })
+    })
+    return () => controller.abort()
+  }, [network, address])
+
+  return loaded && loaded.address === address ? loaded.balances : null
+}
 
 export function MarketScreen() {
   const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
   const { result } = usePairs()
   const pairs = result?.status === 'ready' ? result.data : []
-  // 卡片显示接口返回的第一个交易对，没有数据时保留卡片和跳转，数值显示 --。
-  const pair = pairs.at(0)
-  const [whole, fraction] = formatUsd(pair?.price).split('.')
+  const walletNetwork = useWalletNetwork()
+  const wallet = walletNetwork.status === 'connected' ? { network: walletNetwork.target, address: walletNetwork.address } : null
+  const balances = useWalletBalances(wallet)
+  // 测试网的 TON 也按同一个 TON/USDT 价折算，卡片右上角标“测试网”（项目负责人的决定）。
+  const worth = balances && getWalletWorth(balances, pairs.find((pair) => pair.base === 'TON' && pair.quote === 'USDT'))
+  const [whole, fraction] = formatUsd(worth?.total).split('.')
+  const trend = getTrend(worth?.change ?? null)
+  const changeLabel = worth?.change == null ? '涨跌未知'
+    : `${trendWord[trend]} ${formatPercent(worth.percent)}，${formatDelta(worth.change)}`
 
   return (
     <Phone dock={<TabBar current="market" />}>
@@ -35,24 +66,25 @@ export function MarketScreen() {
         </div>
       </header>
       <div className="phone-body market-body">
-        <button
-          type="button"
+        {/* 我的资产（Figma 节点名“我的资产”）：已连接钱包的 TON 和 USD₮ 总值（USDT 计）与 24 小时涨跌。 */}
+        <section
           className="summit"
-          aria-label={pair ? `${pair.base} / ${pair.quote} 本轮走势，${formatUsd(pair.price)}，涨跌未知` : '本轮走势'}
-          onClick={() => push({ kind: 'round', phase: 'open', pair })}
+          aria-label={worth ? `我的资产，总值 ${formatUsd(worth.total)}，24 小时${changeLabel}` : '我的资产，总值和涨跌未知'}
         >
+          {wallet?.network === 'testnet' && (
+            <span className="summit-network"><NetworkTag network="testnet" /></span>
+          )}
           <span className="summit-price">
             {whole}
             {fraction !== undefined && <>.<span>{fraction}</span></>}
           </span>
           <span className="summit-change">
-            {/* 这里是本轮涨跌，接口只有 24 小时涨跌，不能代替。 */}
-            <span>--</span>
-            <span>--</span>
+            <span>{trendMark[trend]}{formatPercent(worth?.percent)}</span>
+            <span>{formatDelta(worth?.change)}</span>
           </span>
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
           <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
-        </button>
+        </section>
         <div className="section-head">
           <h2 className="section-label">市场</h2>
           <button type="button" className="link" onClick={openPairs}>
@@ -60,7 +92,13 @@ export function MarketScreen() {
             <Icon src={assets.iconCaretRight} size={14} />
           </button>
         </div>
-        <MarketList label="市场" bases={bases} pairs={pairs} getAction={() => openPairs} />
+        <MarketList
+          label="市场"
+          bases={bases}
+          pairs={pairs}
+          // 进入该币种的本轮走势；没有行情的币种与交易对列表一样不可进入。
+          getAction={(pair) => pair && (() => push({ kind: 'round', phase: 'open', pair }))}
+        />
       </div>
     </Phone>
   )

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
-import { TonConnectUIContext } from '@tonconnect/ui-react'
+import { TonConnectUIContext, useIsConnectionRestored } from '@tonconnect/ui-react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
@@ -8,6 +8,7 @@ import { hasMemberContract } from './api/memberApi.ts'
 import type { WalletApi } from './api/memberApi.ts'
 import { initialMemberState, makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
+import { useWalletNetwork } from './network.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { screenId } from './routes.ts'
 import { useNav } from './nav.tsx'
@@ -15,8 +16,10 @@ import { makeWalletFlow } from './walletFlow.ts'
 import type { WalletProps, WalletView } from './walletFlow.ts'
 import { BindWalletScreen } from './screens/BindWalletScreen.tsx'
 import { ConnectScreen } from './screens/ConnectScreen.tsx'
+import { ArticleScreen } from './screens/ArticleScreen.tsx'
 import { DraftScreen } from './screens/DraftScreen.tsx'
-import { LoginScreen } from './screens/LoginScreen.tsx'
+import { ExploreScreen } from './screens/ExploreScreen.tsx'
+import { LoginScreen, WalletLoginScreen } from './screens/LoginScreen.tsx'
 import { MarketScreen } from './screens/MarketScreen.tsx'
 import { MemberWalletsScreen } from './screens/MemberWalletsScreen.tsx'
 import { MeScreen } from './screens/MeScreen.tsx'
@@ -48,6 +51,9 @@ function Page({ member }: { member?: Member }) {
       return <PairsScreen />
     case 'draft':
       return <DraftScreen />
+    case 'learn':
+    case 'guide':
+      return <ArticleScreen id={screen.kind} />
     case 'verify':
     case 'verified':
       if (member) return <BindWalletScreen {...member.wallet} />
@@ -58,6 +64,7 @@ function Page({ member }: { member?: Member }) {
       return <RoundScreen phase={screen.phase} pair={screen.pair} />
     case 'tab':
       if (screen.tab === 'orders') return <OrdersScreen />
+      if (screen.tab === 'explore') return <ExploreScreen />
       if (screen.tab === 'me') return <MeScreen member={profile} />
       return <MarketScreen />
   }
@@ -119,6 +126,14 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
   return <MemberPages nickname={member.nickname} api={session.getWalletApi()} />
 }
 
+/** 未接入会员接口时，连接目标网络的钱包之前只显示登录页，目标页面保留到连接之后。 */
+function WalletShell({ id }: { id: string }) {
+  const network = useWalletNetwork()
+  const isRestored = useIsConnectionRestored()
+  if (network.status !== 'connected') return <WalletLoginScreen network={network} isRestoring={!isRestored} />
+  return <Page key={id} />
+}
+
 function Shell() {
   const id = screenId(useNav().screen)
   // 换页回到顶部；key 让页面重新挂载，触发 .phone 的进入动效（Figma 原型：Dissolve 200ms ease-out）。
@@ -127,7 +142,7 @@ function Shell() {
   }, [id])
   return (
     <>
-      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <Page key={id} />}
+      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <WalletShell id={id} />}
       {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
       {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
     </>

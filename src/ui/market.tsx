@@ -63,7 +63,7 @@ export function MarketList({ label, bases, pairs, hasPair, getAction }: {
         const pair = pairs.find((item) => item.base === base && item.quote === 'USDT')
         return (
           <div key={base}>
-            {index > 0 && <div className="list-divider" />}
+            {index > 0 && <div className={hasPair ? 'list-divider' : 'list-divider token'} />}
             <MarketRow base={base} pair={pair} hasPair={hasPair} onClick={getAction(pair)} />
           </div>
         )

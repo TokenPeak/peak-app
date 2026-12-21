@@ -8,6 +8,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, NetworkTag, Phone, TabBar, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
+import { getTelegramUser } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
 
 declare const peakVersionLabel: string
@@ -108,10 +109,14 @@ function receivingLabel(wallets: Wallets | null) {
   return wallets.receiving ? shortAddress(wallets.receiving) : '未绑定'
 }
 
-/** 没有 member 时是静态示例：昵称和地址都不是真实资料。 */
+/** 头像和名称取自 Telegram 启动数据（有会员时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
 export function MeScreen({ member }: { member?: { nickname: string; wallets: Wallets | null } }) {
-  const { screen, push, tab } = useNav()
+  const { push, tab } = useNav()
   const network = useWalletNetwork()
+  const telegramUser = getTelegramUser()
+  const [hasPhotoError, setHasPhotoError] = useState(false)
+  const photo = hasPhotoError ? '' : telegramUser?.photo
+  const nickname = member?.nickname || telegramUser?.name
   // 只有网络与目标一致的钱包才显示真实地址，否则回到示例地址。
   const address = network.status === 'connected' ? network.address : ''
   const sampleWalletAddress = sampleAddress.join('')
@@ -120,15 +125,27 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
   const openWallets = () => push({ kind: 'payout' })
 
   return (
-    <Phone dock={<TabBar current={screen.kind === 'settings' ? null : 'me'} />}>
+    <Phone dock={<TabBar current={null} />}>
       <header className="topbar">
         <Lockup />
         <InfoButton onClick={openRules} />
       </header>
       <div className="phone-body profile-body">
         <section className="profile">
-          <Icon src={assets.avatar} size={64} />
-          <h1><span className="sr-only">我的设置，</span>{member ? <bdi>{member.nickname}</bdi> : '昵称'}</h1>
+          {photo ? (
+            <img
+              className="avatar-photo"
+              src={photo}
+              alt=""
+              width={64}
+              height={64}
+              referrerPolicy="no-referrer"
+              onError={() => setHasPhotoError(true)}
+            />
+          ) : (
+            <Icon src={assets.avatar} size={64} />
+          )}
+          <h1><span className="sr-only">我的设置，</span>{nickname ? <bdi>{nickname}</bdi> : '昵称'}</h1>
           {member ? <MemberAddress wallets={member.wallets} onClick={openWallets} /> : <button
             type="button"
             className="address-chip"

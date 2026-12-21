@@ -1,0 +1,54 @@
+<svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="68" height="68" fill="#F5F5F5"/>
+<g id="&#230;&#142;&#162;&#231;&#180;&#162; V2 / &#230;&#180;&#187;&#229;&#138;&#168;&#229;&#136;&#151;&#232;&#161;&#168;">
+<rect x="-12" y="-109.5" width="358" height="287" rx="24" fill="white"/>
+<g id="&#230;&#180;&#187;&#229;&#138;&#168;&#229;&#143;&#130;&#228;&#184;&#142;&#230;&#140;&#135;&#229;&#141;&#151;">
+<g id="&#230;&#180;&#187;&#229;&#138;&#168;&#231;&#188;&#169;&#231;&#149;&#165;&#229;&#155;&#190; / &#230;&#180;&#187;&#229;&#138;&#168;&#229;&#143;&#130;&#228;&#184;&#142;&#230;&#140;&#135;&#229;&#141;&#151;">
+<g clip-path="url(#clip0_209_3246)">
+<rect width="68" height="68" rx="16" fill="url(#paint0_linear_209_3246)"/>
+<g id="&#228;&#184;&#187;&#233;&#162;&#152;&#232;&#167;&#134;&#232;&#167;&#137; / &#230;&#180;&#187;&#229;&#138;&#168;&#229;&#143;&#130;&#228;&#184;&#142;&#230;&#140;&#135;&#229;&#141;&#151;" clip-path="url(#clip1_209_3246)">
+<g id="&#229;&#143;&#175;&#231;&#188;&#150;&#232;&#190;&#145;&#229;&#155;&#190;&#229;&#189;&#162;" clip-path="url(#clip2_209_3246)">
+<ellipse id="&#231;&#180;&#171;&#232;&#137;&#178;&#229;&#133;&#137;&#230;&#153;&#149;" cx="43.7799" cy="34" rx="38.71" ry="34.3" fill="#AA9AFE"/>
+<circle id="&#231;&#187;&#134;&#231;&#142;&#175;" cx="45.985" cy="35.715" r="31.85" stroke-width="0.49" stroke="white"/>
+<rect id="&#229;&#176;&#129;&#229;&#186;&#149;" x="24.67" y="7.53999" width="47.04" height="57.33" rx="7.35" transform="rotate(17 24.67 7.53999)" fill="#6448E7"/>
+<rect id="&#228;&#184;&#173;&#233;&#151;&#180;&#233;&#161;&#181;" x="15.36" y="10.48" width="48.51" height="59.78" rx="7.35" transform="rotate(4 15.36 10.48)" fill="#AA9AFE"/>
+<g id="&#229;&#176;&#129;&#233;&#157;&#162;&#233;&#161;&#181;" filter="url(#filter0_d_209_3246)">
+<rect x="8.5" y="9.5" width="48.51" height="57.82" rx="7.35" transform="rotate(-12 8.5 9.5)" fill="white"/>
+<rect id="&#230;&#160;&#135;&#233;&#162;&#152;&#231;&#186;&#191;" x="18.6138" y="19.373" width="23.03" height="2.94" rx="1.47" transform="rotate(-12 18.6138 19.373)" fill="#6448E7"/>
+<rect id="&#230;&#173;&#163;&#230;&#150;&#135;&#231;&#186;&#191;" x="20.1418" y="26.5624" width="28.91" height="1.96" rx="0.98" transform="rotate(-12 20.1418 26.5624)" fill="#AA9AFE"/>
+<rect id="&#230;&#173;&#163;&#230;&#150;&#135;&#231;&#186;&#191;_2" x="21.2625" y="31.8346" width="24.5" height="1.96" rx="0.98" transform="rotate(-12 21.2625 31.8346)" fill="#AA9AFE"/>
+<rect id="&#230;&#173;&#163;&#230;&#150;&#135;&#229;&#136;&#134;&#233;&#154;&#148;" x="22.8926" y="39.5033" width="32.34" height="0.490001" transform="rotate(-12 22.8926 39.5033)" fill="#DEDEE5"/>
+<rect id="&#230;&#173;&#163;&#230;&#150;&#135;&#231;&#186;&#191;_3" x="24.3188" y="46.2134" width="20.58" height="1.96" rx="0.98" transform="rotate(-12 24.3188 46.2134)" fill="#AA9AFE"/>
+<rect id="&#230;&#173;&#163;&#230;&#150;&#135;&#231;&#186;&#191;_4" x="25.4395" y="51.4856" width="26.95" height="1.96" rx="0.98" transform="rotate(-12 25.4395 51.4856)" fill="#AA9AFE"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_209_3246" x="1.64" y="-4.9958" width="77.1114" height="84.2823" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="1.96" dy="4.41"/>
+<feGaussianBlur stdDeviation="4.41"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.286275 0 0 0 0 0.188235 0 0 0 0 0.74902 0 0 0 0.17 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_209_3246"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_209_3246" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_209_3246" x1="-1.47498" y1="19.0407" x2="68.0838" y2="48.3727" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F3EFFF"/>
+<stop offset="1" stop-color="#D5C8FC"/>
+</linearGradient>
+<clipPath id="clip0_209_3246">
+<rect width="68" height="68" rx="16" fill="white"/>
+</clipPath>
+<clipPath id="clip1_209_3246">
+<rect width="68" height="68" fill="white"/>
+</clipPath>
+<clipPath id="clip2_209_3246">
+<rect width="98" height="74.48" fill="white" transform="translate(-16 -3.24001)"/>
+</clipPath>
+</defs>
+</svg>

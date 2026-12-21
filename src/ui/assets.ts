@@ -72,6 +72,20 @@ import iconNotice from '../assets/peak/icon-notice.svg'
 import iconConfirmDirection from '../assets/peak/icon-confirm-direction.svg'
 import confirmUp from '../assets/peak/confirm-up.svg'
 import confirmDown from '../assets/peak/confirm-down.svg'
+import exploreLearnThumb from '../assets/peak/explore-learn-thumb.png'
+import exploreGuideThumb from '../assets/peak/explore-guide-thumb.svg'
+import exploreNewsThumb from '../assets/peak/explore-news-thumb.svg'
+import exploreLearnVisual from '../assets/peak/explore-learn-visual.png'
+import exploreGuideVisual from '../assets/peak/explore-guide-visual.svg'
+import exploreNewsVisual from '../assets/peak/explore-news-visual.svg'
+import exploreLearnCover from '../assets/peak/explore-learn-cover.png'
+import exploreGuideCover from '../assets/peak/explore-guide-cover.svg'
+import iconCaretRightInk from '../assets/peak/icon-caret-right-ink.svg'
+import iconCaretRightWhite from '../assets/peak/icon-caret-right-white.svg'
+import iconCaretRightActive from '../assets/peak/icon-caret-right-active.svg'
+import iconExternalInk from '../assets/peak/icon-external-ink.svg'
+import iconExternalWhite from '../assets/peak/icon-external-white.svg'
+import iconExternalBrand from '../assets/peak/icon-external-brand.svg'
 
 export const assets = {
   logoMark,
@@ -148,15 +162,32 @@ export const assets = {
   iconConfirmDirection,
   confirmUp,
   confirmDown,
+  exploreLearnThumb,
+  exploreGuideThumb,
+  exploreNewsThumb,
+  exploreLearnVisual,
+  exploreGuideVisual,
+  exploreNewsVisual,
+  exploreLearnCover,
+  exploreGuideCover,
+  iconCaretRightInk,
+  iconCaretRightWhite,
+  iconCaretRightActive,
+  iconExternalInk,
+  iconExternalWhite,
+  iconExternalBrand,
 }
 
 // 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
-// 未列出的多色或固定色素材（代币、头像、K 线、提示三角、白色箭头、方向徽章、整幅走势图等）按原图显示。
+// 未列出的多色或固定色素材（代币、头像、K 线、提示三角、白色箭头和外链、浅色横幅上的深紫箭头、方向徽章、整幅走势图、探索插画等）按原图显示。
 const colored: Record<string, string[]> = {
-  ink: [logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy],
+  ink: [
+    logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy,
+    iconCaretRightInk, iconExternalInk,
+  ],
   brand: [
     logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,
-    iconHourglass, iconLanguage, iconLink, iconMarketBrand, iconMoon, iconOrdersBrand, iconRefund, iconWallet,
+    iconHourglass, iconLanguage, iconLink, iconMarketBrand, iconMoon, iconOrdersBrand, iconRefund, iconWallet, iconExternalBrand,
   ],
   secondary: [
     iconCaretDown, iconCaretMuted, iconHourglassMuted, iconInfoMuted, iconLock, iconMoneyBag, iconSearchMuted, iconTarget,

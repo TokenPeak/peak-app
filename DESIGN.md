@@ -11,8 +11,9 @@ UI strings are quoted in the original Simplified Chinese, followed by an English
 | Peak Design · Foundations & UI | `bRJXez7Rts39QYfPx4Hewn`, page `0:1` | Foundations `8:45` (palette and type `8:88`, dimensions and accessibility `8:178`), component library `7:2`, light and dark `9:69`, asset pair marks `12:181`, trade sheet `15:374`, logo system `40:375`, inputs and symbols `58:874`, quote rows `82:1595` |
 | Peak Design · Brand Identity | Same file, page `46:382` | Positioning `50:1158`, cover `50:858`, design idea `50:879`, logo system `50:919`, usage rules `50:1025`, clear space `50:1059`, minimum sizes `50:1060`, mono and print `50:1123` |
 | Peak App (screens and prototype) | `UNhvrWp9xjgukdHWaTBmDv`, page `0:1` | Frames 01–34; nodes listed in section 12 |
+| Peak App · 04 Peak / 探索与活动 V2 | Same file, page `209:3246` | Explore `209:3318`, activity details `209:3704` and `209:3753`, thumbnails `209:3250`, `209:3275`, `209:3299` |
 
-- Read on 2026-12-18. Read-only: no designs were exported, and no Figma file or sharing setting was changed.
+- Read on 2026-12-18. Read-only: no designs were exported, and no Figma file or sharing setting was changed. The 04 page was read on 2026-12-22; its illustrations, covers, carets and external-link icons were exported unmodified into `src/assets/peak/explore-*` and `icon-caret-right-*`, `icon-external-*` (PNG at 3× where the SVG export was over 2 MB).
 - Values follow the Figma variables and styles. CSS variable names drop the `--peak-color-` prefix; for example, Figma `--peak-color-brand` corresponds to `--brand`.
 - **Unconfirmed**: values with no bound variable in Figma, values where the two files disagree, and values inferred from screenshots are marked “unconfirmed” and collected in section 13.
 - Motion took cues from the press and sheet patterns in Bencho Blocks (bencho.dev/blocks), without copying its examples or code. BoardUI is a paid component library; it was neither used nor purchased.
@@ -196,11 +197,13 @@ Text styles (`7:2`, `8:88`):
 | Peak / Direction `7:512` | `.primary.up` / `.down`, `SidePill` | Arrow, text and color always appear together. |
 | Peak / Amount `7:513`, Amount input `58:883` | `.amount-input` | Three states: empty, filled, over limit. Over the limit it shows a 1 px down-colored border and the hint changes to “余额不足” (insufficient balance). |
 | Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
-| Peak / Market row `7:515`, `82:1595` | `MarketRow` in `src/ui/market.tsx` | Height 64. The design shows the round change with the ↗/↘ text glyphs. The service has only a 24-hour change, so the row shows “--” without an arrow. The lists always show the design's rows; on the pair list, a pair without quotes is a static row. Divider inset 80 from the left. |
-| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | The first pair from the market API. Price in Data/Hero with the decimals in Data/Brand. The design shows the round change as a text triangle “▲ 6.00%” followed by the amount, for example “+$30.00”, both Data/Small. Both show “--” until the service provides a round change. Without data the price is “--” too. |
+| Peak / Market row `7:515`, `82:1595` | `MarketRow` in `src/ui/market.tsx` | Height 64. The design shows the round change with the ↗/↘ text glyphs. The service has only a 24-hour change, so the row shows “--” without an arrow. The lists always show the design's rows; a pair without quotes is a static row, and the others open the open round. Divider inset 80 on the pair list. On the market home it starts at 60, the left edge of the token name, because the design's 80 does not line up with it. |
+| Asset card “我的资产” (Peak App 01 `85:16254`) | `.summit` section in `MarketScreen` | The connected wallet's total in Data/Hero with the decimals in Data/Brand, and its change as a text triangle “▲ 6.00%” followed by the amount, for example “+$30.00”, both Data/Small. Not interactive. Values come from TON Center balances and the market API's TON/USDT price (see README, Wallet assets); unknown values show “--”. A fall uses “▼” and “-$”. On testnet a `NetworkTag` “测试网” sits 16 px from the top and right edges. |
 | Peak / Price chart `7:516` | `RoundChart` (open, live data); `Chart` in `RoundScreen` (sealed samples) | 350 × 210, 5 grid lines. The samples keep the design's 300-second x-axis. On the open round the x-axis is the selected time range and ends at the latest candle, so the current point sits at the right edge; the time labels move with the line, and the latest one is brand colored. The y-axis follows the closes inside that range. The crosshair `75:13360` with its 6 px dot appears only while a mouse or finger is over the plot. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line, left out of the open round until the service provides a target; the current point is an 18 px halo plus a 10 px dot. |
 | Peak / Chart time filter `78:1672` | `Ranges` in `RoundScreen` (`.ranges`) | Buttons with `aria-pressed` on the open round, display only on sealed samples. The labels keep their place when the selection moves; hit areas extend to 45 px high. The candlestick button stays display only. |
-| Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
+| Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 探索 V2 (`209:3318`). On `#/me` and `#/settings` no tab is selected. |
+| 探索 banner and activity list (04 `209:3318`) | `ExploreScreen` | Banner 358 × 146, R24, three slides on 135.96° gradients (`--explore-*`), a horizontal scroll-snap carousel with three 44 px dot buttons; the current dot is a 16 × 5 pill, the others 5 × 5, white on the dark slides and `--active` on the light one. Activity rows are 95 tall on `--paper`, R24, with a 68 px R16 thumbnail and a divider from 92. |
+| 活动详情 (04 `209:3704`, `209:3753`) | `ArticleScreen` | Nav bar with a 358 px `--line` rule, H1 29/40, intro 15/22 secondary, a 358 × 128 R20 cover, sections with 19/27 headings, numbered steps in `--brand` and a 2 px `--brand` quote rule. |
 | 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
 | Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
 | Peak / Detail row `7:359` | `Detail` | Label in UI/Text secondary, value in Data/Body. |
@@ -222,7 +225,7 @@ Text styles (`7:2`, `8:88`):
   - Steps 1 and 2 close on a backdrop click or Esc; step 3 does not.
   - On a step change, focus moves to the new heading; going back to the order step focuses the amount input.
   - The copy button on the confirm step writes the full payout address to the clipboard. While copying it is disabled with `aria-busy`; success or failure is announced in a `role="status"` line.
-- Press feedback: the primary button, asset card, “最近浏览” (recently viewed) row, my-order card in a round and the rules tag scale to 0.98 when pressed. The primary button also changes to `--active`.
+- Press feedback: the primary button, “最近浏览” (recently viewed) row, my-order card in a round and the rules tag scale to 0.98 when pressed. The primary button also changes to `--active`.
 - Open round chart: each new candle scrolls the line and moves the current point along it, and a range change zooms both axes. All of it uses critically damped springs (rate 4/s for scrolling, 8/s for zooming), so speed stays continuous when data arrives mid-motion. Axis labels fade over 200 ms. It stops exactly on the service data, and the price text is never animated. Under reduced motion it jumps straight there.
 - The pool bars grow in over 480 ms; the halo on the live price point breathes once every 1.8 s.
 - Under `prefers-reduced-motion: reduce`, all animations and transitions are off.
@@ -284,14 +287,16 @@ Text styles (`7:2`, `8:88`):
 
 | Frame | Page | Code | hash |
 | --- | --- | --- | --- |
-| 00 登录 · 方案 1 `175:6957` | First screen until signed in | `LoginScreen` | Session state before routing |
+| 00 登录 · 方案 1 `175:6957` | First screen until signed in; without the member service, until a wallet is connected | `LoginScreen`; `WalletLoginScreen` | Session or wallet state before routing |
 | 01 市场首页 (market home) `4:72` | Market | `MarketScreen` | `#/market` |
 | 02 本轮走势 (this round) `4:73`; 03–05, 12–14 trade sheet | Round and trade sheet | `RoundScreen` | `#/round/open` |
 | 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed`, `#/round/settling`, `#/round/closed-down`, `#/round/settling-down` |
 | 10 我的订单 (my orders) `4:81` | Orders | `OrdersScreen` | `#/orders` |
 | 11 选择交易对 (choose trading pair) `4:82` | Choose trading pair | `PairsScreen` | `#/pairs` |
 | 06, 09, 15, 20–27, 31, 32 | Order detail / receipt | `OrderScreen` | See section 10 |
-| 16 我的 (profile) `4:87` | Explore tab and market top-left entry | `MeScreen` | `#/me`, `#/settings` |
+| 16 我的 (profile) `4:87` | Market top-left entry | `MeScreen` | `#/me`, `#/settings` |
+| 04 探索 `209:3318` | Explore tab | `ExploreScreen` | `#/explore` |
+| 04 活动详情 · 市场入门 `209:3704`, 活动参与指南 `209:3753` | Activity details | `ArticleScreen` | `#/learn`, `#/guide` |
 | 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |
 | 18 收款钱包 (payout wallet) `4:89` | Payout wallet (sample); saved payment and receiving wallets after login | `PayoutScreen`; `MemberWalletsScreen` | `#/payout` |
 | 19 预测规则 (prediction rules) `4:90` | Prediction rules | `RulesScreen` | `#/rules` |
@@ -329,7 +334,7 @@ Text styles (`7:2`, `8:88`):
    - Back target: bullish returns to the market, bearish returns to orders; code matches.
 6. **Market home**:
    - The gift button also opens “选择交易对” (choose trading pair) in the prototype; its meaning is unclear, and code follows the prototype.
-   - The top-left entry is the layer “钱包” (wallet) with a wallet icon and opens 16, the same frame as the “探索” (explore) tab. Code labels it “设置” (settings) and opens `#/settings`, which shows the 16 content without a selected tab. Final navigation and notification settings remain unconfirmed.
+   - The top-left entry is the layer “钱包” (wallet) with a wallet icon and opens 16, which the old “探索” (explore) tab also opened; that tab now opens 探索 V2, so 16 has no tab. Code labels it “设置” (settings) and opens `#/settings`, which shows the 16 content without a selected tab. Final navigation and notification settings remain unconfirmed.
    - The theme row links to rules (`4:90`) in the prototype, while its nested Switch component changes between selected and unselected variants. Code follows the switch interaction and ignores the conflicting row link. Frame 16 shows only the off state, so the on state combines the selected component color with the local size and thumb overrides.
    - The rows on 16 for 语言, 默认货币, 联系客服 (contact support), 用户协议 (terms), 隐私政策 (privacy) and 官方网站 (website) all link to the rules frame 19 in the prototype, as placeholders; code shows them as static rows.
 7. **Trading pair selection**: the prototype links only the SOL row; other pairs cannot be opened, and “本轮涨跌” (this round's change) is not interactive.
@@ -337,3 +342,5 @@ Text styles (`7:2`, `8:88`):
 9. **Icon description**: the component description says “Lucide · 20 px stroke”, but most icons are actually 22 px bold or filled glyphs. The lock icon of the Disabled button and the Loading icon were not exported, so disabled buttons in code have no icon.
 10. **Asset size**: `summit-mesh.svg` is 2.3 MB (769 KB gzipped), the original design export, unmodified.
 11. **Wallet network**: Figma has no network tag, network notice or “网络” row on 17. Code adds them with existing tokens: the tag reuses the wash/up and caution/warn pairs, the notice reuses the trade-sheet notice fill, and the row uses the website globe in a cream badge as on 16. The disabled “选择钱包” row uses secondary text.
+12. **Wallet login and profile**: Figma has no wallet login. Without the member service code reuses Login option 1 with the label “连接钱包”, which opens the TON Connect modal. The profile name and photo come from Telegram's launch data, with the default avatar and “昵称” outside Telegram. The 我的资产 card's falling state (“▼”) and its testnet tag are not in Figma; code adds them with the existing glyph style and `NetworkTag`.
+13. **探索 V2**: the 社区资讯 (community news) banner, row and detail link open `https://example.com/` in the prototype, a placeholder, so code shows them without a link until the address is confirmed. The prototype advances the carousel only by dragging, with no timer; code does the same. Each banner illustration was exported with the banner gradient under it, so on banners wider than 358 px its left edge shows a slight seam against the CSS gradient. There is no dark artboard; the banner gradients and the dark text on the light banner keep their light values.

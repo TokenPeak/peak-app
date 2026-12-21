@@ -90,15 +90,17 @@ const getRows = (html) => [...html.matchAll(/class="market-row".*?<b>(.*?)<\/b><
   .map((row) => row.slice(1).join('|'))
 beforeEach(() => setMarket(ready([btc, eth, ton, unlisted])))
 
-test('the home card and the five original rows take live prices and keep their destinations', () => {
+test('the asset card shows unknown wallet values and the five original rows open their rounds', () => {
   const html = render(MarketScreen)
-  assert.match(html, /class="summit-price">\$46,377\.<span>00<\/span>/)
+  // 我的资产是已连接钱包的总值和涨跌，没有余额来源，不能用行情代替。
+  assert.match(html, /<section class="summit" aria-label="我的资产，总值和涨跌未知"><span class="summit-price">--<\/span>/)
   assert.match(html, /class="summit-change"><span>--<\/span><span>--<\/span>/)
   assert.match(html, /class="summit-qr".*class="summit-mesh"/)
   assert.deepEqual(getRows(html), ['BTC|Bitcoin|46,377.00|--', 'ETH|Ethereum|1,548.90|--', 'TON|Toncoin|--|--',
     'XRP|XRP Ledger|--|--', 'BNB|BNB Chain|--|--'])
-  assert.deepEqual(click(byClass('summit')), [{ kind: 'round', phase: 'open', pair: btc }])
-  assert.deepEqual(click(byClass('market-row')), Array(5).fill({ kind: 'pairs' }))
+  assert.equal(buttons.filter(byClass('summit')).length, 0)
+  // Rows without quotes are static, as on the pair list.
+  assert.deepEqual(click(byClass('market-row')), [btc, eth, ton].map((pair) => ({ kind: 'round', phase: 'open', pair })))
   assert.deepEqual(click(byClass('link')), [{ kind: 'pairs' }])
 })
 
@@ -108,8 +110,7 @@ test('without data both lists keep the original rows and add no status, retry or
     const home = render(MarketScreen)
     assert.equal(getRows(home).length, 5)
     assert.match(home, /class="summit-price">--<\/span>/)
-    assert.deepEqual(click(byClass('summit')), [{ kind: 'round', phase: 'open', pair: undefined }])
-    assert.deepEqual(click(byClass('market-row')), Array(5).fill({ kind: 'pairs' }))
+    assert.equal(buttons.filter(byClass('market-row')).length, 0)
     const pairs = render(PairsScreen)
     assert.equal(getRows(pairs).length, 6)
     assert.equal(buttons.filter(byClass('market-row')).length, 0)

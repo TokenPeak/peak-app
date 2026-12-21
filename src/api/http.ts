@@ -1,4 +1,4 @@
-// 会员接口与行情接口共用的传输层：统一请求选项，只认 ApiResult 信封。业务含义由各接口模块解释。
+// 会员接口、行情接口和 TON Center 共用的传输层：统一请求选项。Peak 自己的接口只认 ApiResult 信封，业务含义由各接口模块解释。
 
 export type Envelope =
   | { status: 'ok'; code: number; data: unknown }
@@ -22,18 +22,36 @@ export function anySignal(...signals: AbortSignal[]) {
   return controller.signal
 }
 
+function send(url: string, signal: AbortSignal, init: Pick<RequestInit, 'method' | 'headers' | 'body'> = {}) {
+  return fetch(new Request(url, {
+    ...init,
+    credentials: 'omit',
+    cache: 'no-store',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal,
+  }))
+}
+
+/** 没有信封的公开接口（TON Center）：只接受 HTTP 200 的 JSON，失败或取消时为 null。 */
+export async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    const response = await send(url, signal)
+    signal.throwIfAborted()
+    if (response.status !== 200 || response.redirected) return null
+    const body: unknown = await response.json()
+    signal.throwIfAborted()
+    return body
+  } catch {
+    return null
+  }
+}
+
 export async function fetchEnvelope(
   url: string, signal: AbortSignal, init: Pick<RequestInit, 'method' | 'headers' | 'body'> = {},
 ): Promise<Envelope> {
   try {
-    const response = await fetch(new Request(url, {
-      ...init,
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal,
-    }))
+    const response = await send(url, signal, init)
     signal.throwIfAborted()
     if (response.status === 401) return { status: 'unauthorized' }
     if (response.status !== 200 || response.redirected) return { status: 'failed' }
