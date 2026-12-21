@@ -5,18 +5,13 @@ import { sampleAddress } from '../sample.ts'
 import type { Wallets } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { InfoButton, Lockup, NetworkTag, Phone, TabBar, WalletNetworkNotice } from '../ui/chrome.tsx'
+import { InfoButton, Lockup, Phone, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
-import { networkLabel, useWalletNetwork } from '../network.ts'
+import { networkLabel, shortAddress, useWalletNetwork } from '../network.ts'
 import { getTelegramUser } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
 
 declare const peakVersionLabel: string
-
-function shortAddress(address: string) {
-  if (address.length <= 12) return address
-  return `${address.slice(0, 4)}…${address.slice(-4)}`
-}
 
 function RowIcon({ src, tone, size = 24 }: { src: string; tone: string; size?: number }) {
   return (
@@ -146,21 +141,16 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
             <Icon src={assets.avatar} size={64} />
           )}
           <h1><span className="sr-only">我的设置，</span>{nickname ? <bdi>{nickname}</bdi> : '昵称'}</h1>
-          {member ? <MemberAddress wallets={member.wallets} onClick={openWallets} /> : <button
-            type="button"
-            className="address-chip"
-            aria-label={
+          {member ? <MemberAddress wallets={member.wallets} onClick={openWallets} /> : <WalletChip
+            address={walletAddress}
+            network={network.status === 'connected' ? network.target : undefined}
+            label={
               network.status === 'connected'
                 ? `钱包地址 ${walletAddress}，TON ${networkLabel[network.target]}`
                 : `示例钱包地址 ${walletAddress}`
             }
             onClick={openWallets}
-          >
-            <Icon src={assets.tokenTon} size={19} />
-            {shortAddress(walletAddress)}
-            {network.status === 'connected' && <NetworkTag network={network.target} />}
-            <Icon src={assets.iconCaretMuted} size={13} />
-          </button>}
+          />}
         </section>
         <WalletNetworkNotice state={network} />
 

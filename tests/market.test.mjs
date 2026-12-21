@@ -172,8 +172,8 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
     })
     halves[0].forEach((value, index) => assert.ok(Math.abs(value - halves[1][index]) < 0.02, name + ' depends on the frame rate'))
   }
-  // Nothing continuous to scroll through after a long interruption.
-  assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000)
+  // Nothing continuous to scroll through after a long interruption: the head restarts one second behind the new candle.
+  assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000 - 1 + 0.016)
 })
 
 /** Service with one close per second from `start`, except `missing` seconds. The cursor is the latest candle. */

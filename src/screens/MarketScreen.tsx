@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { NetworkTag, Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
+import { NetworkTag, Phone, RoundButton, TabBar, WalletChip } from '../ui/chrome.tsx'
 import { MarketList } from '../ui/market.tsx'
+import { getListedBases } from '../ui/tokens.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
-import { useWalletNetwork } from '../network.ts'
+import { networkLabel, useWalletNetwork } from '../network.ts'
 import type { TonNetwork } from '../network.ts'
 import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
 import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
 
-const bases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
+const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
+/** 首页最多列出的币种数，其余在“查看全部”里。 */
+const maxRows = 10
 const trendMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
 const trendWord = { up: '上涨', down: '下跌', flat: '持平', unknown: '' }
 
@@ -36,6 +39,7 @@ function useWalletBalances(wallet: { network: TonNetwork; address: string } | nu
 export function MarketScreen() {
   const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
+  const openSettings = () => push({ kind: 'settings' })
   const { result } = usePairs()
   const pairs = result?.status === 'ready' ? result.data : []
   const walletNetwork = useWalletNetwork()
@@ -51,9 +55,19 @@ export function MarketScreen() {
   return (
     <Phone dock={<TabBar current="market" />}>
       <header className="topbar market-top">
-        <RoundButton label="设置" large onClick={() => push({ kind: 'settings' })}>
-          <Icon src={assets.iconWalletInk} size={22} />
-        </RoundButton>
+        {/* 连接钱包后与设置页一样显示 TON 标志、地址和网络，仍进入设置。 */}
+        {wallet ? (
+          <WalletChip
+            address={wallet.address}
+            network={wallet.network}
+            label={`设置，钱包地址 ${wallet.address}，TON ${networkLabel[wallet.network]}`}
+            onClick={openSettings}
+          />
+        ) : (
+          <RoundButton label="设置" large onClick={openSettings}>
+            <Icon src={assets.iconWalletInk} size={22} />
+          </RoundButton>
+        )}
         <h1 className="sr-only">市场</h1>
         <div className="top-actions">
           {/* Figma 原型中礼物与搜索都进入“选择交易对”。 */}
@@ -94,7 +108,7 @@ export function MarketScreen() {
         </div>
         <MarketList
           label="市场"
-          bases={bases}
+          bases={getListedBases(designBases, pairs).slice(0, maxRows)}
           pairs={pairs}
           // 进入该币种的本轮走势；没有行情的币种与交易对列表一样不可进入。
           getAction={(pair) => pair && (() => push({ kind: 'round', phase: 'open', pair }))}

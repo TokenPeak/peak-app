@@ -1,0 +1,40 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Peak / Asset tokens &#226;&#128;&#148; Market additions">
+<g id="Token">
+<g id="Row 2">
+<g id="Token / AAVE">
+<g id="Token / AAVE_2">
+<g clip-path="url(#clip0_0_1)">
+<rect width="36" height="36" rx="18" fill="white"/>
+<g id="Glyph" clip-path="url(#clip1_0_1)">
+<g id="Clip path group">
+<mask id="mask0_0_1" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+<g id="clip0_328_24089">
+<path id="Vector" d="M36 0H0V36H36V0Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask0_0_1)">
+<g id="Group">
+<path id="Vector_2" d="M36 0H0V36H36V0Z" fill="#9391F7"/>
+<path id="Vector_3" d="M14.8141 24C16.1623 24 17.2552 22.9523 17.2552 21.66C17.2552 20.3676 16.1623 19.3199 14.8141 19.3199C13.466 19.3199 12.373 20.3676 12.373 21.66C12.373 22.9523 13.466 24 14.8141 24Z" fill="white"/>
+<path id="Vector_4" d="M21.194 24C22.5421 24 23.6351 22.9523 23.6351 21.66C23.6351 20.3676 22.5421 19.3199 21.194 19.3199C19.8458 19.3199 18.7529 20.3676 18.7529 21.66C18.7529 22.9523 19.8458 24 21.194 24Z" fill="white"/>
+<path id="Vector_5" d="M18 12C11.3719 12 5.99826 17.2494 6 23.7229H9.06564C9.06564 18.8716 13.034 14.9382 18 14.9382C22.966 14.9382 26.9343 18.8716 26.9343 23.7229H30C30.0012 17.2494 24.6275 12 18 12Z" fill="white"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_1">
+<rect width="36" height="36" rx="18" fill="white"/>
+</clipPath>
+<clipPath id="clip1_0_1">
+<rect width="36" height="36" fill="white"/>
+</clipPath>
+</defs>
+</svg>
