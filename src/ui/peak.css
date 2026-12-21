@@ -289,6 +289,11 @@
   gap: 7px;
 }
 
+.avatar-photo {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .profile h1 {
   margin: 0;
   max-width: 100%;
@@ -414,8 +419,8 @@
 .icon-button:focus-visible,
 .address-chip:focus-visible,
 .copy-address:focus-visible,
-.summit:focus-visible,
 .link:focus-visible,
+.explore-dots button:focus-visible,
 .recent:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
@@ -429,7 +434,8 @@
 
 /* 通栏行在 overflow: hidden 的卡片内，焦点框画在内侧。 */
 .market-row:focus-visible,
-.order-row:focus-visible {
+.order-row:focus-visible,
+.activity-row:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }
@@ -740,6 +746,9 @@
 
 .list-divider.order { margin-left: 66px; }
 
+/* 单币行的分隔线与名称左缘对齐：16 内边距 + 34 图标 + 10 间距。设计稿为 80，与名称不齐。 */
+.list-divider.token { margin-left: 60px; }
+
 /* 01 市场首页 */
 .market-top {
   height: 65px;
@@ -762,7 +771,7 @@
   border-radius: 24px;
   background: linear-gradient(180deg, var(--summit-from), var(--summit-to));
   color: var(--white);
-  transition: transform 120ms ease-out;
+  text-align: center;
 }
 
 .summit-price {
@@ -792,6 +801,12 @@
   gap: 8px;
   font: 500 14px/20px var(--inter);
   letter-spacing: -0.1px;
+}
+
+.summit-network {
+  position: absolute;
+  top: 16px;
+  right: 16px;
 }
 
 .summit-qr {
@@ -2059,11 +2074,296 @@ button.market-row:active,
   overflow-wrap: anywhere;
 }
 
+/* 探索（Figma 04 探索与活动 V2 `209:3318`） */
+.explore-top {
+  height: 56px;
+  align-items: flex-start;
+  padding: 17px 16px 0;
+}
+
+.explore-top h1,
+.article h1 {
+  margin: 0;
+  font: 700 29px/40px var(--sans);
+  letter-spacing: -0.35px;
+}
+
+.explore-carousel {
+  position: relative;
+  flex: none;
+  color: var(--white);
+}
+
+.explore-carousel.guide { color: var(--active); }
+
+.explore-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  border-radius: 24px;
+}
+
+.explore-track::-webkit-scrollbar { display: none; }
+
+/* 插画导出自 358 宽的横幅，自带该处的横幅渐变；横幅更宽时插画左缘与 CSS 渐变有轻微色差。 */
+.explore-slide {
+  position: relative;
+  flex: 0 0 100%;
+  height: 146px;
+  overflow: hidden;
+  scroll-snap-align: start;
+  color: var(--white);
+  text-align: left;
+  background: linear-gradient(135.96deg, var(--explore-learn-from) 6.78%, var(--explore-learn-to) 91.53%);
+}
+
+.explore-slide.guide {
+  color: var(--explore-guide-ink);
+  background: linear-gradient(135.96deg, var(--explore-guide-from) 6.78%, var(--explore-guide-to) 91.53%);
+}
+
+.explore-slide.news {
+  background: linear-gradient(135.96deg, var(--explore-news-from) 6.78%, var(--explore-news-to) 91.53%);
+}
+
+.explore-visual {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.explore-copy {
+  position: absolute;
+  top: 26px;
+  left: 18px;
+  width: 198px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.explore-title {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 24px/34px var(--sans);
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+/* 设计中 22px 箭头（外链 20px）放在 14px 的位置里，向四周溢出。 */
+.explore-mark {
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.explore-note { font: 400 14px/21px var(--sans); }
+
+/* 分页点：44px 点击区，圆点按设计的位置画在区内；当前页为 16 × 5 的胶囊。 */
+.explore-dots {
+  position: absolute;
+  top: 100px;
+  left: 2px;
+  display: flex;
+}
+
+.explore-dots button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+}
+
+.explore-dots button::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: translateX(-50%);
+  transition: width 200ms ease-out;
+}
+
+.explore-dots button:nth-child(1)::before { left: 33px; }
+.explore-dots button:nth-child(2)::before { left: 16px; }
+.explore-dots button:nth-child(3)::before { left: 6px; }
+.explore-dots button[aria-current]::before { width: 16px; }
+
+.explore-heading {
+  margin: 17px 0 2px;
+  font: 500 19px/27px var(--sans);
+  letter-spacing: -0.15px;
+}
+
+.activity-list {
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--paper);
+}
+
+.activity-row {
+  width: 100%;
+  height: 95px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  box-sizing: border-box;
+  background: var(--paper);
+  text-align: left;
+  transition: background-color 120ms ease-out;
+}
+
+button.activity-row:active { background: var(--soft); }
+
+/* 缩略图导出时带有列表卡片的底色，圆角裁掉四角。 */
+.activity-thumb {
+  flex: none;
+  border-radius: 16px;
+}
+
+.activity-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.activity-text b { font: 500 17px/24px var(--sans); }
+.activity-text small {
+  color: var(--secondary);
+  font: 400 14px/21px var(--sans);
+}
+
+.activity-mark {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.activity-divider {
+  height: 1px;
+  margin: 0 16px 0 92px;
+  background: var(--line);
+}
+
+/* 活动详情（Markdown 页面） */
+.article-nav {
+  background: linear-gradient(var(--line), var(--line)) bottom / calc(100% - 32px) 1px no-repeat;
+}
+
+.article {
+  gap: 17px;
+  padding-top: 18px;
+}
+
+.article hgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.article hgroup p,
+.article section p,
+.article li {
+  margin: 0;
+  font: 400 15px/22px var(--sans);
+}
+
+.article hgroup p { color: var(--secondary); }
+
+/* 封面导出时带有页面底色，圆角裁掉四角。 */
+.article-cover {
+  width: 100%;
+  height: auto;
+  border-radius: 20px;
+}
+
+.article hr {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+
+.article section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.article section + section { margin-top: 2px; }
+
+.article h2 {
+  margin: 0;
+  font: 500 19px/27px var(--sans);
+  letter-spacing: -0.15px;
+}
+
+.article ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 1px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.article li {
+  display: flex;
+  gap: 5px;
+  counter-increment: step;
+}
+
+.article li::before {
+  content: counter(step) '.';
+  width: 22px;
+  flex: none;
+  color: var(--brand);
+}
+
+.article blockquote {
+  margin: 8.5px 0;
+  padding: 3px 0 3px 12px;
+  border-left: 2px solid var(--brand);
+  color: var(--secondary);
+  font: 400 14px/21px var(--sans);
+}
+
+.article-link {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  color: var(--brand);
+  font: 500 16px/23px var(--sans);
+}
+
+.article-link-mark {
+  width: 15px;
+  height: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 /* 动效：页面切换按 Figma 原型 Dissolve 200ms ease-out；弹层上滑；按压轻微缩放。 */
 .phone { animation: fade-in 200ms ease-out; }
 
 .primary:active:not(:disabled),
-.summit:active,
 .recent:active,
 .my-order:active,
 .chip:active {

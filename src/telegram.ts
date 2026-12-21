@@ -15,7 +15,14 @@ type TelegramBackButton = {
 
 declare global {
   interface Window {
-    Telegram?: { WebApp?: { platform?: string; isVersionAtLeast?: (version: string) => boolean; BackButton?: TelegramBackButton } }
+    Telegram?: {
+      WebApp?: {
+        platform?: string
+        isVersionAtLeast?: (version: string) => boolean
+        BackButton?: TelegramBackButton
+        initDataUnsafe?: { user?: Record<string, unknown> }
+      }
+    }
   }
 }
 
@@ -56,6 +63,22 @@ export async function startTelegram(timeout = telegramTimeout) {
   if (!button) return
   button.onClick(() => handlers[handlers.length - 1]?.())
   sync()
+}
+
+/**
+ * 启动数据里的 Telegram 名称和头像，只用于“我的”页显示：客户端未经校验，不参与登录和接口请求。
+ * 普通浏览器里返回 null；头像只接受 https 地址。
+ */
+export function getTelegramUser() {
+  const app = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp
+  if (!app?.platform || app.platform === 'unknown') return null
+  const user = app.initDataUnsafe?.user ?? {}
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const photo = text(user.photo_url)
+  return {
+    name: [text(user.first_name), text(user.last_name)].filter(Boolean).join(' '),
+    photo: photo.startsWith('https://') ? photo : '',
+  }
 }
 
 /** 注册一个返回处理，返回注销函数；重复注销不会移除其他处理。 */

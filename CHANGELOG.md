@@ -10,10 +10,13 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 - Live quotes on the market home, the trading pair list and the open round. The open round updates its price and price line every second, with time ranges from 1 minute to 1 day and a vertical line that follows the pointer. A range without complete data is shown as unavailable. Quotes are for display only and stay off until the API origin is configured.
 - Round, orders, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
-- Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network.
+- Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network. Without the member service every screen starts on a login page until such a wallet is connected.
 - Telegram member login and payment and receiving wallet binding. Both stay off until the member service is configured.
 - Dark mode switch that remembers the choice in the browser and also applies to the TON Connect window.
 - Telegram's native back button for page navigation inside the Mini App.
+- Inside Telegram the profile shows the Telegram name and photo.
+- Explore tab with a banner carousel and an activity list, and two activity pages: 市场入门 (market basics) and 活动参与指南 (participation guide). Community news has no link until its address is confirmed.
+- Each coin on the market home opens its open round. The 我的资产 (my assets) card shows the connected wallet's TON and USD₮ total and 24-hour change, with balances read from TON Center. It shows dashes while the market service has no TON price. On testnet the card is marked 测试网 and its amount is not real value.
 - Version label in the profile footer and `version.json` in each build.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.
 
@@ -26,4 +29,5 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - The market home screen fills the width of screens from 391 to 600 pixels wide instead of leaving gaps at the sides.
 - All other screens and the trade sheet also fill the width of screens up to 600 pixels wide, and the price chart scales to fit. Round screen controls no longer wrap or overflow on phones narrower than 375 pixels.
 - Unknown or malformed links are checked before a screen opens.
+- Dividers in the market home list line up with the coin names.
 - Moving between screens is reported as a page view. This still needs verification on a Vercel deployment.

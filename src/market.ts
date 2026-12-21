@@ -1,4 +1,6 @@
 import type { Candle, CandleWindow } from './api/marketApi.ts'
+import type { WalletBalances } from './api/walletApi.ts'
+import { formatCents } from './amount.ts'
 
 // 行情展示用的纯函数。价格文字始终来自服务端字符串；浮点数只用于图形坐标和涨跌幅取整，不参与金额或结算。
 
@@ -84,6 +86,46 @@ export function getExtremes(candles: Candle[]) {
 /** 带 $ 的价格，与原设计一致；报价币种为 USDT。 */
 export function formatUsd(value: string | null | undefined) {
   return value == null ? '--' : `$${formatPrice(value)}`
+}
+
+/** 价格字符串（最多 18 位小数，可带负号）放大 10^18 倍。 */
+function toAtto(value: string) {
+  const [whole, fraction = ''] = value.replace('-', '').split('.')
+  const atto = BigInt(whole + fraction.padEnd(18, '0'))
+  return value.startsWith('-') ? -atto : atto
+}
+
+/** 四舍五入，正负对称。 */
+function divideRounded(value: bigint, divisor: bigint) {
+  const half = divisor / 2n
+  return value < 0n ? -((-value + half) / divisor) : (value + half) / divisor
+}
+
+/** 有符号的“分”转为两位小数，例如 -3050n → "-30.50"。 */
+function toCentsText(cents: bigint) {
+  return cents < 0n ? `-${formatCents(-cents)}` : formatCents(cents)
+}
+
+/**
+ * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串。TON 按行情接口的 TON/USDT 最新价和 24 小时涨跌额折算，
+ * USD₮ 按 1:1。全程用 bigint；持有 TON 但没有价格时返回 null，不猜。只用于展示。
+ */
+export function getWalletWorth(balances: WalletBalances, ton: { price: string | null; change: string | null } | undefined) {
+  let total = balances.usdt
+  let change: bigint | null = 0n
+  if (balances.ton > 0n) {
+    if (!ton?.price) return null
+    // nanoTON × 10^18 倍价格 → 百万分之一 USDT。
+    total += balances.ton * toAtto(ton.price) / 10n ** 21n
+    change = ton.change === null ? null : balances.ton * toAtto(ton.change) / 10n ** 21n
+  }
+  const previous = change === null ? 0n : total - change
+  return {
+    total: formatCents(divideRounded(total, 10_000n)),
+    change: change === null ? null : toCentsText(divideRounded(change, 10_000n)),
+    // 相对 24 小时前的总值；那时总值为 0 时没有百分比。
+    percent: change === null || previous <= 0n ? null : toCentsText(divideRounded(change * 10_000n, previous)),
+  }
 }
 
 /** 带符号的涨跌额，例如 +$4.80。 */

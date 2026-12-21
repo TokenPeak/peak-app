@@ -30,6 +30,14 @@
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
   --summit-to: #8066ee;
+  /* 探索横幅渐变与浅色横幅上的文字（Figma 04 探索与活动 V2，无深色画板），深浅色相同 */
+  --explore-learn-from: #2a1c62;
+  --explore-learn-to: #6044dd;
+  --explore-guide-from: #f3efff;
+  --explore-guide-to: #d5c8fc;
+  --explore-guide-ink: #141416;
+  --explore-news-from: #211c3c;
+  --explore-news-to: #49338c;
   --scrim: rgb(0 0 0 / 32%); /* 弹层遮罩 */
   --switch-on: #6750a4; /* Switch 选中变体的轨道 */
   --switch-shadow: 0 1px 3px #00000026; /* 我的页面开关滑块 */
