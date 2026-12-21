@@ -5,11 +5,12 @@ import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
-import { formatUsd } from '../market.ts'
+import { chartRanges, formatUsd } from '../market.ts'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 import { useRoundMarket } from '../useMarket.ts'
+import type { RoundMarket } from '../useMarket.ts'
 
 type Pools = { pool: string; up: [string, number]; down: [string, number] }
 type Round = Pools & { price: string; change: string; delta: string }
@@ -56,21 +57,41 @@ function Chart({ phase }: { phase: RoundPhase }) {
   )
 }
 
-function Ranges() {
-  // 仅展示设计中的时间范围控件；示例图表不随范围变化，因此不做成可操作控件。
+/** 时间范围控件。示例图表不随范围变化，没有 onSelect 时仅作展示。 */
+function Ranges({ seconds = 60, onSelect }: { seconds?: number; onSelect?: (seconds: number) => void }) {
   return (
-    <div className="ranges" aria-hidden="true">
-      <span className="ranges-track">
-        {['1分钟', '5分钟', '15分钟', '1小时', '4小时', '1天'].map((label, index) => (
-          <span key={label} className={index === 0 ? 'on' : undefined}>
-            {label}
-          </span>
-        ))}
-      </span>
-      <span className="ranges-k">
+    <div className="ranges">
+      <div className="ranges-track" role="group" aria-label="走势时间范围" aria-hidden={!onSelect}>
+        {chartRanges.map((range) => {
+          const isSelected = range.seconds === seconds
+          const className = isSelected ? 'on' : undefined
+          return onSelect ? (
+            <button key={range.label} type="button" className={className} aria-pressed={isSelected} onClick={() => onSelect(range.seconds)}>
+              {range.label}
+            </button>
+          ) : <span key={range.label} className={className}>{range.label}</span>
+        })}
+      </div>
+      <span className="ranges-k" aria-hidden="true">
         <Icon src={assets.iconCandlestick} size={17} />
       </span>
     </div>
+  )
+}
+
+/** 可下单阶段的走势图和时间范围。所选范围取不到完整数据时清空图表并说明，不用其他范围的走势代替。 */
+function LiveMarket({ market }: { market: RoundMarket }) {
+  const { selected, candles, shown, seconds, status, setSeconds } = market
+  const label = chartRanges.find((range) => range.seconds === seconds)?.label
+  const note = { loading: '', ready: '', partial: `${label}走势暂不可用，现有行情不足${label}`, failed: `${label}走势暂不可用，正在重新获取` }[status]
+  return (
+    <>
+      <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
+        <RoundChart key={selected?.code} candles={candles} seconds={shown} />
+        <p className="chart-note" role="status">{note}</p>
+      </div>
+      <Ranges seconds={seconds} onSelect={setSeconds} />
+    </>
   )
 }
 
@@ -322,7 +343,8 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const side: Side = down ? 'down' : 'up'
   const sealed = down ? sampleClosedDown : sampleClosed
   const round = open ? undefined : sealed
-  const { selected, data, candles } = useRoundMarket(pair, open)
+  const market = useRoundMarket(pair, open)
+  const { selected, data } = market
   const base = open ? selected?.base ?? '--' : 'SOL'
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
@@ -415,8 +437,12 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             )}
             {!open && <span className="price-ref">{settling ? '结束价' : '较目标价'}</span>}
           </p>
-          {open ? <RoundChart candles={candles} updatedAt={data?.updatedAt} /> : <Chart phase={phase} />}
-          <Ranges />
+          {open ? <LiveMarket market={market} /> : (
+            <>
+              <Chart phase={phase} />
+              <Ranges />
+            </>
+          )}
         </section>
       </div>
       <div className="phone-body round-body">

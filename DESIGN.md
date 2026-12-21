@@ -198,8 +198,8 @@ Text styles (`7:2`, `8:88`):
 | Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
 | Peak / Market row `7:515`, `82:1595` | `MarketRow` in `src/ui/market.tsx` | Height 64. The design shows the round change with the ↗/↘ text glyphs. The service has only a 24-hour change, so the row shows “--” without an arrow. The lists always show the design's rows; on the pair list, a pair without quotes is a static row. Divider inset 80 from the left. |
 | Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | The first pair from the market API. Price in Data/Hero with the decimals in Data/Brand. The design shows the round change as a text triangle “▲ 6.00%” followed by the amount, for example “+$30.00”, both Data/Small. Both show “--” until the service provides a round change. Without data the price is “--” too. |
-| Peak / Price chart `7:516` | `RoundChart` (open, live data); `Chart` in `RoundScreen` (sealed samples) | 350 × 210, 300-second x-axis, 5 grid lines. The open round draws only the latest minute, matching the selected “1分钟”. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line, left out of the open round until the service provides a target; the current point is an 18 px halo plus a 10 px dot. |
-| Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive. |
+| Peak / Price chart `7:516` | `RoundChart` (open, live data); `Chart` in `RoundScreen` (sealed samples) | 350 × 210, 5 grid lines. The samples keep the design's 300-second x-axis. On the open round the x-axis is the selected time range and ends at the latest candle, so the current point sits at the right edge; the time labels move with the line, and the latest one is brand colored. The y-axis follows the closes inside that range. The crosshair `75:13360` with its 6 px dot appears only while a mouse or finger is over the plot. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line, left out of the open round until the service provides a target; the current point is an 18 px halo plus a 10 px dot. |
+| Peak / Chart time filter `78:1672` | `Ranges` in `RoundScreen` (`.ranges`) | Buttons with `aria-pressed` on the open round, display only on sealed samples. The labels keep their place when the selection moves; hit areas extend to 45 px high. The candlestick button stays display only. |
 | Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
 | 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
 | Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
@@ -223,6 +223,7 @@ Text styles (`7:2`, `8:88`):
   - On a step change, focus moves to the new heading; going back to the order step focuses the amount input.
   - The copy button on the confirm step writes the full payout address to the clipboard. While copying it is disabled with `aria-busy`; success or failure is announced in a `role="status"` line.
 - Press feedback: the primary button, asset card, “最近浏览” (recently viewed) row, my-order card in a round and the rules tag scale to 0.98 when pressed. The primary button also changes to `--active`.
+- Open round chart: each new candle scrolls the line and moves the current point along it, and a range change zooms both axes. All of it uses critically damped springs (rate 4/s for scrolling, 8/s for zooming), so speed stays continuous when data arrives mid-motion. Axis labels fade over 200 ms. It stops exactly on the service data, and the price text is never animated. Under reduced motion it jumps straight there.
 - The pool bars grow in over 480 ms; the halo on the live price point breathes once every 1.8 s.
 - Under `prefers-reduced-motion: reduce`, all animations and transitions are off.
 - Automatic transitions in the prototype:
@@ -254,7 +255,7 @@ Text styles (`7:2`, `8:88`):
   - Amounts are converted from strings to integer cents (bigint) before comparison; see `src/amount.ts`.
   - The round period, fees, payout and payout address show “未知” (unknown) until a data source exists, and the copy button is disabled.
 - **Open round without a data source**: the countdown shows “--:--”; the pools, total and the five order rows show “--” and the pool bar keeps two equal parts as a placeholder next to “-- · --%”. “最近浏览” (recently viewed) shows “--/--”.
-- **Market data**: by the project owner's decision, loading, empty, failed and unconfigured requests add no message, retry button or other element. The original rows, fields and chart grid stay, with “--” or “--:--” for missing values and no price line.
+- **Market data**: by the project owner's decision, loading, empty, failed and unconfigured requests add no message, retry button or other element. The original rows, fields and chart grid stay, with “--” or “--:--” for missing values and no price line. The exception is a time range without complete data: the empty grid shows, for example, “1天走势暂不可用，现有行情不足1天” (`role="status"`), or “…暂不可用，正在重新获取” while a failed request is retried. Until a newly selected range has loaded, the chart keeps the previous one.
 - **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
 - **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page shows the shortened `sampleAddress`, labeled “示例钱包地址” (sample wallet address) for screen readers; the connect entry point is `ConnectScreen`.
 - **Wallet network** (target set by `VITE_TON_NETWORK`, see README):
@@ -313,7 +314,8 @@ Text styles (`7:2`, `8:88`):
 2. **Brand color bindings**: on the brand page only ink black is bound to a variable; the other brand colors are raw values. The symbol color `#AA9AFE` in the dark primary lockup is inferred from a screenshot.
 3. **Chart**:
    - `chart/line` `#694BE9` differs from brand `#6448E7`.
-   - The live crosshair is `#C5C0DB`, which has no variable; code uses `--iris` instead.
+   - The design shows the open round on a fixed 12:00–12:05 axis with the crosshair always visible. By the project owner's decision the axis follows the time filter and the crosshair follows the pointer.
+  - The live crosshair is `#C5C0DB`, which has no variable; code uses `--iris` instead.
    - “当前价格” (current price) is `#808080`; code uses `--hint` instead.
    - The time filter fill `#F3F3F5` and the table header `#F3F4F6` have no variables; code uses `--soft` for both.
 4. **Trade sheet**:

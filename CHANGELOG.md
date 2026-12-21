@@ -8,7 +8,7 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 
 ### Added
 
-- Live quotes on the market home, the trading pair list and the open round, including its price line. Quotes are for display only and stay off until the API origin is configured.
+- Live quotes on the market home, the trading pair list and the open round. The open round updates its price and price line every second, with time ranges from 1 minute to 1 day and a vertical line that follows the pointer. A range without complete data is shown as unavailable. Quotes are for display only and stay off until the API origin is configured.
 - Round, orders, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
 - Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network.
 - Telegram member login and payment and receiving wallet binding. Both stay off until the member service is configured.

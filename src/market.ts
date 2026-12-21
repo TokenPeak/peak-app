@@ -93,13 +93,15 @@ export function formatDelta(value: string | null | undefined) {
   return `${sign}$${formatPrice(value.replace('-', ''))}`
 }
 
-/** 原设计的走势图横轴为一轮 5 分钟。 */
-const roundSeconds = 300
-
-/** 选中的时间范围为“1分钟”：到最新 K 线为止的 1 分钟，不早于横轴起点。不依赖设备时钟。 */
-export function getMinuteWindow(updatedAt: number): CandleWindow {
-  return { from: Math.max(updatedAt - (updatedAt % roundSeconds), updatedAt - 59), to: updatedAt }
-}
+/** 本轮走势可选的展示窗口；tickSeconds 为横轴时间刻度的间隔。 */
+export const chartRanges = [
+  { label: '1分钟', seconds: 60, tickSeconds: 15 },
+  { label: '5分钟', seconds: 300, tickSeconds: 60 },
+  { label: '15分钟', seconds: 900, tickSeconds: 180 },
+  { label: '1小时', seconds: 3600, tickSeconds: 600 },
+  { label: '4小时', seconds: 14_400, tickSeconds: 3600 },
+  { label: '1天', seconds: 86_400, tickSeconds: 14_400 },
+] as const
 
 /** 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致。 */
 function getAxis(low: number, high: number) {
@@ -112,19 +114,70 @@ function getAxis(low: number, high: number) {
   }
 }
 
-/** 走势图数据：x、y 为 0 到 1 的位置，y 从上往下。candles 不能为空。 */
-export function toChart(candles: Candle[], updatedAt: number) {
-  const from = updatedAt - (updatedAt % roundSeconds)
-  const closes = candles.map(({ close }) => Number(close))
-  const { step, top, digits } = getAxis(Math.min(...closes), Math.max(...closes))
-  const points = candles.map(({ time }, index) => ({
-    x: (time - from) / roundSeconds, y: (top - closes[index]) / (4 * step),
-  }))
-  const toMinute = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-  return {
-    points,
-    yLabels: [0, 1, 2, 3, 4].map((line) => formatUsd(Math.abs(top - line * step).toFixed(digits))),
-    xLabels: [0, 1, 2, 3, 4, 5].map((minute) => toMinute.format((from + minute * 60) * 1000)),
-    minute: Math.round(points[points.length - 1].x * 5),
+const minuteFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+
+/** 横轴时间：刻度间隔不足 1 分钟时带秒。 */
+export function formatTick(time: number, tickSeconds: number) {
+  return tickSeconds < 60 ? formatTime(time) : minuteFormat.format(time * 1000)
+}
+
+export type Tick = { label: string; value: number }
+
+/** 走势图停下时的画面：窗口以最后一根 K 线为终点，纵轴按窗口内的收盘价计算。 */
+export type ChartTarget = {
+  candles: Candle[]
+  last: Candle
+  to: number
+  span: number
+  middle: number
+  height: number
+  tickSeconds: number
+  yTicks: Tick[]
+}
+
+/** candles 不能为空。 */
+export function getChartTarget(candles: Candle[], seconds: number): ChartTarget {
+  const last = candles[candles.length - 1]
+  const { from, to } = getCandleWindow(last.time, seconds)
+  let [low, high] = [Infinity, -Infinity]
+  for (let index = candles.length - 1; index >= 0 && candles[index].time >= from; index--) {
+    const close = Number(candles[index].close)
+    low = Math.min(low, close)
+    high = Math.max(high, close)
   }
+  const { step, top, digits } = getAxis(low, high)
+  return {
+    candles, last, to, span: to - from, middle: top - 2 * step, height: 4 * step,
+    tickSeconds: chartRanges.find((range) => range.seconds >= seconds)?.tickSeconds ?? seconds,
+    yTicks: [0, 1, 2, 3, 4].map((line) => {
+      const value = Number(Math.abs(top - line * step).toFixed(digits))
+      return { value, label: formatUsd(value.toFixed(digits)) }
+    }),
+  }
+}
+
+/**
+ * 展示 seconds 长的窗口时要画的 K 线。不超过 1 小时逐根绘制；更长时每段只留首、尾、最高、最低收盘价的真实数据点，外形不变。
+ * 时间段按绝对时间划分，走势滚动时取点不变。candles 不能为空。
+ */
+export function getLineCandles(candles: Candle[], seconds: number): Candle[] {
+  // 动画中右端会落后于最后一根 K 线，最多落后一个窗口，因此保留两个窗口。
+  const start = candles.findLastIndex(({ time }) => time < candles[candles.length - 1].time - 2 * seconds)
+  const visible = candles.slice(Math.max(0, start))
+  const slotSeconds = seconds / 720
+  if (slotSeconds <= 5) return visible
+
+  const kept: Candle[] = []
+  for (let first = 0; first < visible.length;) {
+    const slot = Math.floor(visible[first].time / slotSeconds)
+    let [end, low, high] = [first, first, first]
+    while (end + 1 < visible.length && Math.floor(visible[end + 1].time / slotSeconds) === slot) {
+      end++
+      if (Number(visible[end].close) < Number(visible[low].close)) low = end
+      if (Number(visible[end].close) > Number(visible[high].close)) high = end
+    }
+    kept.push(...[...new Set([first, low, high, end])].sort((a, b) => a - b).map((index) => visible[index]))
+    first = end + 1
+  }
+  return kept
 }

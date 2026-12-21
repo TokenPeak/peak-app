@@ -26,7 +26,8 @@ export type MarketResult<T> =
   | { status: 'ready'; data: T }
   | { status: 'unconfigured' | 'notFound' | 'error' }
 
-const maxCandles = 3600
+/** 接口单次最多返回的 K 线数。 */
+export const maxCandles = 3600
 
 /** 交易对代码会放进请求路径，只接受安全的短代码，例如 BTC-USDT。 */
 function isPairCode(value: unknown): value is string {

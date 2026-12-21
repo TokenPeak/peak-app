@@ -73,13 +73,15 @@ The [published OpenAPI document](https://api.tokenpeak.online/v3/api-docs) adver
 | Endpoint | Used by |
 | --- | --- |
 | `GET /api/market/pairs` | Market home and trading pair list |
-| `GET /api/market/pairs/{code}` | Open round: price |
-| `GET /api/market/pairs/{code}/candles` | Open round: price line for the latest minute |
+| `GET /api/market/pairs/{code}` | Open round: price, read every second |
+| `GET /api/market/pairs/{code}/candles` | Open round: price line for the selected time range |
 
 - Requests carry no identity, cookie or wallet data. [marketApi.ts](src/api/marketApi.ts) validates each response; [useMarket.ts](src/useMarket.ts) cancels requests that are no longer needed.
 - The OpenAPI document leaves `data` untyped. The field names, and code 40401 for an unknown pair, come from public responses observed on 2026-12-20. Ask the service owner to publish the schema. A response that does not match is shown as a failure.
-- Candles cover one second each and a request returns at most 3600, so the design's 4-hour and 1-day ranges need a coarser interval from the service. The time filter stays display only, as in the design. The chart keeps the design's 5-minute axis, which contains the pair's latest candle, and draws only the selected “1分钟”: the last 60 seconds, or less just after the axis starts.
-- Quotes load when a page opens. There is no polling, streaming or retry control. The screens keep the original rows and chart frame at all times: while loading, after a failure and for pairs the service does not offer, values show “--” without a message. Pairs outside the design's six tokens are not listed.
+- The open round reads the quote once a second while it is open, and the candles since the last one when the quote changed ([roundFeed.ts](src/roundFeed.ts)). One read ends before the next starts. A repeated or older quote changes nothing, a changed candle replaces the one for the same second, and skipped seconds keep their real spacing. On 2026-12-21 the service published a new candle about once a second, 2–4 seconds behind the clock. The market home and the pair list still load once.
+- The time filter changes only the window on the chart, which ends at the latest candle, never the polling. Candles cover one second each and a request returns at most 3600; the service ignores an `interval` parameter. Longer windows are read in pages, oldest first. A window with no candle for 10 minutes or more counts as incomplete: the chart is empty and says that the range is unavailable. On 2026-12-21 four hours were complete and one day was not. One day needs 24 pages, so a coarser interval from the service would be better.
+- The chart moves between real data only: its right edge travels along the line to the latest candle, and the axes ease to their new range ([chartMotion.ts](src/chartMotion.ts)). Lines longer than one hour draw only the first, last, highest and lowest candle of each time slot.
+- There is no streaming or retry control. The screens keep the original rows and chart frame at all times: while loading, after a failure and for pairs the service does not offer, values show “--” without a message. The only exception is an unavailable time range. Pairs outside the design's six tokens are not listed.
 - Quotes and candles are for display and never feed settlement. The service has only a 24-hour change, while the design shows the change of the round, so every change position shows “未知” or dashes. The service has no target price, so the chart has no target line. It also has no countdown, pool, order, fee, balance or browsing-history data: those positions show “未知” or dashes in the original layout, and the trade sheet cannot check the balance. Sealed rounds are still samples.
 
 ### Member login and wallet binding
@@ -241,6 +243,8 @@ src/
   apiConfig.ts        Environment and response field checks
   http.ts             Shared request options and response envelope
   market.ts           Quote formatting and chart geometry
+  roundFeed.ts        Live quote and candles of the open round
+  chartMotion.ts      Chart animation
   marketApi.ts        Public market endpoints and response validation
   useMarket.ts        Market loading, refresh and cancellation hooks
   memberApi.ts        HTTPS member and TON endpoints

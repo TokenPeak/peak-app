@@ -126,7 +126,7 @@
           if (line && (isLive ? center < line.left - 1 || center > line.right + 1 : line.width !== chart.width)) {
             failures.push(label + ' chart artwork')
           }
-          if ([...doc.querySelectorAll('.ranges-track span, .round-pair > span:nth-child(2)')].some(el => el.offsetHeight > 24)) {
+          if ([...doc.querySelectorAll('.ranges-track > *, .round-pair > span:nth-child(2)')].some(el => el.offsetHeight > 24)) {
             failures.push(label + ' wrapped chart controls')
           }
           if (find('.round-head .icon-button').offsetWidth < 44) failures.push(label + ' back target')

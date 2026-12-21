@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { afterEach, test } from 'node:test'
-import { formatDelta, formatPercent, formatPrice, formatUsd, getMinuteWindow, getTrend, toChart } from '../src/market.ts'
+import { afterEach, mock, test } from 'node:test'
+import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
+import { formatDelta, formatPercent, formatPrice, formatUsd, getChartTarget, getLineCandles, getTrend } from '../src/market.ts'
+import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadCandles, loadPair, loadPairs } from '../src/api/marketApi.ts'
 
 // Synthetic values only. Field names match the public responses observed on 2026-12-20.
@@ -23,7 +25,7 @@ function respond(data, { code = 0, status = 200 } = {}) {
     return new Response(JSON.stringify({ code, data, message: 'synthetic' }), { status })
   }
 }
-afterEach(() => { globalThis.fetch = originalFetch })
+afterEach(() => { globalThis.fetch = originalFetch; mock.timers.reset() })
 
 test('market requests are anonymous GETs to the three documented paths', async () => {
   respond([pair])
@@ -114,25 +116,192 @@ test('formatting keeps server digits and derives direction from the signed chang
   assert.deepEqual(['0.40', '-0.40', '0.00', '-0.00'].map(getTrend), ['up', 'down', 'flat', 'flat'])
 })
 
-test('the chart covers the latest minute and never starts before its 5-minute axis', () => {
-  assert.deepEqual(getMinuteWindow(1199), { from: 1140, to: 1199 })
-  assert.deepEqual(getMinuteWindow(1000), { from: 941, to: 1000 })
-  assert.deepEqual(getMinuteWindow(930), { from: 900, to: 930 })
-  assert.deepEqual(getMinuteWindow(900), { from: 900, to: 900 })
-})
+const flat = (time, close) => candle(time, close, close, close, close)
 
-test('chart labels match the grid lines and every point stays inside the plot', () => {
+test('chart labels match the grid lines and the axis covers only the closes inside the window', () => {
   const series = [['46370.00', '46391.00', '46377.00'], ['450.09', '450.14'], ['0.0000123', '0.0000129'], ['5.00'], ['0.00'], ['99.99', '100.01']]
   for (const closes of series) {
-    const candles = closes.map((close, index) => candle(900 + index * 100, close, close, close, close))
-    const { points, yLabels, xLabels } = toChart(candles, 1199)
-    assert.equal(new Set(yLabels).size, 5, yLabels.join())
-    assert.equal(xLabels.length, 6)
-    const [top, bottom] = [yLabels[0], yLabels[4]].map((label) => Number(label.replace(/[$,]/g, '')))
-    points.forEach(({ x, y }, index) => {
-      assert.ok(x >= 0 && x <= 1 && y >= -1e-9 && y <= 1 + 1e-9, closes.join())
-      assert.ok(Math.abs(top - y * (top - bottom) - Number(closes[index])) < (top - bottom) * 1e-6, yLabels.join())
+    const candles = [flat(800, '99999999'), ...closes.map((close, index) => flat(1000 + index * 10, close))]
+    const { to, span, middle, height, yTicks } = getChartTarget(candles, 60)
+    assert.deepEqual([to - span, to], [to - 59, candles.at(-1).time])
+    assert.equal(new Set(yTicks.map(({ label }) => label)).size, 5)
+    yTicks.forEach(({ label, value }, line) => {
+      assert.equal(Number(label.replace(/[$,]/g, '')), value)
+      assert.ok(Math.abs(middle + height / 2 - line * height / 4 - value) < height * 1e-6, closes.join())
     })
+    for (const close of closes) assert.ok(Math.abs(Number(close) - middle) <= height / 2 * (1 + 1e-9), closes.join())
   }
-  assert.equal(toChart([candle(1021), candle(1080)], 1080).minute, 3)
+})
+
+test('up to one hour every candle is drawn; longer lines keep real candles and their extremes', () => {
+  const candles = Array.from({ length: 14_400 }, (_, index) => flat(1_000_000 + index, String(1000 + (index * 7919) % 997)))
+  assert.deepEqual(getLineCandles(candles, 3600).slice(-3600), candles.slice(-3600))
+  const line = getLineCandles(candles, 14_400)
+  assert.ok(line.length <= 4 * 721 && line.every((item) => candles.includes(item)))
+  assert.deepEqual([line[0], line.at(-1)], [candles[0], candles.at(-1)])
+  const closes = (items) => items.map(({ close }) => Number(close))
+  assert.equal(Math.max(...closes(line)), Math.max(...closes(candles)))
+  assert.equal(Math.min(...closes(line)), Math.min(...closes(candles)))
+})
+
+test('animation moves without jumps at any frame rate and stops exactly on the service data', () => {
+  const before = getChartTarget([flat(1000, '100'), flat(1001, '101'), flat(1002, '103')], 60)
+  const targets = {
+    'next seconds': getChartTarget([...before.candles, flat(1003, '99'), flat(1006, '140')], 60),
+    'same second corrected': getChartTarget([...before.candles.slice(0, 2), flat(1002, '120')], 60),
+    'longer range': getChartTarget([flat(500, '80'), ...before.candles], 900),
+  }
+  const getDot = (frame, { candles }) => getPriceAt(candles, frame.to.value, frame.shift)
+  for (const [name, target] of Object.entries(targets)) {
+    const halves = [1 / 120, 1 / 30].map((seconds) => {
+      let [frame, half] = [makeFrame(before), null]
+      let dot = getDot(frame, before)
+      for (let time = seconds; !isSettled(frame, target); time += seconds) {
+        assert.ok(time < 5, name + ' never settled')
+        const next = stepFrame(frame, target, seconds)
+        // The largest price move here is 41, so a jump would exceed this in a single frame.
+        assert.ok(Math.abs(getDot(next, target) - dot) < 41 * 10 * seconds, name + ' price jump')
+        assert.ok(Math.abs(next.span.value - frame.span.value) < 3 * seconds * 5, name + ' zoom jump')
+        assert.ok(next.to.value >= frame.to.value, name + ' moved back')
+        ;[frame, dot] = [next, getDot(next, target)]
+        if (half === null && time > 0.4999) half = [frame.to.value, frame.span.value, frame.middle.value]
+      }
+      const { last } = target
+      assert.deepEqual([frame.to.value, dot], [last.time, Number(last.close)], name)
+      return half
+    })
+    halves[0].forEach((value, index) => assert.ok(Math.abs(value - halves[1][index]) < 0.02, name + ' depends on the frame rate'))
+  }
+  // Nothing continuous to scroll through after a long interruption.
+  assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000)
+})
+
+/** Service with one close per second from `start`, except `missing` seconds. The cursor is the latest candle. */
+function makeService({ start, cursor, missing = () => false }) {
+  const closes = new Map()
+  const service = { cursor, closes, polls: [], windows: [], hold: null, reported: null, isBroken: false }
+  const fill = () => { for (let time = start; time <= service.cursor; time++) if (!missing(time) && !closes.has(time)) closes.set(time, String(time)) }
+  const feed = makeRoundFeed(
+    async () => {
+      fill()
+      service.polls.push(Date.now())
+      const updatedAt = service.reported ?? service.cursor
+      return { status: 'ready', data: { code: 'AAA-USDT', price: closes.get(updatedAt), updatedAt } }
+    },
+    async ({ from, to }, signal) => {
+      service.windows.push([from, to])
+      if (to < service.cursor - 60) await service.hold
+      if (signal.aborted || service.isBroken) return { status: 'error' }
+      return { status: 'ready', data: [...closes].filter(([time]) => time >= from && time <= to).sort(([a], [b]) => a - b).map(([time, close]) => flat(time, close)) }
+    },
+  )
+  return Object.assign(service, { feed })
+}
+const settle = () => new Promise(setImmediate)
+async function nextSecond() {
+  mock.timers.tick(1000)
+  await settle()
+}
+const times = ({ candles }) => candles.map(({ time }) => time)
+
+test('the open round follows new seconds, keeps gaps, replaces corrections and ignores late responses', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const service = makeService({ start: 0, cursor: 100_000, missing: (time) => [100_004, 100_005].includes(time) })
+  const { feed } = service
+  const stop = feed.subscribe(() => {})
+  await settle()
+  assert.deepEqual([times(feed.getState())[0], feed.getState().pair.price], [99_941, '100000'])
+  for (const cursor of [100_001, 100_002, 100_003, 100_006]) {
+    service.cursor = cursor
+    await nextSecond()
+    const { pair: quote, candles } = feed.getState()
+    assert.deepEqual([quote.price, candles.at(-1).time, candles.at(-1).close], [String(cursor), cursor, String(cursor)])
+  }
+  assert.deepEqual(times(feed.getState()).slice(-3), [100_002, 100_003, 100_006])
+
+  const settled = feed.getState()
+  const requests = service.windows.length
+  await nextSecond()
+  assert.equal(feed.getState(), settled, 'a repeated quote changes nothing')
+  service.reported = 100_002
+  await nextSecond()
+  assert.equal(feed.getState(), settled, 'a late quote changes nothing')
+  assert.equal(service.windows.length, requests)
+
+  service.reported = null
+  service.closes.set(100_006, '7')
+  await nextSecond()
+  assert.deepEqual([feed.getState().pair.price, feed.getState().candles.at(-1).close], ['7', '7'])
+  assert.equal(feed.getState().candles.length, settled.candles.length)
+
+  // After a long pause the old candles no longer connect to the new ones.
+  service.cursor = 100_500
+  await nextSecond()
+  assert.equal(times(feed.getState())[0], 100_441)
+
+  stop()
+  const polls = service.polls.length
+  await nextSecond()
+  assert.equal(service.polls.length, polls)
+})
+
+test('ranges change only the shown window, load in pages and never the polling rate', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const service = makeService({ start: 80_000, cursor: 100_000 })
+  const { feed } = service
+  feed.subscribe(() => {})
+  await settle()
+  for (const seconds of [300, 900, 60, 14_400, 60]) {
+    service.windows.length = 0
+    feed.setRange(seconds)
+    await settle()
+    const state = feed.getState()
+    assert.deepEqual([state.shown, state.status], [seconds, 'ready'])
+    assert.ok(times(state)[0] <= service.cursor - seconds + 1)
+    assert.ok(service.windows.every(([from, to]) => to - from < 3600))
+    if (seconds === 60) assert.equal(service.windows.length, 0, 'returning needs no request')
+    service.cursor++
+    await nextSecond()
+    assert.equal(feed.getState().candles.at(-1).time, service.cursor)
+  }
+  const state = feed.getState()
+  assert.equal(new Set(times(state)).size, state.candles.length)
+  service.polls.slice(1).forEach((at, index) => assert.equal(at - service.polls[index], 1000))
+})
+
+test('a range without full coverage is unavailable, and a newer choice wins over a slow one', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const service = makeService({ start: 95_000, cursor: 100_000 })
+  const { feed } = service
+  feed.subscribe(() => {})
+  await settle()
+  for (const seconds of [14_400, 86_400]) {
+    service.windows.length = 0
+    feed.setRange(seconds)
+    await settle()
+    assert.deepEqual([feed.getState().status, feed.getState().shown], ['partial', null])
+    assert.equal(service.windows.length, 1, 'the missing start is enough to stop')
+  }
+  service.cursor = 100_001
+  await nextSecond()
+  assert.equal(feed.getState().pair.price, '100001', 'the price keeps updating')
+
+  let release
+  service.hold = new Promise((resolve) => { release = resolve })
+  feed.setRange(3600)
+  await settle()
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['loading', null])
+  feed.setRange(60)
+  release()
+  await settle()
+  assert.deepEqual([feed.getState().seconds, feed.getState().shown, feed.getState().status], [60, 60, 'ready'])
+  assert.ok(feed.getState().candles.length < 100, 'the cancelled history is not applied')
+
+  service.isBroken = true
+  feed.setRange(900)
+  await settle()
+  assert.equal(feed.getState().status, 'failed')
+  service.isBroken = false
+  await nextSecond()
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', 900])
 })

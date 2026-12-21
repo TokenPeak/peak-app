@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { marketOrigin } from './api/apiConfig.ts'
-import { getCandleWindow, getMinuteWindow } from './market.ts'
+import { getCandleWindow } from './market.ts'
 import { loadCandles, loadPair, loadPairs } from './api/marketApi.ts'
 import type { MarketResult } from './api/marketApi.ts'
+import { emptyRound, makeRoundFeed } from './roundFeed.ts'
 
 type Load<T> = (signal: AbortSignal) => Promise<MarketResult<T>>
 
@@ -47,19 +48,22 @@ export function useCandles(code: string, updatedAt: number | null, seconds: numb
   return useMarketQuery(load)
 }
 
-/** 本轮走势的行情：未指定交易对时取列表第一个，有最新 K 线时间后再读取最近 1 分钟 K 线。 */
+const stayIdle = () => () => {}
+const getEmptyRound = () => emptyRound
+
+/** 本轮走势的行情：未指定交易对时取列表第一个，停留期间每秒更新；离开页面或更换交易对后停止。 */
 export function useRoundMarket(chosen: { code: string; base: string; quote: string } | undefined, isEnabled: boolean) {
   const pairs = usePairs(isEnabled && !chosen)
   const selected = chosen ?? (pairs.result?.status === 'ready' ? pairs.result.data[0] : undefined)
   const code = selected?.code
-  const { result } = useMarketQuery(useMemo(() => (isEnabled && code
-    ? (signal: AbortSignal) => loadPair(marketOrigin, code, signal) : null), [isEnabled, code]))
-  const data = result?.status === 'ready' ? result.data : undefined
-  const updatedAt = data?.updatedAt
-  const { result: candles } = useMarketQuery(useMemo(() => (code && updatedAt
-    ? (signal: AbortSignal) => loadCandles(marketOrigin, code, getMinuteWindow(updatedAt), signal) : null),
-  [code, updatedAt]))
-  return { selected, data, candles: candles?.status === 'ready' ? candles.data : [] }
+  const [seconds, setSeconds] = useState(emptyRound.seconds)
+  const feed = useMemo(() => (isEnabled && code && marketOrigin ? makeRoundFeed(
+    (signal) => loadPair(marketOrigin, code, signal),
+    (window, signal) => loadCandles(marketOrigin, code, window, signal),
+  ) : null), [isEnabled, code])
+  const state = useSyncExternalStore(feed?.subscribe ?? stayIdle, feed?.getState ?? getEmptyRound)
+  useEffect(() => feed?.setRange(seconds), [feed, seconds])
+  return { selected, data: state.pair, candles: state.candles, shown: state.shown, status: state.status, seconds, setSeconds }
 }
 
 export type RoundMarket = ReturnType<typeof useRoundMarket>

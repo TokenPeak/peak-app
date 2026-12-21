@@ -45,7 +45,7 @@ const { MarketScreen } = await import('../src/screens/MarketScreen.tsx')
 const { PairsScreen } = await import('../src/screens/PairsScreen.tsx')
 const { RoundScreen } = await import('../src/screens/RoundScreen.tsx')
 
-const updatedAt = 1_700_003_600 // 200 s into its 5-minute axis
+const updatedAt = 1_700_003_600 // 200 s into its 5-minute round
 const btc = {
   code: 'BTC-USDT', base: 'BTC', quote: 'USDT', price: '46377.00', change: '-599.00', changePercent: '-1.2751',
   high: '46984.00', low: '46331.00', updatedAt,
@@ -57,10 +57,10 @@ const ready = (data) => ({ result: { status: 'ready', data } })
 // Loading, failure, unconfigured and empty lists must all look like the original page without values.
 const withoutData = [{ result: null }, { result: { status: 'error' } }, { result: { status: 'unconfigured' } }, ready([])]
 const addedStates = /行情同步中|行情加载失败|暂无|未启用|重试|market-status|token-letter/
-const from = updatedAt - 200
-const candles = [[141, '46370.00'], [160, '46390.00'], [200, '46377.00']]
+const from = updatedAt - 59
+const candles = [[0, '46370.00'], [19, '46390.00'], [59, '46377.00']]
   .map(([offset, close]) => ({ time: from + offset, open: close, high: close, low: close, close }))
-const live = { selected: btc, data: btc, candles }
+const live = { selected: btc, data: btc, candles, status: 'ready' }
 
 let events = []
 function setMarket(pairs, round = {}) {
@@ -68,7 +68,7 @@ function setMarket(pairs, round = {}) {
     pairs,
     round: (pair, isEnabled) => {
       events.push(['round', pair, isEnabled])
-      return { selected: pair, data: undefined, candles: [], ...round }
+      return { selected: pair, data: undefined, candles: [], shown: 60, seconds: 60, status: 'loading', setSeconds: (seconds) => events.push(seconds), ...round }
     },
   }
 }
@@ -138,14 +138,29 @@ test('the open round shows live values in the original price and chart positions
   assert.match(html, /class="price-now">\$46,377\.00</)
   assert.match(html, /<span class="pill tone-muted">--<\/span><span class="tone-muted">--<\/span>/)
   assert.match(html, /aria-label="本轮价格走势示意图"/)
-  assert.equal(html.match(/class="chart-y"/g).length, 5)
-  assert.match(html, /class="chart-line".*<polyline points="141,.* 160,.* 200,.*class="chart-cross".*class="chart-dot".*class="chart-x"/)
-  assert.equal(html.match(/<span class="tone-brand">\d\d:\d\d<\/span>/g).length, 1)
-  assert.match(html, /class="ranges" aria-hidden="true"/)
+  assert.equal(html.match(/class="chart-y chart-tick"/g).length, 5)
+  assert.match(html, /class="chart-line".*<polyline points="-59,[-\d.]+ -40,[-\d.]+ 0,0.000".*class="chart-dot"/)
+  // The hover line appears only under a pointer.
+  assert.doesNotMatch(html, /chart-cross/)
+  assert.equal(html.match(/class="chart-time tone-brand"[^>]*>\d\d:\d\d:\d\d</g).length, 1)
+  const ranges = buttons.filter((props) => 'aria-pressed' in props)
+  assert.deepEqual(ranges.map((props) => props['aria-pressed']), [true, false, false, false, false, false])
+  ranges.forEach((props) => props.onClick())
+  assert.deepEqual(events.slice(1), [60, 300, 900, 3600, 14_400, 86_400])
   assert.match(html, /目标价<\/span><b>未知<\/b>/)
   assert.doesNotMatch(html, /SOL|104\.80|\$100\.00|NaN|Infinity/)
   assert.deepEqual(click(byClass('round-pair')), [{ kind: 'pairs' }])
   assert.deepEqual(click((props) => props['aria-label'] === '返回'), ['market'])
+})
+
+test('an unavailable range says so and shows no line from another range', () => {
+  for (const [status, text] of [['partial', '1天走势暂不可用，现有行情不足1天'], ['failed', '1天走势暂不可用，正在重新获取']]) {
+    setMarket(ready([]), { ...live, seconds: 86_400, shown: null, status })
+    const html = render(RoundScreen, { phase: 'open', pair: btc })
+    assert.match(html, new RegExp(`role="status">${text}<`))
+    assert.match(html, /class="price-now">\$46,377\.00</)
+    assert.doesNotMatch(html, /chart-line|chart-dot/)
+  }
 })
 
 test('24-hour changes never stand in for the round change of the original design', () => {
@@ -196,5 +211,6 @@ test('sealed rounds keep the original SOL demo and request no market data', () =
     const html = render(RoundScreen, { phase })
     assert.equal(events[0][2], false)
     assert.match(html, /SOL \/ USDT.*\$103\.00.*\+3\.00%.*class="chart-full".*\$100\.00/)
+    assert.equal(buttons.filter((props) => 'aria-pressed' in props).length, 0)
   }
 })

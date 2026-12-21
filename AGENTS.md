@@ -66,6 +66,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Approved environments, response mappings, market origin | `src/api/apiConfig.ts` |
 | Request options and response envelope shared by all API modules | `src/api/http.ts` |
 | Public market data: requests and validation; formatting and chart geometry; React hooks | `src/api/marketApi.ts`; `src/market.ts`; `src/useMarket.ts` |
+| Open round: per-second quote and candle feed, time ranges; chart animation | `src/roundFeed.ts`; `src/chartMotion.ts` |
 | Market rows, request states, live round chart, token icons | `src/ui/market.tsx`, `src/ui/RoundChart.tsx`, `src/ui/tokens.ts` |
 | Member and TON requests, in-memory session | `src/api/memberApi.ts`, `src/memberSession.ts` |
 | TON proof validation, wallet binding state | `src/tonProof.ts`, `src/walletFlow.ts` |
@@ -120,7 +121,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 - Use the shared `Loading` status in `src/ui/chrome.tsx` and disable busy actions. Profile and binding screens must handle missing data, rejection, expiry and cancellation. After login, never show binding success based on a route.
 - The login view uses the light `--login-*` palette in either theme. Keep the blank illustration separate from the white `assets.logoMark` mask. Only the existing member session can unlock a requested route.
 - Keep login progress in a persistent status region outside the busy button. Preserve the consent description and use only confirmed policy destinations. Check both 320 × 568 and 390 × 844.
-- Motion: no animation library is installed. Use CSS transitions/animations, and turn them off or reduce them under `prefers-reduced-motion: reduce`. Do not add dependencies for motion.
+- Motion: no animation library is installed. Use CSS transitions/animations, and turn them off or reduce them under `prefers-reduced-motion: reduce`. Do not add dependencies for motion. The live round chart is the one exception: `src/chartMotion.ts` eases it frame by frame, stops when it reaches the data, and skips the motion under the same setting.
 - Copy: UI copy is written directly in Simplified Chinese, with terms consistent with existing pages (such as “付款钱包” (payment wallet), “收款钱包” (payout wallet), “连接钱包” (connect wallet)). Do not add an i18n library unless the user asks for multiple languages.
 - Keep `.phone` and the trade `.sheet` full width through 600 CSS px and centered at 390px on larger screens. Use `dock` / `PrimaryButton` for bottom actions.
 - The profile footer uses the version label injected at build time. Keep the same artifact's label when rolling back.
@@ -133,7 +134,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 - Icon-only buttons must have an `aria-label` (see `label` on `RoundButton`); decorative images use `alt=""`, meaningful images get a Chinese `alt`.
 - Mark the current item with `aria-current` (see `TabBar`); navigation regions use `<nav aria-label>`. One main `h1` per page, and heading levels do not skip.
 - New interactive styles must have a `:focus-visible` style (added to the existing focus-visible rule group in `peak.css`). Hit areas are at least 44×44px (see `.icon-button`).
-- Every data-driven or async view covers: loading, empty data, error (with a retry action), wallet not connected, and action in progress (disable the button and express it with `disabled` / `aria-busy` to prevent duplicate submission). Exception by the project owner's decision: the market list, pair list and open round add no loading, empty, error or retry elements; they keep the original layout and show “--” for missing values.
+- Every data-driven or async view covers: loading, empty data, error (with a retry action), wallet not connected, and action in progress (disable the button and express it with `disabled` / `aria-busy` to prevent duplicate submission). Exception by the project owner's decision: the market list, pair list and open round add no loading, empty, error or retry elements; they keep the original layout and show “--” for missing values. Only a selected chart range without complete data says that it is unavailable.
 - State changes (submission succeeded or failed) must be perceivable by screen readers, for example with `role="status"` or `aria-live="polite"`.
 - Text/background contrast meets at least WCAG AA.
 
