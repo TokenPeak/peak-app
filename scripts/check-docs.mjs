@@ -77,7 +77,8 @@ const changelogErrors = new Set(checkChangelog(documents.get('CHANGELOG.md'), in
 // Only a GitHub pull request run has a target branch to compare with. Other runs need no Git checkout.
 if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
   const pullRequest = readPullRequest(process.env.GITHUB_SHA)
-  for (const error of checkPullRequest({ ...pullRequest, initialVersion })) changelogErrors.add(error)
+  const target = process.env.GITHUB_BASE_REF
+  for (const error of checkPullRequest({ ...pullRequest, initialVersion, target })) changelogErrors.add(error)
   console.log(`Compared CHANGELOG.md with the target branch (${pullRequest.paths.length} changed files).`)
 }
 for (const error of changelogErrors) errors.push('CHANGELOG.md: ' + error)

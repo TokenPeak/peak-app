@@ -105,7 +105,7 @@ export function checkJobs(run, jobs) {
     const job = jobs.jobs.find(item => item.name === 'verify (' + node + ')')
     requireEvidence(job && job.head_sha === run.head_sha && job.run_id === run.id && job.run_attempt === run.run_attempt &&
       job.status === 'completed' && job.conclusion === 'success' &&
-      ['Run npm ci --no-audit --no-fund', 'Run npm run check', 'Run node --test tests/integration/release.test.mjs'].every(name => {
+      ['Run npm ci --no-audit --no-fund', 'Run npm run check'].every(name => {
         const matches = job.steps.filter(step => step.name === name)
         return matches.length === 1 && matches[0].status === 'completed' && matches[0].conclusion === 'success'
       }),

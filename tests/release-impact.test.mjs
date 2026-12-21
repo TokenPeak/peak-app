@@ -84,7 +84,7 @@ test('every script the build loads counts as published', () => {
     }
   }
   visit('vite.config.ts')
-  assert.ok(inputs.has('scripts/release.mjs'))
+  assert.ok(inputs.has('scripts/site-version.mjs'))
   for (const path of inputs) {
     assert.equal(isShippedPath(path), true, path)
     const tree = sha => [{ path, mode: '100644', type: 'blob', sha }]

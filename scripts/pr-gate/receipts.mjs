@@ -1,19 +1,16 @@
 import { readFileSync } from 'node:fs'
-import { readActionReview, requireNoApproval } from './claude-action.mjs'
-import { checkJobs, currentSnapshot, verifyInputs } from './gate.mjs'
+import { checkJobs, currentSnapshot, statusContext, verifyInputs } from './gate.mjs'
 import { verifyPage } from './main.mjs'
 import { digest } from './manifest.mjs'
 import { strictJson } from './review.mjs'
 
-// Reads what the two vendors' own GitHub Apps posted on a PR and binds it to the current
-// revision and CI attempt. GitHub names the writer, so unlike a CLI session ID this cannot be
-// claimed by another account. It is not connected to the gate and never approves: GitHub does
-// not show which base a vendor reviewed, and a change after the last read goes unseen.
+// Reads what the Codex GitHub App posted on a PR and binds it to the current revision and
+// CI attempt. GitHub names the writer, so unlike a CLI session ID this cannot be claimed by
+// another account. It is not connected to the gate and never approves: GitHub does not show
+// which base Codex reviewed, and a change after the last read goes unseen.
 const api = 'https://api.github.com/repos/TokenPeak/peak-app'
-const claudeCheck = 'Claude Code Review'
-// From GET /apps/claude, /apps/chatgpt-codex-connector and /users/chatgpt-codex-connector[bot],
-// read on 2026-12-20. Their owners are the anthropics and openai organizations.
-const claudeAppId = 1236702
+// From GET /apps/chatgpt-codex-connector and /users/chatgpt-codex-connector[bot],
+// read on 2026-12-20. Their owner is the openai organization.
 const codexAppId = 1144995
 const codexUserId = 199175422
 
@@ -26,38 +23,12 @@ function toTime(value) {
   return Date.parse(value)
 }
 
-// Format from the Claude Code docs, "Read the result from a script". Only the last line counts,
-// because the lines above can quote names from the PR.
-function countImportant(text) {
-  const [, json] = /^<!-- bughunter-severity: (\{.*\}) -->$/.exec(text.split('\n').at(-1)) ?? []
-  const counts = strictJson(json)
-  requireEvidence(Object.keys(counts).sort().join() === 'nit,normal,pre_existing' &&
-    Object.values(counts).every(count => Number.isSafeInteger(count) && count >= 0), 'Invalid severity counts')
-  return counts.normal
-}
-
-async function readClaude(pr, since, get) {
-  const { total_count: count, check_runs: checks } = await get('/commits/' + pr.head.sha +
-    '/check-runs?check_name=' + encodeURIComponent(claudeCheck) + '&filter=all&per_page=100')
-  requireEvidence(checks.length > 0 && checks.length === count, 'Missing or incomplete checks')
-  let isBlocked = false
-  let isFresh = false
-  for (const check of checks) {
-    requireEvidence(check.name === claudeCheck && check.app.id === claudeAppId && check.head_sha === pr.head.sha &&
-      check.url === api + '/check-runs/' + check.id && check.status === 'completed' &&
-      check.pull_requests.some(link => link.number === pr.number && link.head.sha === pr.head.sha &&
-        link.base.sha === pr.base.sha), 'Foreign, unfinished or unrelated check')
-    const { title, text } = check.output
-    // Both titles mean that an earlier review was kept, so this check is no review of this head.
-    if (title.startsWith('Code review not repeated')) isBlocked = true
-    else if (!title.endsWith('no new changes')) {
-      requireEvidence(title && check.conclusion === 'neutral', 'Review did not finish')
-      if (countImportant(text) > 0) isBlocked = true
-      if (toTime(check.started_at) > since && toTime(check.completed_at) >= toTime(check.started_at)) isFresh = true
-    }
-  }
-  requireEvidence(isBlocked || isFresh, 'No review since this CI attempt')
-  return isBlocked ? 'BLOCK' : 'PASS'
+// An earlier green on either SHA may still be used for a merge. Refuse to add to it.
+async function requireNoApproval(sha, get) {
+  const statuses = await get('/commits/' + sha + '/statuses?per_page=100')
+  requireEvidence(Array.isArray(statuses) && statuses.length < 100 && !statuses.hasNextPage &&
+    !statuses.some(status => status.context.toLowerCase() === statusContext.toLowerCase() &&
+      status.state === 'success'), 'Earlier approval or incomplete status history')
 }
 
 // OpenAI documents no format for a clean review. These two comments were observed on public PRs on
@@ -102,26 +73,19 @@ async function collect(target, get) {
   await verifyInputs(get, pr, target.verifyDigest)
   for (const sha of [pr.merge_commit_sha, pr.head.sha]) await requireNoApproval(sha, get)
   // The run title names the test merge, so this attempt began after that base and head were merged.
-  const since = toTime(run.run_started_at)
-  const read = reader => reader.catch(() => 'INVALID')
-  // The managed review and our own Action run are different evidence. Neither stands in for the other.
-  const [managed, action, codex] = await Promise.all([
-    read(readClaude(pr, since, get)), read(readActionReview(run, pr, target.actionDigest, get)),
-    read(readCodex(pr, run.run_started_at, get)),
-  ])
-  return { verdicts: [managed, action, codex], id: digest(JSON.stringify([pr.number, pr.head.sha, pr.base.sha, pr.merge_commit_sha,
-    run.id, run.run_attempt, jobs, managed, action, codex])) }
+  toTime(run.run_started_at)
+  const codex = await readCodex(pr, run.run_started_at, get).catch(() => 'INVALID')
+  return { codex, id: digest(JSON.stringify([pr.number, pr.head.sha, pr.base.sha, pr.merge_commit_sha,
+    run.id, run.run_attempt, jobs, codex])) }
 }
 
 // Returns fixed words only. Neither vendor text nor an error message leaves this function.
 export async function checkReceipts(findTarget, get) {
   try {
     const target = await findTarget(get)
-    const { verdicts, id } = await collect(target, get)
+    const { codex, id } = await collect(target, get)
     requireEvidence((await collect(target, get)).id === id, 'Evidence changed')
-    const [managed, action, codex] = verdicts
-    return { state: verdicts.includes('BLOCK') ? 'failure' : 'error',
-      description: 'claude-code-review ' + managed + ', claude-action ' + action + ', codex ' + codex + '. No merge approval.' }
+    return { state: codex === 'BLOCK' ? 'failure' : 'error', description: 'codex ' + codex + '. No merge approval.' }
   } catch {
     return { state: 'error', description: 'Platform evidence missing, stale or changed. No merge approval.' }
   }
@@ -136,8 +100,7 @@ export async function findRun(number, get) {
   const [run] = runs.filter(item => item.display_title === 'peak-pr-' + number + '-' + pr.merge_commit_sha)
     .sort((a, b) => b.run_number - a.run_number)
   const digestOf = path => digest(readFileSync(new URL('../../.github/' + path, import.meta.url)))
-  return { verifyRun: run.id, base: main.object.sha, verifyDigest: digestOf('workflows/verify.yml'),
-    actionDigest: digestOf('drafts/peak-claude-review.yml') }
+  return { verifyRun: run.id, base: main.object.sha, verifyDigest: digestOf('workflows/verify.yml') }
 }
 
 // The repository is public, so no credential is read or sent. Only GET requests are possible.
@@ -154,6 +117,6 @@ async function getPublic(path) {
 if (import.meta.main) {
   const { state, description } = await checkReceipts(get => findRun(process.argv[2], get), getPublic)
   console.log(state + ': ' + description)
-  // Two clean reviews are still no approval, so no caller can take this command for one.
+  // A clean review is still no approval, so no caller can take this command for one.
   process.exitCode = 1
 }

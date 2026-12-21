@@ -5,7 +5,7 @@ const impacts = ['none', 'patch', 'minor', 'major']
 // Paths that cannot change the published app. Anything unknown counts as published.
 // Scripts that vite.config.ts loads, directly or not, are build inputs. A test checks this list.
 export function isShippedPath(path) {
-  return !/^(?:[^/]+\.md|\.gitignore|\.env\.example|eslint\.config\.js|(?:\.github|\.claude|tests)\/.+|scripts\/(?!(?:version\.ts|(?:build-version|changelog|git-ledger|release|release-evidence|release-impact)\.mjs)$).+)$/.test(path)
+  return !/^(?:[^/]+\.md|\.gitignore|\.env\.example|eslint\.config\.js|(?:\.github|\.claude|tests)\/.+|scripts\/(?!(?:version\.ts|(?:build-version|changelog|git-ledger|release|release-evidence|release-impact|site-version)\.mjs)$).+)$/.test(path)
 }
 
 function shippedFiles(tree) {

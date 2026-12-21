@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react'
 import type { Connect, Plugin } from 'vite'
 import { defineConfig, loadEnv } from 'vite'
+import { readFileSync } from 'node:fs'
 import { formatVersionLabel, readVersionConfig } from './scripts/version.ts'
-import { resolveBuildVersion } from './scripts/build-version.mjs'
+import { resolveSiteVersion } from './scripts/site-version.mjs'
 
 const APP_NAME = 'Peak'
 
@@ -91,7 +92,7 @@ export default defineConfig(async ({ mode }) => {
   const networkError = getVercelNetworkError(process.env.VERCEL_ENV, env.VITE_TON_NETWORK)
   if (networkError) throw new Error(networkError)
 
-  const buildVersion = await resolveBuildVersion(readVersionConfig(), process.env)
+  const buildVersion = resolveSiteVersion(readVersionConfig(), readFileSync('CHANGELOG.md', 'utf8'), process.env)
   // 只有接入会员接口的构建才有登录数据，其余构建的 SDK 保持原样。
   const hasMemberApi = !!env.VITE_PEAK_ENV
   return {

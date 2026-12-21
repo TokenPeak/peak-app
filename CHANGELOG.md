@@ -2,7 +2,7 @@
 
 Notable changes to Peak App, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). See [how to update it](CONTRIBUTING.md#changelog).
 
-There is no numbered release yet. The deployed sites show [unnumbered preview versions](README.md#application-version).
+The newest section below `Unreleased` is the production version. See [application version](README.md#application-version).
 
 ## Unreleased
 
@@ -19,7 +19,7 @@ There is no numbered release yet. The deployed sites show [unnumbered preview ve
 
 ### Changed
 
-- **Breaking:** Numbered builds use semantic version increments and reject version ledgers in the previous format. The first production release is set to 1.0.2. Hosted `dev` and `main` builds fail until the release ledger is set up. Local builds and feature previews need no ledger.
+- **Breaking:** Production versions come from this changelog: the first release is 1.0.2 and each later one rises by the highest impact of its entries. Builds no longer read a release ledger and reject its credentials, so `dev` builds fail while the Preview setting `PEAK_LEDGER_READ_TOKEN` exists. A release needs the successful verification run of its exact commit and the Codex code review. Neither is enforced yet, so production builds check the version and then fail.
 
 ### Fixed
 

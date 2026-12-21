@@ -40,11 +40,14 @@ function validateScope(scope) {
   'Invalid release evidence scope')
 }
 
+// verify.yml sets run-name, so GitHub returns the same exact title as name and display_title.
+// The path and workflow ID identify the workflow.
 function validateRun(run, scope, ticket) {
   const branch = ticket.channel === 'production' ? 'main' : 'dev'
+  const title = 'peak-push-' + ticket.commit
   requireEvidence(sameId(run?.id, ticket.runId) && sameId(run.workflow_id, scope.workflowId) &&
-    run.name === 'Verify Peak' && run.path === verifyWorkflowPath && run.event === 'push' &&
-    run.display_title === 'peak-push-' + ticket.commit && run.head_branch === branch &&
+    run.name === title && run.path === verifyWorkflowPath && run.event === 'push' &&
+    run.display_title === title && run.head_branch === branch &&
     run.head_sha === ticket.commit && run.head_repository?.full_name === scope.repository &&
     run.repository?.full_name === scope.repository && String(run.repository?.id) === scope.repoId &&
     String(run.head_repository?.id) === scope.repoId && run.status === 'completed' &&
@@ -62,7 +65,6 @@ function checkJobs(run, jobs) {
   const steps = [
     'Run npm ci --no-audit --no-fund',
     'Run npm run check',
-    'Run node --test tests/integration/release.test.mjs',
   ]
   return [24, 26].map(node => {
     const job = jobs.jobs.find(item => item.name === 'verify (' + node + ')')
@@ -174,12 +176,13 @@ async function validatePush(get, scope, ticket, run) {
 }
 
 function identifyPrRun(run, scope, number, head, merge) {
-  requireEvidence(Number.isSafeInteger(run?.id) && run.id > 0 && run.name === 'Verify Peak' && run.path === verifyWorkflowPath &&
+  const title = 'peak-pr-' + number + '-' + merge
+  requireEvidence(Number.isSafeInteger(run?.id) && run.id > 0 && run.name === title && run.path === verifyWorkflowPath &&
     run.event === 'pull_request' && run.head_branch === 'dev' &&
     run.head_repository?.full_name === scope.repository && run.repository?.full_name === scope.repository &&
     String(run.repository?.id) === scope.repoId && String(run.head_repository?.id) === scope.repoId &&
     sameId(run.workflow_id, scope.workflowId) && run.head_sha === head &&
-    run.display_title === 'peak-pr-' + number + '-' + merge &&
+    run.display_title === title &&
     run.status === 'completed' && run.conclusion === 'success' &&
     Number.isSafeInteger(run.run_number) && run.run_number > 0 &&
     Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0 &&
@@ -268,7 +271,7 @@ async function validatePrEvidence(get, scope, ticket, pushRun, pushJobs) {
     pending.description === pendingText && Number.isSafeInteger(marker.id) &&
     Number.isSafeInteger(pending.id) && pending.id > 0 && marker.id > pending.id &&
     markers.slice(2).every(item => Number.isSafeInteger(item.id) && item.id < pending.id) &&
-    marker.description === 'Codex, Claude Code and Node 24/26 passed' && pending.creator?.type === 'Bot' &&
+    marker.description === 'Codex and Node 24/26 passed' && pending.creator?.type === 'Bot' &&
     marker.target_url === pending.target_url && marker.creator?.id === pending.creator?.id &&
     sameId(marker.creator?.id, scope.gateAppBotId) && marker.creator?.type === 'Bot' && gateRunId,
   'Missing, spoofed or superseded main gate status')

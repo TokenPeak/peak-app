@@ -36,6 +36,68 @@ test('dev requires exact successful push evidence but no production PR proof', a
   assert.match(await verifyReleaseEvidence(value.get, value.scope, value.ticket, value.run), /^[0-9a-f]{64}$/)
 })
 
+test('accepts the run-name that GitHub returns as the run name on both channels', async () => {
+  for (const channel of ['production', 'dev']) {
+    const value = fixture(channel)
+    assert.equal(value.run.name, 'peak-push-' + value.ticket.commit)
+    assert.equal(value.run.display_title, value.run.name)
+    assert.equal(value.prRun.name, 'peak-pr-7-' + evidenceIds.testMerge)
+    assert.equal(value.prRun.display_title, value.prRun.name)
+    assert.match(await verifyReleaseEvidence(value.get, value.scope, value.ticket, value.run), /^[0-9a-f]{64}$/)
+  }
+})
+
+// The same run is served by the list and by the run endpoint, so each change reaches every read.
+const pushRunFailures = {
+  'the workflow name instead of its run-name': value => { value.run.name = 'Verify Peak' },
+  'the name of another commit': value => { value.run.name = 'peak-push-' + evidenceIds.base },
+  'the title of another commit': value => { value.run.display_title = 'peak-push-' + evidenceIds.base },
+  'name and title of another commit': value => { value.run.name = value.run.display_title = 'peak-push-' + evidenceIds.base },
+  'the name of a manual run': value => { value.run.name = 'peak-workflow_dispatch-' + value.ticket.commit },
+  'name and title of a PR run': value => { value.run.name = value.run.display_title = value.prRun.display_title },
+  'another workflow ID': value => { value.run.workflow_id++ },
+  'another workflow path': value => { value.run.path = '.github/workflows/peak-p01-dev.yml' },
+  'a PR event': value => { value.run.event = 'pull_request' },
+  'a manual event': value => { value.run.event = 'workflow_dispatch' },
+  'another head commit': value => { value.run.head_sha = evidenceIds.base },
+  'the other channel branch': value => { value.run.head_branch = value.ticket.channel === 'dev' ? 'main' : 'dev' },
+  'an unfinished run': value => { value.run.status = 'in_progress' },
+  'a cancelled run': value => { value.run.conclusion = 'cancelled' },
+}
+
+for (const channel of ['production', 'dev']) {
+  for (const [name, change] of Object.entries(pushRunFailures)) {
+    test('rejects a ' + channel + ' push run with ' + name, async () => {
+      const value = fixture(channel)
+      change(value)
+      await assert.rejects(verifyReleaseEvidence(value.get, value.scope, value.ticket, value.run),
+        /^Error: Untrusted push verification run$/)
+    })
+  }
+}
+
+const prRunFailures = {
+  'the workflow name instead of its run-name': value => { value.prRun.name = 'Verify Peak' },
+  'the name of another test merge': value => { value.prRun.name = 'peak-pr-7-' + evidenceIds.base },
+  'the name of another PR': value => { value.prRun.name = 'peak-pr-8-' + evidenceIds.testMerge },
+  'the name of a push run': value => { value.prRun.name = 'peak-push-' + evidenceIds.head },
+  'another workflow ID': value => { value.prRun.workflow_id++ },
+  'another workflow path': value => { value.prRun.path = '.github/workflows/peak-p01-dev.yml' },
+  'a push event': value => { value.prRun.event = 'push' },
+  'another head commit': value => { value.prRun.head_sha = evidenceIds.base },
+  'an unfinished run': value => { value.prRun.status = 'in_progress' },
+  'a failed run': value => { value.prRun.conclusion = 'failure' },
+}
+
+for (const [name, change] of Object.entries(prRunFailures)) {
+  test('rejects a PR run with ' + name, async () => {
+    const value = fixture()
+    change(value)
+    await assert.rejects(verifyReleaseEvidence(value.get, value.scope, value.ticket, value.run),
+      /^Error: Untrusted PR verification run$/)
+  })
+}
+
 const failures = {
   'octopus final commit': value => { value.data['git/commits/' + evidenceIds.final].parents.push({ sha: evidenceIds.testMerge }) },
   'ambiguous merged PR': value => { value.data['commits/' + evidenceIds.final + '/pulls?per_page=100&page=1'].push(value.pr) },
@@ -95,8 +157,6 @@ const failures = {
   'merge happened before gate completed': value => { value.pr.merged_at = '2026-12-18T11:03:00Z' },
   'push began before merge': value => { value.run.run_started_at = '2026-12-18T11:59:00Z' },
   'unapproved gate definition': value => { value.scope.mainGateSha256 = 'f'.repeat(64) },
-  'push run from PR event': value => { value.run.event = 'pull_request' },
-  'wrong push title': value => { value.run.display_title = 'peak-push-' + evidenceIds.base },
   'failed push attempt': value => { value.data['actions/runs/61/attempts/1/jobs'].jobs[0].conclusion = 'failure' },
   'superseded push run': value => {
     const history = value.data['actions/workflows/verify.yml/runs?event=push&branch=main&head_sha=' +

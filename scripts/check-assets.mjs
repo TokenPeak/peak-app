@@ -2,7 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { formatVersionLabel, readVersionConfig } from './version.ts'
-import { resolveBuildVersion } from './build-version.mjs'
+import { resolveSiteVersion } from './site-version.mjs'
 
 const [mode, directory = 'dist'] = process.argv.slice(2)
 const built = mode === '--dist'
@@ -111,7 +111,7 @@ function checkTonManifest() {
 }
 
 async function checkVersion(modules) {
-  const expected = await resolveBuildVersion(readVersionConfig(), process.env)
+  const expected = resolveSiteVersion(readVersionConfig(), readFileSync('CHANGELOG.md', 'utf8'), process.env)
   const version = readJson(join(directory, 'version.json'))
   if (!isDeepStrictEqual(version, expected)) throw new Error('version.json does not match the build inputs')
   if (expected.binding && !readFileSync(join(directory, 'index.html'), 'utf8').includes(`name="peak-release" content="${expected.binding}"`)) {

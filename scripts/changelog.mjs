@@ -1,5 +1,6 @@
-import { isNewerVersion, parseVersion } from './version.ts'
+import { bumpVersion, isNewerVersion, parseVersion } from './version.ts'
 
+const impactOrder = ['none', 'patch', 'minor', 'major']
 const markerImpact = { Breaking: 'major', Feature: 'minor', Fix: 'patch', Internal: 'none' }
 // "Changed" does not say whether a change is compatible, so it has no level of its own.
 const groupImpact = {
@@ -37,6 +38,28 @@ export function readEntries(markdown) {
       return block.split(/^- /m).slice(1).map(text => ({ title, group, text: text.trim().replace(/\s+/g, ' ') }))
     })
   })
+}
+
+// Released sections newest first, and the entries still under Unreleased.
+export function readReleases(markdown) {
+  const entries = readEntries(markdown)
+  const sections = [...markdown.matchAll(/^## (\d+\.\d+\.\d+) - /gm)].map(([, version]) =>
+    ({ version, entries: entries.filter(entry => entry.title.startsWith(version + ' - ')) }))
+  return { sections, unreleased: entries.filter(entry => entry.title === 'Unreleased') }
+}
+
+export function getHighestImpact(entries) {
+  return impactOrder[Math.max(0, ...entries.map(entry => impactOrder.indexOf(getEntryImpact(entry))))]
+}
+
+// The first release is initialVersion as is. Each later one raises the previous by its highest impact.
+export function getExpectedVersion(previous, impact, initialVersion) {
+  if (impact === 'none') throw new Error('Internal-only or empty changes cannot make a release')
+  if (!previous) {
+    if (initialVersion === null) throw new Error('No release exists until initialVersion is set')
+    return initialVersion
+  }
+  return bumpVersion(parseVersion(previous), impact).join('.')
 }
 
 function isDate(value) {

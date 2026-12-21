@@ -18,7 +18,6 @@ function jobs(id, attempt, head) {
       status: 'completed', conclusion: 'success',
       steps: [
         'Run npm ci --no-audit --no-fund', 'Run npm run check',
-        'Run node --test tests/integration/release.test.mjs',
       ].map(name => ({ name, status: 'completed', conclusion: 'success' })),
     })),
   }
@@ -38,7 +37,8 @@ export function makePrEvidence(scope, pushRun) {
   }
   const prRun = {
     id: 31, run_number: 4, run_attempt: 2, workflow_id: Number(scope.workflowId),
-    name: 'Verify Peak', path: '.github/workflows/verify.yml',
+    // GitHub's API returns the run-name as the name, as seen on the real runs of PR #2.
+    name: 'peak-pr-7-' + ids.testMerge, path: '.github/workflows/verify.yml',
     display_title: 'peak-pr-7-' + ids.testMerge, event: 'pull_request',
     head_branch: 'dev', head_sha: ids.head, head_repository: repo, repository: repo,
     status: 'completed', conclusion: 'success',
@@ -54,7 +54,7 @@ export function makePrEvidence(scope, pushRun) {
   }
   const status = {
     id: 51, context: 'Peak / Main Gate', state: 'success', created_at: '2026-12-18T11:04:00Z',
-    description: 'Codex, Claude Code and Node 24/26 passed',
+    description: 'Codex and Node 24/26 passed',
     target_url: 'https://github.com/' + scope.repository + '/actions/runs/' + gateRun.id,
     creator: { id: Number(scope.gateAppBotId), type: 'Bot' },
   }
@@ -100,7 +100,7 @@ export function makePushRun(scope, channel = 'production') {
   const repo = { full_name: scope.repository, id: Number(scope.repoId) }
   return {
     id: channel === 'production' ? 61 : 62, run_number: 8, run_attempt: 1,
-    workflow_id: Number(scope.workflowId), name: 'Verify Peak',
+    workflow_id: Number(scope.workflowId), name: 'peak-push-' + commit,
     path: '.github/workflows/verify.yml', display_title: 'peak-push-' + commit,
     event: 'push', head_branch: branch, head_sha: commit,
     head_repository: repo, repository: repo, pull_requests: [],

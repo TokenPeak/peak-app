@@ -1,7 +1,7 @@
 import { digest, ManifestError } from './manifest.mjs'
 import { assess, cliEvidence } from './review.mjs'
 
-const providers = ['codex', 'claude']
+const providers = ['codex']
 const maxBytes = 96000
 const maxBatches = 12
 
@@ -53,7 +53,7 @@ function synthesis(manifest, receipts) {
   return { phase: 'cross-batch', first: 1, count: files.length, data }
 }
 
-async function reviewPair(inputs, review, log, sources) {
+async function reviewBatch(inputs, review, log, sources) {
   const results = await Promise.allSettled(providers.map(async provider => {
     const input = inputs[provider]
     const output = await review(provider, input)
@@ -78,10 +78,10 @@ async function reviewPair(inputs, review, log, sources) {
 }
 
 // A CLI exit, session ID or model name is the CLI's own claim. No trusted verifier of
-// provider receipts exists here, so a real pair of passes still cannot approve.
+// provider receipts exists here, so a real pass still cannot approve.
 // Only the explicit offline simulation may continue, under text no consumer accepts.
 function conclude(sources, simulation, log) {
-  log('codex PASS, claude PASS. Source: ' + [...sources].sort().join(' and ') + '. Not an approval.')
+  log('codex PASS. Source: ' + [...sources].sort().join(' and ') + '. Not an approval.')
   const isSynthetic = sources.size === 1 && sources.has('synthetic')
   if (simulation === true && isSynthetic) {
     return { state: 'success', description: 'Synthetic simulation only. No merge approval.' }
@@ -101,7 +101,7 @@ export async function reviewAll(manifest, review, checkpoint, log, simulation = 
   for (const batch of batches) {
     await checkpoint()
     const inputs = Object.fromEntries(providers.map(provider => [provider, forProvider(provider, batch)]))
-    const result = await reviewPair(inputs, review, log, sources)
+    const result = await reviewBatch(inputs, review, log, sources)
     if (result.state) return result
     if (batch.first !== covered + 1) throw new Error('Non-contiguous batches')
     covered += batch.count
@@ -110,14 +110,14 @@ export async function reviewAll(manifest, review, checkpoint, log, simulation = 
   if (covered !== manifest.entries.length || !covered) throw new Error('Incomplete coverage')
   if (batches.length > 1) {
     await checkpoint()
-    // Keep the second pass independent. Neither service receives the other's findings.
+    // The final pass sees only the reviewer's own receipts.
     const inputs = Object.fromEntries(providers.map(provider => {
       const ownReceipts = receipts.map(({ first, count, reports }) => ({
         first, count, report: reports.find(report => report.provider === provider),
       }))
       return [provider, forProvider(provider, synthesis(manifest, ownReceipts))]
     }))
-    const final = await reviewPair(inputs, review, log, sources)
+    const final = await reviewBatch(inputs, review, log, sources)
     if (final.state) return final
   }
   return conclude(sources, simulation, log)

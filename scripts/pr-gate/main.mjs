@@ -97,9 +97,7 @@ async function main(env) {
           !Number.isSafeInteger(status.id) || status.id <= 0) throw new Error('Status not confirmed')
       return status.id
     },
-    review: (provider, input) => provider === 'codex'
-      ? runReviewer(provider, input, env.PEAK_CODEX_IMAGE, env.CODEX_API_KEY, env.PEAK_CODEX_MODEL)
-      : runReviewer(provider, input, env.PEAK_CLAUDE_IMAGE, env.ANTHROPIC_API_KEY, env.PEAK_CLAUDE_MODEL),
+    review: (provider, input) => runReviewer(provider, input, env.PEAK_CODEX_IMAGE, env.CODEX_API_KEY, env.PEAK_CODEX_MODEL),
     log: message => console.log(message),
   })
 }

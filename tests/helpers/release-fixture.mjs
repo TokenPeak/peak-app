@@ -52,7 +52,7 @@ export function makeFixture() {
     const runId = String(state.runs.size + 1)
     const ref = channel === 'production' ? 'main' : 'dev'
     const run = { ...makePushRun(scope, channel), id: Number(runId), head_sha: commit,
-      head_branch: ref, display_title: 'peak-push-' + commit }
+      head_branch: ref, name: 'peak-push-' + commit, display_title: 'peak-push-' + commit }
     state.runs.set(runId, run)
     const { data, ids } = makePrEvidence(scope, run)
     // The commit also names its tree, so that each revision can have different files.

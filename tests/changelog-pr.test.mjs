@@ -116,3 +116,36 @@ test('the verification workflow runs this check with the history it needs', () =
   assert.match(workflow, /actions\/checkout@[^\n]+\n +with:\n +fetch-depth: 2\n/)
   assert.match(readFileSync('scripts/check-docs.mjs', 'utf8'), /GITHUB_EVENT_NAME === 'pull_request'/)
 })
+
+test('a published pull request into main is the release and carries the next version', () => {
+  const release = (base, next, paths = ['src/App.tsx']) =>
+    checkPullRequest({ paths, base, next, initialVersion: '1.0.2', target: 'main' })
+  const fix = ['1.0.3 - 2026-12-21', ['Fixed', 'Two']]
+  assert.deepEqual(release(live, makeChangelog(pending(), fix, first)), [])
+  // Main has no version before the first release, which is initialVersion whatever its impact.
+  assert.deepEqual(release(makeChangelog(pending()), makeChangelog(pending(), ['1.0.2 - 2026-12-20', ['Removed', 'One']])), [])
+  for (const [next, message] of [
+    [makeChangelog(pending(['Fixed', 'Two']), first), /leave Unreleased empty/],
+    [makeChangelog(pending(), ['1.0.4 - 2026-12-21', ['Fixed', 'Two']], first), /expected 1\.0\.3/],
+    [makeChangelog(pending(), ['1.0.3 - 2026-12-21', ['Added', 'Two']], first), /expected 1\.1\.0/],
+    [makeChangelog(pending(), ['1.0.3 - 2026-12-21', ['Changed', '**Internal:** Two']], first), /Internal-only/],
+    [makeChangelog(pending(), ['1.1.0 - 2026-12-22', ['Added', 'Three']], fix, first), /exactly one version/],
+    [live, /exactly one version/],
+  ]) assert.match(release(live, next).join(), message)
+  // A docs-only pull request into main releases nothing and cannot add a version.
+  assert.deepEqual(release(live, live, ['README.md']), [])
+  assert.match(release(live, makeChangelog(pending(), fix, first), ['README.md']).join(), /must be unreleased/)
+  // The build reads the changelog, so changing it is a release even without published files.
+  assert.deepEqual(release(live, makeChangelog(pending(), fix, first), ['CHANGELOG.md']), [])
+  assert.match(release(live, makeChangelog(pending(), ['1.0.2 - 2026-12-20', ['Added', 'One (#3)']]), ['CHANGELOG.md']).join(),
+    /exactly one version/)
+  // Only the new section counts: an older section can neither hide a new entry nor give one away.
+  const big = makeChangelog(pending(['Removed', 'Big']), first)
+  assert.deepEqual(release(big, makeChangelog(pending(), ['2.0.0 - 2026-12-21', ['Removed', 'Big'], ['Fixed', 'Two']], first)), [])
+  for (const next of [
+    makeChangelog(pending(), fix, ['1.0.2 - 2026-12-20', ['Added', 'One'], ['Removed', 'Big']]),
+    makeChangelog(pending(), ['1.1.0 - 2026-12-21', ['Added', 'One'], ['Fixed', 'Two']], ['1.0.2 - 2026-12-20', ['Fixed', 'Other']]),
+  ]) assert.match(release(big, next).join(), /released sections unchanged/)
+  // Pull requests into dev keep the unreleased rule.
+  assert.match(check(live, makeChangelog(pending(), fix, first)).join(), /must be unreleased/)
+})

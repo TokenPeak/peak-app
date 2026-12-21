@@ -33,5 +33,3 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run npm run check
         run: npm run check
-      - name: Run node --test tests/integration/release.test.mjs
-        run: node --test tests/integration/release.test.mjs

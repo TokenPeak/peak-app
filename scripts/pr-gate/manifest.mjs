@@ -201,7 +201,7 @@ function verifyPatch(file, before, after) {
 }
 
 // Use a closed vocabulary for this repository's public template. Unrecognized comments
-// also block. No literal template, comment, URL or arbitrary default reaches either CLI.
+// also block. No literal template, comment, URL or arbitrary default reaches the CLI.
 const guidance = new Map([
   ['# 复制为 .env 后修改。Vite 只把 VITE_ 开头的变量暴露给浏览器代码。', 'public-vite-prefix'],
   ['# 改完需要重启 dev server。', 'restart-server'],

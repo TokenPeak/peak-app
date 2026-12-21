@@ -239,7 +239,7 @@ export async function inspectVisualChanges(pr, run, pendingId, get, evidence) {
       baseTree, headTree, mergeTree, inventory }))
     const binding = provider => hash(JSON.stringify(['offline-only', provider, changeId]))
     return { state: 'blocked', changeId, inventory, frameCount, pixels,
-      bindings: { codex: binding('codex'), claude: binding('claude') } }
+      bindings: { codex: binding('codex') } }
   } catch {
     throw new Error('Visual inspection blocked')
   }
