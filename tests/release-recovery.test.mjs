@@ -330,7 +330,8 @@ test('migration blocks live claims, changed identities, reused policies, wrong o
     if (mode === 'tamper') fixture.state.ledger.events[0].version = '99.0.1'
     if (mode === 'pending') {
       const pending = { type: 'reserve', channel: 'dev', requestId: ticket.requestId + '-dev',
-        runId: '753', commit: firstCommit, evidenceDigest: 'e'.repeat(64), version: '2.4.9-dev.1' }
+        runId: '753', commit: firstCommit, evidenceDigest: 'e'.repeat(64), version: '2.4.9-dev.1',
+        impact: 'patch', baseCommit: firstCommit, replaces: null }
       fixture.state.ledger.events.push(pending)
       inputs.approval.previousBlobSha = (await fixture.snapshot()).revision
     }

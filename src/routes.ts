@@ -30,7 +30,8 @@ export type Screen =
   | { kind: 'tab'; tab: TabName }
   | { kind: Page }
   | { kind: 'order'; id: OrderId }
-  | { kind: 'round'; phase: RoundPhase }
+  // pair 为选中的交易对，不写入 hash；缺省时使用行情列表的第一个。
+  | { kind: 'round'; phase: RoundPhase; pair?: { code: string; base: string; quote: string } }
 
 export function screenId(screen: Screen) {
   if (screen.kind === 'tab') return screen.tab

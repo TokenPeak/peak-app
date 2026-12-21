@@ -1,5 +1,15 @@
+.phone,
+.sheet {
+  width: 100%;
+  max-width: 390px;
+}
+
+@media (max-width: 600px) {
+  .phone,
+  .sheet { max-width: none; }
+}
+
 .phone {
-  width: min(100%, 390px);
   min-height: 100svh;
   margin: 0 auto;
   background: var(--canvas);
@@ -409,6 +419,7 @@
 .recent:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
+.ranges-track button:focus-visible,
 .my-order:focus-visible,
 .search:focus-within,
 .amount-input:has(input:focus-visible) {
@@ -793,6 +804,9 @@
   position: absolute;
   top: 125px;
   left: 0;
+  width: 100%;
+  object-fit: cover;
+  object-position: top;
   opacity: 0.45;
 }
 
@@ -1004,6 +1018,13 @@ button.market-row:active,
 
 .round-pair .pair { margin-right: 32.5px; }
 
+@media (max-width: 374px) {
+  .round-head .icon-button { flex: none; }
+  .round-pair { width: auto; gap: 4px; }
+  .round-pair .pair { margin-right: 0; }
+  .chip { white-space: nowrap; }
+}
+
 .chip {
   position: relative;
   height: 30px;
@@ -1053,6 +1074,7 @@ button.market-row:active,
 
 .price-now {
   font: 700 36px/44px var(--manrope);
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
 }
 
@@ -1095,8 +1117,10 @@ button.market-row:active,
   font: 400 14px/21px var(--sans);
 }
 
-/* Peak / Price chart：350 × 210，300 秒横轴。 */
+/* Peak / Price chart：350 × 210。示例图为 300 秒横轴，行情图为所选时间范围。 */
 .chart {
+  /* 图线、网格和标记沿 350px 设计稿的横坐标一起缩放，文字和圆点大小保持不变。 */
+  --chart-unit: calc(100% / 350);
   position: relative;
   height: 210px;
   margin-top: 15px;
@@ -1110,8 +1134,8 @@ button.market-row:active,
 .chart > * { position: absolute; }
 
 .chart-y {
+  left: 0;
   right: 0;
-  width: 48px;
   color: var(--hint);
   font: 400 12px/16px var(--manrope);
   text-align: right;
@@ -1126,50 +1150,69 @@ button.market-row:active,
 .chart-y i {
   position: absolute;
   top: 8px;
-  right: 55px;
-  width: 291px;
+  left: calc(4 * var(--chart-unit));
+  width: calc(291 * var(--chart-unit));
   height: 1px;
   background: var(--line);
 }
 
-.chart-full { inset: 0; }
+.chart-full { inset: 0; width: 100%; }
 
 /* 已结束/已锁定走势图是双色整图、无法按变量填色。深色下约等于与白色混合 43%，
    把 #694BE9 / #8B8B96 映射到接近 chart/line、chart/target 深色值（#AA9AFE / #BABAC2）的颜色，与终点圆点同色系；属推导值。 */
 :root[data-theme='dark'] .chart-full { filter: contrast(0.39) brightness(1.44); }
 
-.chart-target {
-  top: 141.5px;
-  left: 4px;
+/* 行情刻度的纵向位置由 RoundChart 逐帧给出。 */
+.chart-y.chart-tick { top: 7px; }
+
+/* 绘图区：从第一条网格线到最后一条，横向与网格线同宽。横向滑动移动竖线，纵向仍滚动页面。 */
+.chart-plot {
+  top: 15px;
+  left: calc(4 * var(--chart-unit));
+  width: calc(291 * var(--chart-unit));
+  height: 145.2px;
+  touch-action: pan-y;
 }
 
+.chart-plot > * {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* 折线按绘图区裁切，四周留出线宽。 */
 .chart-line {
-  top: 27.87px;
-  left: 2.85px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  clip-path: inset(-2px);
+  animation: fade-in 200ms ease-out;
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .chart-cross {
-  top: 14px;
-  left: 122px;
+  inset-block: 0;
   width: 1px;
-  height: 145px;
   background: var(--iris);
 }
 
-.chart-cross::after {
-  content: '';
+.chart-cross i {
   position: absolute;
-  top: 39px;
   left: -2.5px;
   width: 6px;
   height: 6px;
+  margin-top: -3px;
   border-radius: 999px;
   background: var(--brand);
 }
 
 .chart-dot {
   top: 24px;
-  left: 169.6px;
+  left: calc(178.6 * var(--chart-unit) - 9px);
   width: 18px;
   height: 18px;
   border-radius: 999px;
@@ -1178,12 +1221,12 @@ button.market-row:active,
 
 .chart-dot.locked {
   top: 79.65px;
-  left: 274.69px;
+  left: calc(283.69 * var(--chart-unit) - 9px);
 }
 
 .chart-dot.ended {
   top: 78.5px;
-  left: 284px;
+  left: calc(293 * var(--chart-unit) - 9px);
 }
 
 .chart-dot::after {
@@ -1194,12 +1237,16 @@ button.market-row:active,
   background: var(--brand);
 }
 
-.chart.live .chart-dot { animation: halo 1.8s ease-in-out infinite; }
+.chart-plot .chart-dot {
+  left: calc(100% - 9px);
+  margin-top: -9px;
+  animation: fade-in 200ms ease-out, halo 1.8s ease-in-out infinite;
+}
 
 .chart-tag {
   top: 130px;
-  left: 295px;
-  width: 55px;
+  right: 0;
+  width: calc(55 * var(--chart-unit));
   height: 24px;
   display: grid;
   place-items: center;
@@ -1215,8 +1262,8 @@ button.market-row:active,
 
 .chart-x {
   top: 181px;
-  left: 3px;
-  width: 307px;
+  left: calc(3 * var(--chart-unit));
+  width: calc(307 * var(--chart-unit));
   display: flex;
   justify-content: space-between;
   color: var(--hint);
@@ -1225,14 +1272,44 @@ button.market-row:active,
 
 .chart.live .chart-x {
   top: 167px;
-  left: 4px;
-  width: 291px;
+  left: calc(4 * var(--chart-unit));
+  width: calc(291 * var(--chart-unit));
+}
+
+/* 随走势移动的时间刻度。 */
+.chart-time {
+  top: 167px;
+  transform: translateX(-50%);
+  color: var(--hint);
+  font: 400 12px/16px var(--manrope);
+  white-space: nowrap;
+  transition: color 200ms ease-out;
+}
+
+/* 所选时间范围不可用时的说明，居中盖在空网格上。 */
+.chart-area { position: relative; }
+
+.chart-note {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 21px;
+  white-space: nowrap;
+}
+
+.chart-note:not(:empty) {
+  padding: 2px 10px;
+  background: var(--paper);
+  animation: fade-in 200ms ease-out;
 }
 
 /* Peak / Chart time filter */
 .ranges {
   position: relative;
-  width: 339px;
+  margin-right: 11px;
   height: 26px;
 }
 
@@ -1240,12 +1317,10 @@ button.market-row:active,
   position: absolute;
   top: 1.5px;
   left: 2px;
-  width: 302px;
+  right: 35px;
   height: 23px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 14px 0 3px;
+  padding-right: 7px;
   box-sizing: border-box;
   border-radius: 12px;
   background: var(--soft);
@@ -1253,19 +1328,46 @@ button.market-row:active,
   line-height: 21px;
 }
 
-.ranges-track .on {
-  height: 20px;
+/* 各项平分空隙，切换时文字位置不变；点击区域上下扩到 44px 以上。 */
+.ranges-track > * {
+  position: relative;
+  isolation: isolate;
+  flex: 1 0 auto;
   display: grid;
   place-items: center;
-  padding: 0 4px;
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+}
+
+/* 最后一项文字最短，点击区域向右多留 9px，选中底色仍以文字居中。 */
+.ranges-track > :last-child { margin-right: -9px; padding-right: 9px; }
+
+.ranges-track button::after {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+
+.ranges-track > *::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1.5px 3px;
   border-radius: 10px;
   background: var(--paper);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
 }
+
+.ranges-track > .on::before { opacity: 1; }
+
+.ranges-track > :last-child::before { right: 12px; }
 
 .ranges-k {
   position: absolute;
   top: 0;
-  left: 313px;
+  right: 0;
   width: 26px;
   height: 26px;
   display: grid;
@@ -1274,6 +1376,10 @@ button.market-row:active,
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper);
+}
+
+@media (max-width: 359px) {
+  .ranges-track { font-size: 12px; }
 }
 
 .round-body { padding-block: 16px 10px; }
@@ -1426,6 +1532,12 @@ button.market-row:active,
   vertical-align: -1px;
 }
 
+@media (max-width: 359px) {
+  .history { padding-inline: 4px; }
+  .history th, .history td { padding-inline: 3px; }
+  .history th:first-child { width: 45%; }
+}
+
 .my-order {
   width: 100%;
   display: flex;
@@ -1503,8 +1615,6 @@ button.market-row:active,
 
 /* Peak / Trade sheet：底部弹层，原生 <dialog> 提供焦点约束与 Esc 关闭。 */
 .sheet {
-  width: min(100%, 390px);
-  max-width: 390px;
   max-height: calc(100% - 24px);
   margin: auto auto 0;
   padding: 0;

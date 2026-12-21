@@ -1,10 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { spawn, execFile } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { digest } from './manifest.mjs'
 import schema from './schema.json' with { type: 'json' }
 
-function makePrompt(provider, review) {
+export function makePrompt(provider, review) {
   const focus = provider === 'codex'
     ? 'Pay special attention to regressions, React and TypeScript behavior, CI integrity and missing tests.'
     : 'Pay special attention to wallet, network, signing, amounts, privacy and asynchronous failure states.'
@@ -33,7 +35,7 @@ function hasExactKeys(value, fields) {
 
 // JSON.parse alone discards earlier conflicting keys. After checking syntax, scan
 // tokens in the original document, including escaped spellings and nested objects.
-function strictJson(text) {
+export function strictJson(text) {
   if (typeof text !== 'string') throw new Error('Expected JSON text')
   const value = JSON.parse(text)
   const frames = []
@@ -80,7 +82,10 @@ export function assess(provider, result, review) {
   if (result.code !== 0 || result.signal !== null || result.timedOut !== false) {
     throw new Error('Reviewer process failed')
   }
-  const report = readOutput(provider, result.stdout)
+  return assessReport(readOutput(provider, result.stdout), review)
+}
+
+export function assessReport(report, review) {
   const issue = schema.properties.findings.items
   const validIndex = index => Number.isSafeInteger(index) && index >= review.first && index < review.first + review.count
   if (!hasExactKeys(report, schema.required) || report.reviewId !== review.id || report.complete !== true ||
@@ -141,17 +146,67 @@ const isolation = [
 // A working local CLI is not proof of service availability or actual model routing.
 export async function preflightReviewers(env, execute = exec) {
   const policy = reviewPolicyId(env)
-  const options = { env: { PATH: process.env.PATH }, timeout: 90000, maxBuffer: 16384 }
+  const options = { env: { PATH: process.env.PATH }, timeout: 90000, killSignal: 'SIGKILL', maxBuffer: 16384 }
   for (const [provider, image] of [['codex', env.PEAK_CODEX_IMAGE], ['claude', env.PEAK_CLAUDE_IMAGE]]) {
     await execute('docker', ['pull', '--quiet', image], options)
-    const result = await execute('docker', [...isolation, '--network=none', '--entrypoint=timeout',
-      image, '--kill-after=5s', '30s', provider, '--version'], options)
+    const container = 'peak-probe-' + randomUUID()
+    let isKilled = true
+    let result
+    try {
+      result = await execute('docker', [...isolation, '--name=' + container, '--network=none', '--entrypoint=timeout',
+        image, '--kill-after=5s', '30s', provider, '--version'], options)
+      isKilled = false
+    } finally {
+      // No proof of removal throws here, so neither review starts.
+      await removeContainer(container, isKilled, execute)
+    }
     if (!result.stdout?.trim()) throw new Error('CLI preflight failed')
   }
   return policy
 }
 
+// Results created by the pinned CLI adapter in this process. An injected, copied or
+// relabelled result is synthetic. This proves the local call path only, not that a
+// provider platform served the request: an executable named docker could be a double.
+const cliRuns = new WeakMap()
+const sessionId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+// Returns null for synthetic results. A CLI result without usable identity evidence throws.
+export function cliEvidence(provider, result, review) {
+  const call = cliRuns.get(result)
+  if (!call) return null
+  if (call.provider !== provider || call.reviewId !== review.id) throw new Error('Reviewer result mismatch')
+  const isClaude = provider === 'claude'
+  const reply = strictJson(isClaude ? result.stdout : result.stdout.trim().split('\n')[0])
+  const session = isClaude ? reply.session_id : reply.thread_id
+  if (typeof session !== 'string' || !sessionId.test(session)) throw new Error('Missing reviewer session')
+  // Codex JSON events do not name the model. Never report the requested one as confirmed.
+  if (!isClaude) return { session, model: 'unreported' }
+  if (!hasExactKeys(reply.modelUsage, [call.model])) throw new Error('Unexpected reviewer model')
+  return { session, model: call.model }
+}
+
+// Killing the docker client leaves its container running, with the provider key. Remove only the
+// container named for this call. An error from rm can mean it is already gone, so ask for proof.
+// A killed client may still have a create request in flight: then require two looks, not one.
+async function removeContainer(name, isKilled, execute = exec) {
+  const docker = async args => execute('docker', args,
+    { env: { PATH: process.env.PATH }, timeout: 5000, killSignal: 'SIGKILL', maxBuffer: 16384 })
+  let looks = 0
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await delay(500)
+    await docker(['rm', '--force', name]).catch(error => {
+      if (error.killed) throw error
+    })
+    const { stdout } = await docker(['ps', '--all', '--quiet', '--filter', 'name=' + name])
+    looks = stdout.trim() ? 0 : looks + 1
+    if (looks === (isKilled ? 2 : 1)) return
+  }
+  throw new Error('Container still present')
+}
+
 export function runReviewer(provider, review, image, key, model) {
+  const container = 'peak-review-' + randomUUID()
   if (!validKey(key) || !validTarget(provider, image, model)) {
     throw new Error('Reviewer unavailable')
   }
@@ -161,7 +216,7 @@ export function runReviewer(provider, review, image, key, model) {
   const args = [
     ...isolation, '-i', '--env=' + name,
     '--mount=type=bind,source=' + schemaFile + ',target=/schema.json,readonly',
-    '--entrypoint=timeout', image, '--kill-after=10s', '420s', provider,
+    '--name=' + container, '--entrypoint=timeout', image, '--kill-after=10s', '420s', provider,
     ...(isCodex
       ? ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '--model', model,
         '--ignore-user-config', '-c', 'features.shell_tool=false', '-c', 'web_search="disabled"',
@@ -174,25 +229,41 @@ export function runReviewer(provider, review, image, key, model) {
       env: { PATH: process.env.PATH, [name]: key }, stdio: ['pipe', 'pipe', 'ignore'],
     })
     let stdout = ''
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
+    let failure
+    let finished = false
+    const stop = reason => {
+      failure ??= reason
       child.kill('SIGKILL')
-    }, 8 * 60 * 1000)
+      child.stdout.destroy()
+    }
+    // A cancelled review ends like any other failure, so the caller stops without a verdict.
+    const cancel = () => stop('Reviewer cancelled')
+    process.on('SIGINT', cancel).on('SIGTERM', cancel)
+    const timer = setTimeout(() => stop('Reviewer timed out'), 8 * 60 * 1000)
+    async function finish(code, signal) {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      await removeContainer(container, failure !== undefined || signal !== null).catch(() => {
+        failure ??= 'Reviewer container may still be running'
+      })
+      process.off('SIGINT', cancel).off('SIGTERM', cancel)
+      if (failure) return reject(new Error(failure))
+      const result = Object.freeze({ code, signal, timedOut: false, stdout })
+      cliRuns.set(result, { provider, reviewId: review.id, model })
+      resolve(result)
+    }
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', chunk => {
       stdout += chunk
-      if (stdout.length > 512000) {
-        child.kill('SIGKILL')
-        reject(new Error('Reviewer output too large'))
-      }
+      if (stdout.length > 512000) stop('Reviewer output too large')
     })
-    child.once('error', reject)
-    child.once('close', (code, signal) => {
-      clearTimeout(timer)
-      resolve({ code, signal, timedOut, stdout })
+    child.once('error', () => {
+      stop('Reviewer could not start')
+      finish(null, null)
     })
-    child.stdin.on('error', reject)
+    child.once('close', finish)
+    child.stdin.on('error', () => stop('Reviewer input failed'))
     child.stdin.end(makePrompt(provider, review))
   })
 }

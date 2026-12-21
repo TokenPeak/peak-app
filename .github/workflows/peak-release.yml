@@ -1,4 +1,5 @@
-# Inert review draft. Do not activate before the controls in README are verified.
+# Installed but disabled: the job is skipped until the repository variable
+# PEAK_RELEASE_ENABLED is true. Do not enable it before the controls in README are verified.
 name: Peak trusted release
 on:
   workflow_run:
@@ -40,6 +41,7 @@ concurrency:
 jobs:
   coordinate:
     if: >-
+      vars.PEAK_RELEASE_ENABLED == 'true' &&
       github.ref == 'refs/heads/main' && github.ref_protected &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.event == 'push' &&

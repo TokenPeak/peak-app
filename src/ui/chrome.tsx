@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import type { Quote } from '../sample.ts'
 import { getNetworkNotice, networkLabel } from '../network.ts'
 import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
+import { getToken } from './tokens.ts'
 import { useNav } from '../nav.tsx'
 import type { TabName } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
@@ -158,24 +158,19 @@ export function NavBar({
   )
 }
 
-export type Base = 'sol' | 'btc' | 'eth' | 'ton' | 'xrp' | 'bnb'
-
-const tokenIcon: Record<Base, string> = {
-  sol: assets.tokenSol,
-  btc: assets.tokenBtc,
-  eth: assets.tokenEth,
-  ton: assets.tokenTon,
-  xrp: assets.tokenXrp,
-  bnb: assets.tokenBnb,
+/** 单个币种标志；没有设计图标时留空。 */
+export function TokenMark({ symbol, size, className }: { symbol: string; size: number; className?: string }) {
+  const token = getToken(symbol)
+  return token ? <img className={className} src={token.icon} alt="" width={size} height={size} /> : null
 }
 
 /** 交易对标志：基准币在前、USDT 在后，直径/圆心距为 24/16、34/22、44/29。 */
-export function Pair({ base = 'sol', size = 24 }: { base?: Base; size?: 24 | 34 | 44 }) {
+export function Pair({ base = 'SOL', size = 24 }: { base?: string; size?: 24 | 34 | 44 }) {
   return (
     <span className={size === 44 ? 'pair xl' : size === 34 ? 'pair lg' : 'pair'}>
       <img className="usdt" src={assets.tokenUsdt} alt="" width={size} height={size} />
       <Icon className="dot" src={assets.pairDot} size={size + 3} />
-      <img className="base" src={tokenIcon[base]} alt="" width={size} height={size} />
+      <TokenMark className="base" symbol={base} size={size} />
     </span>
   )
 }
@@ -213,33 +208,5 @@ export function Detail({ k, v, tone }: { k: string; v: string; tone?: Tone }) {
       <span className="k">{k}</span>
       <span className={['v', zh && 'zh', tone && `tone-${tone}`].filter(Boolean).join(' ')}>{v}</span>
     </div>
-  )
-}
-
-/** 报价行（Figma Peak / Market row）：pair 为交易对样式，否则为单币样式。变化用 ↗/↘ 文字符号。 */
-export function MarketRow({ quote, pair, onClick }: { quote: Quote; pair?: boolean; onClick?: () => void }) {
-  const body = (
-    <>
-      {pair ? <Pair base={quote.base} size={34} /> : <Icon src={tokenIcon[quote.base]} size={34} />}
-      <span className="quote">
-        <span>
-          <b>{pair ? `${quote.symbol} / USDT` : quote.symbol}</b>
-          <small>{quote.name}</small>
-        </span>
-        <span className="end">
-          <b>{quote.price}</b>
-          <small className={`tone-${quote.side}`}>
-            {quote.side === 'up' ? '↗' : '↘'} {quote.change}
-          </small>
-        </span>
-      </span>
-    </>
-  )
-  return onClick ? (
-    <button type="button" className="market-row" onClick={onClick}>
-      {body}
-    </button>
-  ) : (
-    <div className="market-row">{body}</div>
   )
 }

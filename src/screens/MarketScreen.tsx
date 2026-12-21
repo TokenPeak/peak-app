@@ -1,14 +1,21 @@
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { MarketRow, Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
-import { sampleQuotes } from '../sample.ts'
+import { Phone, RoundButton, TabBar } from '../ui/chrome.tsx'
+import { MarketList } from '../ui/market.tsx'
+import { formatUsd } from '../market.ts'
 import { useNav } from '../nav.tsx'
+import { usePairs } from '../useMarket.ts'
 
-const markets = [sampleQuotes.btc, sampleQuotes.eth, sampleQuotes.ton, sampleQuotes.xrp, sampleQuotes.bnb]
+const bases = ['BTC', 'ETH', 'TON', 'XRP', 'BNB']
 
 export function MarketScreen() {
   const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
+  const { result } = usePairs()
+  const pairs = result?.status === 'ready' ? result.data : []
+  // 卡片显示接口返回的第一个交易对，没有数据时保留卡片和跳转，数值显示 --。
+  const pair = pairs.at(0)
+  const [whole, fraction] = formatUsd(pair?.price).split('.')
 
   return (
     <Phone dock={<TabBar current="market" />}>
@@ -31,15 +38,17 @@ export function MarketScreen() {
         <button
           type="button"
           className="summit"
-          aria-label="SOL / USDT 本轮走势，$106.00，上涨 6.00%"
-          onClick={() => push({ kind: 'round', phase: 'open' })}
+          aria-label={pair ? `${pair.base} / ${pair.quote} 本轮走势，${formatUsd(pair.price)}，涨跌未知` : '本轮走势'}
+          onClick={() => push({ kind: 'round', phase: 'open', pair })}
         >
           <span className="summit-price">
-            $106.<span>00</span>
+            {whole}
+            {fraction !== undefined && <>.<span>{fraction}</span></>}
           </span>
           <span className="summit-change">
-            <span>▲ 6.00%</span>
-            <span>+$30.00</span>
+            {/* 这里是本轮涨跌，接口只有 24 小时涨跌，不能代替。 */}
+            <span>--</span>
+            <span>--</span>
           </span>
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
           <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
@@ -51,14 +60,7 @@ export function MarketScreen() {
             <Icon src={assets.iconCaretRight} size={14} />
           </button>
         </div>
-        <section className="card list" aria-label="市场">
-          {markets.map((quote, index) => (
-            <div key={quote.base}>
-              {index > 0 && <div className="list-divider" />}
-              <MarketRow quote={quote} onClick={openPairs} />
-            </div>
-          ))}
-        </section>
+        <MarketList label="市场" bases={bases} pairs={pairs} getAction={() => openPairs} />
       </div>
     </Phone>
   )

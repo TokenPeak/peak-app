@@ -229,7 +229,7 @@ const guidance = new Map([
   ['# VITE_ 变量会进入浏览器，禁止填写凭据、令牌、签名或会话数据。', 'member-guidance-2'],
   ['# 启用时页面来源必须与 VITE_APP_URL 完全一致，VITE_TON_NETWORK 必须与目标环境对应：', 'member-guidance-3'],
   ['#   test        https://app.tokenpeak.online  testnet  https://api.tokenpeak.online', 'member-guidance-4'],
-  ['#   production  https://app.tokenpeak.io      mainnet  接口地址待确认，确认后还要更新 src/apiConfig.ts', 'member-guidance-5'],
+  ['#   production  https://app.tokenpeak.io      mainnet  接口地址待确认，确认后还要更新 src/api/apiConfig.ts', 'member-guidance-5'],
   ['# 以下均待服务端确认，缺失时关闭对应功能。只填格式或字段名，不填实际响应。', 'member-guidance-6'],
   ['# 登录过期时间的单位：unix-seconds 或 unix-milliseconds。', 'member-guidance-7'],
   ['# /api/me 的会员标识、昵称，/api/ton/wallets 的付款、收款地址：各填两个顶层字段名，以英文逗号分隔。', 'member-guidance-8'],

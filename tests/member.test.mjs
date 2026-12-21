@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { apiConfig as memberContract } from '../src/apiConfig.ts'
-import { ping } from '../src/memberApi.ts'
+import { apiConfig as memberContract } from '../src/api/apiConfig.ts'
+import { ping } from '../src/api/memberApi.ts'
 import { initialMemberState, makeMemberSession } from '../src/memberSession.ts'
 
 const origin = 'https://api.tokenpeak.online'

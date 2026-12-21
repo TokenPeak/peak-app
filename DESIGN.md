@@ -174,7 +174,7 @@ Text styles (`7:2`, `8:88`):
 
 ## 7. Layout
 
-- Frames are 390 × 844. In code, `.phone` is `min(100%, 390px)` wide and centered, on an outer `--smoke` background.
+- Design dimensions below refer to the 390 × 844 frame. At viewport widths up to 600 CSS px, pages and trade sheets fill the available width. Wider viewports center both at 390 px on the outer `--smoke` background.
 - [Login option 1](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) uses the same light gradient in both themes. At 390 × 844 the lockup starts at (135, 168), the 299 px blank illustration at (45.5, 240), the heading at y = 550, the 358 × 52 button at (16, 664) and the terms at y = 745. The separate white mark uses the existing `logo-mark.svg` mask. Its center is (186.5, 403.732) including the stroke. The illustration and mask scale together on narrow screens.
 - The login illustration is capped at 36svh. At 320 × 568 this leaves a 204.48 px square for the artwork and keeps the 52 px button and 12/18 terms text unchanged. Allow scrolling when larger text or safe areas require more room.
 - Top bar heights:
@@ -182,11 +182,11 @@ Text styles (`7:2`, `8:88`):
   - Second-level pages `.topbar-nav` 62.
   - Orders page title bar 76.
 - Bottom actions:
-  - Top-level pages use `TabBar` (350 × 65, pill shaped).
-  - Second-level pages use `PrimaryButton` (358 × 52).
+  - Top-level pages use `TabBar` (350 × 65, pill shaped) with 20 px side insets.
+  - Second-level pages use `PrimaryButton` (358 × 52) with 16 px side insets.
   - The round screen uses two direction buttons (173 × 52 each, 12 apart).
   - Every sticky bottom area includes `env(safe-area-inset-bottom)`.
-- No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The trade preview uses samples and requests no real transaction or signature.
+- No “示例数据 · 不发起真实交易” (sample data · no real transactions) flag is shown at the top; it is not in Figma, and the project owner decided to leave it out of the static preview. The trade preview shows unknown values as “未知” and requests no real transaction or signature.
 
 ## 8. Components
 
@@ -196,10 +196,10 @@ Text styles (`7:2`, `8:88`):
 | Peak / Direction `7:512` | `.primary.up` / `.down`, `SidePill` | Arrow, text and color always appear together. |
 | Peak / Amount `7:513`, Amount input `58:883` | `.amount-input` | Three states: empty, filled, over limit. Over the limit it shows a 1 px down-colored border and the hint changes to “余额不足” (insufficient balance). |
 | Peak / Status `7:514` | `tone-*`, order states | 可下单 (open) / 已到账 (paid): wash fill. 已封盘 (sealed) / 已退款 (refunded): soft fill. 待核对 (verify) / 可补领 (claim): cream fill. 派发中 (paying): tint fill. 未押中 (lost): blush fill. |
-| Peak / Market row `7:515`, `82:1595` | `MarketRow` | Height 64. Change is shown with the ↗/↘ text glyphs. Divider inset 80 from the left. |
-| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | Price in Data/Hero with the `00` decimals in Data/Brand. The change is the text triangle “▲ 6.00%” followed by “+$30.00”, both Data/Small. |
-| Peak / Price chart `7:516` | `Chart` in `RoundScreen` | 350 × 210, 300-second x-axis, 5 grid lines. The target price is a dashed line; the current point is an 18 px halo plus a 10 px dot. |
-| Peak / Chart time filter `78:1672` | `.ranges` | Display only, not interactive (the sample chart does not change with the time range). |
+| Peak / Market row `7:515`, `82:1595` | `MarketRow` in `src/ui/market.tsx` | Height 64. The design shows the round change with the ↗/↘ text glyphs. The service has only a 24-hour change, so the row shows “--” without an arrow. The lists always show the design's rows; on the pair list, a pair without quotes is a static row. Divider inset 80 from the left. |
+| Asset card (Peak App 01 `85:16254`) | `.summit` in `MarketScreen` | The first pair from the market API. Price in Data/Hero with the decimals in Data/Brand. The design shows the round change as a text triangle “▲ 6.00%” followed by the amount, for example “+$30.00”, both Data/Small. Both show “--” until the service provides a round change. Without data the price is “--” too. |
+| Peak / Price chart `7:516` | `RoundChart` (open, live data); `Chart` in `RoundScreen` (sealed samples) | 350 × 210, 5 grid lines. The samples keep the design's 300-second x-axis. On the open round the x-axis is the selected time range and ends at the latest candle, so the current point sits at the right edge; the time labels move with the line, and the latest one is brand colored. The y-axis follows the closes inside that range. The crosshair `75:13360` with its 6 px dot appears only while a mouse or finger is over the plot. Horizontal chart coordinates scale with the plot width inside the 20 px page insets. Text and dot sizes stay fixed. The target price is a dashed line, left out of the open round until the service provides a target; the current point is an 18 px halo plus a 10 px dot. |
+| Peak / Chart time filter `78:1672` | `Ranges` in `RoundScreen` (`.ranges`) | Buttons with `aria-pressed` on the open round, display only on sealed samples. The labels keep their place when the selection moves; hit areas extend to 45 px high. The candlestick button stays display only. |
 | Peak / Tabs `7:517` | `TabBar` | Root-level navigation; forms and detail pages use their own back path. The third tab is labeled “探索” (explore) with a compass icon and opens 16. On `#/settings` no tab is selected. |
 | 深色模式 (dark mode) `134:6680` | `DarkModeSwitch` in `MeScreen` | Switches the app theme (see 9). The third settings row follows default currency with no extra divider. Moon `134:6879` occupies a 20 px slot inside a 36 px tint badge. Switch `134:6864` uses a 60 × 32 track and a 28 px white thumb inset by 2 px. |
 | Peak / Pool `7:518` | `Pool` | Shows the share of funds, not a win rate. |
@@ -223,6 +223,7 @@ Text styles (`7:2`, `8:88`):
   - On a step change, focus moves to the new heading; going back to the order step focuses the amount input.
   - The copy button on the confirm step writes the full payout address to the clipboard. While copying it is disabled with `aria-busy`; success or failure is announced in a `role="status"` line.
 - Press feedback: the primary button, asset card, “最近浏览” (recently viewed) row, my-order card in a round and the rules tag scale to 0.98 when pressed. The primary button also changes to `--active`.
+- Open round chart: each new candle scrolls the line and moves the current point along it, and a range change zooms both axes. All of it uses critically damped springs (rate 4/s for scrolling, 8/s for zooming), so speed stays continuous when data arrives mid-motion. Axis labels fade over 200 ms. It stops exactly on the service data, and the price text is never animated. Under reduced motion it jumps straight there.
 - The pool bars grow in over 480 ms; the halo on the live price point breathes once every 1.8 s.
 - Under `prefers-reduced-motion: reduce`, all animations and transitions are off.
 - Automatic transitions in the prototype:
@@ -250,9 +251,11 @@ Text styles (`7:2`, `8:88`):
 - **Round phases**: `#/round/open` (02), `closed` (07), `settling` (08), `closed-down` (33), `settling-down` (34).
 - **Amount input**:
   - Empty or 0: “核对订单” (review order) is unavailable.
-  - Above the available balance: shows “余额不足” (insufficient balance) and sets `aria-invalid`.
+  - Above the available balance: the design shows “余额不足” (insufficient balance). Not implemented, because the balance has no data source and shows “-- USDT”.
   - Amounts are converted from strings to integer cents (bigint) before comparison; see `src/amount.ts`.
-  - The sample quote covers only 100 USDT; for other amounts the fee and payout show “未知” (unknown).
+  - The round period, fees, payout and payout address show “未知” (unknown) until a data source exists, and the copy button is disabled.
+- **Open round without a data source**: the countdown shows “--:--”; the pools, total and the five order rows show “--” and the pool bar keeps two equal parts as a placeholder next to “-- · --%”. “最近浏览” (recently viewed) shows “--/--”.
+- **Market data**: by the project owner's decision, loading, empty, failed and unconfigured requests add no message, retry button or other element. The original rows, fields and chart grid stay, with “--” or “--:--” for missing values and no price line. The exception is a time range without complete data: the empty grid shows, for example, “1天走势暂不可用，现有行情不足1天” (`role="status"`), or “…暂不可用，正在重新获取” while a failed request is retried. Until a newly selected range has loaded, the chart keeps the previous one.
 - **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
 - **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page shows the shortened `sampleAddress`, labeled “示例钱包地址” (sample wallet address) for screen readers; the connect entry point is `ConnectScreen`.
 - **Wallet network** (target set by `VITE_TON_NETWORK`, see README):
@@ -260,7 +263,7 @@ Text styles (`7:2`, `8:88`):
   - Wrong or unknown network: TON Connect rejects the wallet. The connect, my-wallet and payout pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). The address falls back to `sampleAddress`.
   - Missing or invalid configuration: the notice reads “钱包网络配置缺失或无效，暂不能连接钱包。” and the connect page disables “连接钱包” and the “选择钱包” row.
   - The connect page lists the target as a “网络” (network) row, for example “TON 主网”.
-- **Not covered**: market, round and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending state (“行情同步中”, syncing market data) in the design were not exported; add them when real data is connected.
+- **Not covered**: sealed rounds and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending artwork in the design were not exported.
 - **Initial login** (only with a configured member API; otherwise the app opens without it) — The start button invokes the existing Telegram login operation once per attempt. Its accessible name stays stable while it is busy and disabled. Keep the shared `Loading` status mounted outside the button and update its text when a request starts. Announce failures above the button and keep the requested destination until the session is ready. The consent text describes the button through `aria-describedby`. Opening either document is blocked until approved destinations are available. The rules screen is a placeholder.
 - **Profile** — Both routes share one in-memory session. Use the local avatar and a wrapping nickname. The service check is independent of login.
 - **Saved wallets** — Show full raw addresses or explicit unbound states. A missing response has a retry action. No sample wallet fills a profile.
@@ -307,11 +310,12 @@ Text styles (`7:2`, `8:88`):
    - The ended and locked chart images are two-color SVGs that a mask cannot recolor. In dark mode `filter: contrast(0.39) brightness(1.44)` mixes them about 43% toward white, which renders the line `#A99AF1` and the target `#BCBCC3`, close to the dark chart/line `#AA9AFE` and chart/target `#BABAC2` and the same hue as the end dot. The earlier `brightness(1.35)` rendered the line `#8D65FF`, visibly darker than the dot. The live chart uses the exact variables.
    - The candlestick icon keeps its light up/down colors. The XRP and SOL token images have dark circles that blend into dark cards; brand assets stay unchanged.
    - The Switch tracks (`--hair` off, `--switch-on` on) and the avatar keep their values; Material's dark Switch colors are not applied.
-   - The page background outside the 390 px phone uses dark smoke `#353538`.
+   - The background outside the centered large-screen preview uses dark smoke `#353538`.
 2. **Brand color bindings**: on the brand page only ink black is bound to a variable; the other brand colors are raw values. The symbol color `#AA9AFE` in the dark primary lockup is inferred from a screenshot.
 3. **Chart**:
    - `chart/line` `#694BE9` differs from brand `#6448E7`.
-   - The live crosshair is `#C5C0DB`, which has no variable; code uses `--iris` instead.
+   - The design shows the open round on a fixed 12:00–12:05 axis with the crosshair always visible. By the project owner's decision the axis follows the time filter and the crosshair follows the pointer.
+  - The live crosshair is `#C5C0DB`, which has no variable; code uses `--iris` instead.
    - “当前价格” (current price) is `#808080`; code uses `--hint` instead.
    - The time filter fill `#F3F3F5` and the table header `#F3F4F6` have no variables; code uses `--soft` for both.
 4. **Trade sheet**:

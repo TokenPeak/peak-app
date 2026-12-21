@@ -2,10 +2,10 @@ import { useContext, useEffect, useState } from 'react'
 import { TonConnectUIContext } from '@tonconnect/ui-react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
-import { apiConfig } from './apiConfig.ts'
-import type { ApiConfig } from './apiConfig.ts'
-import { hasMemberContract } from './memberApi.ts'
-import type { WalletApi } from './memberApi.ts'
+import { apiConfig } from './api/apiConfig.ts'
+import type { ApiConfig } from './api/apiConfig.ts'
+import { hasMemberContract } from './api/memberApi.ts'
+import type { WalletApi } from './api/memberApi.ts'
 import { initialMemberState, makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
@@ -55,7 +55,7 @@ function Page({ member }: { member?: Member }) {
     case 'order':
       return <OrderScreen id={screen.id} />
     case 'round':
-      return <RoundScreen phase={screen.phase} />
+      return <RoundScreen phase={screen.phase} pair={screen.pair} />
     case 'tab':
       if (screen.tab === 'orders') return <OrdersScreen />
       if (screen.tab === 'me') return <MeScreen member={profile} />

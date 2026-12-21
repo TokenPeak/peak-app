@@ -1,6 +1,6 @@
-import { hasMemberContract, loadProfile, makeWalletApi } from './memberApi.ts'
-import type { ApiConfig } from './apiConfig.ts'
-import type { ProfileResult, WalletApi } from './memberApi.ts'
+import { hasMemberContract, loadProfile, makeWalletApi } from './api/memberApi.ts'
+import type { ApiConfig } from './api/apiConfig.ts'
+import type { ProfileResult, WalletApi } from './api/memberApi.ts'
 
 export type MemberState = ProfileResult | {
   status: 'outside' | 'unconfirmed' | 'signedOut' | 'missingLaunch' | 'loading' | 'timeout'

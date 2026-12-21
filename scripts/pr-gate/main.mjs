@@ -5,7 +5,7 @@ import { preflightReviewers, runReviewer } from './review.mjs'
 
 const repoPath = '/repos/TokenPeak/peak-app'
 
-async function request(path, token, data) {
+export async function request(path, token, data) {
   if (!token) throw new Error('Missing authorization')
   const response = await fetch('https://api.github.com' + path, {
     method: data ? 'POST' : 'GET',

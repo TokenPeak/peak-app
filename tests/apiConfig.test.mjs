@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { CHAIN } from '@tonconnect/ui-react'
-import { apiConfig, parseApiConfig } from '../src/apiConfig.ts'
+import { apiConfig, marketOrigin, parseApiConfig, parseMarketOrigin } from '../src/api/apiConfig.ts'
 
 const appOrigin = 'https://app.tokenpeak.online'
 const env = {
@@ -87,5 +87,15 @@ test('signing requires the exact configured host, a payload shape and a separate
   }
   for (const value of [undefined, '', 'token', 'authorization', 'initData', 'a.b', '__proto__']) {
     assert.equal(parse({ VITE_PEAK_PAYLOAD_FIELD: value, VITE_TON_PUBLIC_CHALLENGE: 'true' }).payloadField, null)
+  }
+})
+
+test('public quotes need only an approved origin and never cross a known app environment', () => {
+  assert.equal(marketOrigin, null)
+  const origin = env.VITE_API_ORIGIN
+  for (const page of [appOrigin, 'http://localhost:5173']) assert.equal(parseMarketOrigin(origin, page), origin)
+  assert.equal(parseMarketOrigin(origin, 'https://app.tokenpeak.io'), null)
+  for (const value of [undefined, '', 'http://api.tokenpeak.online', origin + '/', origin + '.invalid', 'https://example.invalid']) {
+    assert.equal(parseMarketOrigin(value, 'http://localhost:5173'), null)
   }
 })

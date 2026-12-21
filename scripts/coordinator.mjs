@@ -46,6 +46,19 @@ export function makeCoordinator(store, provider, request = fetch) {
     return current
   }
 
+  // Decide whether a commit needs a number, from the live release and the last candidate.
+  async function planRelease(snapshot, channel, commit) {
+    const baseCommit = snapshot.getLiveCommit()
+    const impact = await store.classify(baseCommit, commit)
+    const { last, promoted } = snapshot.channels[channel]
+    const isSame = last !== null && !await store.hasPublishedChange(last.commit, commit)
+    if (impact === 'none' || (isSame && promoted.has(last.deploymentId))) {
+      return { impact: 'none', baseCommit, replaces: null }
+    }
+    const canReplace = isSame && last.commit !== commit && (channel === 'production' || last.baseCommit === baseCommit)
+    return { impact, baseCommit, replaces: canReplace ? last.requestId : null }
+  }
+
   // An operator can inspect a dropped or replaced queue entry. This never
   // creates a reservation, synthesizes a CI run or replays a provider POST.
   async function auditQueue({ channel, commit, runId }) {
@@ -54,9 +67,11 @@ export function makeCoordinator(store, provider, request = fetch) {
     const { evidenceDigest } = await store.verifySource({ channel, commit, runId })
     const state = before.channels[channel]
     const matched = [...before.attempts.values()].filter(item => item.channel === channel && item.commit === commit).at(-1)
+    const plan = matched ? null : await planRelease(before, channel, commit)
     if ((await readSnapshot(store)).revision !== before.revision) throw new Error('Queue changed during audit')
     if (state.pending) return { status: 'blocked', operationId: state.pending.operationId }
     if (state.active) return { status: 'blocked', requestId: state.active.requestId }
+    if (plan?.impact === 'none') return { status: 'skipped', channel, commit, runId }
     if (!matched) return { status: 'missing', channel, commit, runId, evidenceDigest }
     if (matched.evidenceDigest !== evidenceDigest) throw new Error('Queued evidence differs from the recorded request')
     return { status: matched.status, requestId: matched.requestId, isLatest: state.latest === matched }
@@ -68,7 +83,15 @@ export function makeCoordinator(store, provider, request = fetch) {
     const before = await readSnapshot(store)
     await requireCurrent(before, channel)
     const { evidenceDigest } = await store.verifySource({ channel, commit, runId })
-    const reservation = { type: 'reserve', channel, commit, requestId, runId, evidenceDigest }
+    if (before.attempts.has(requestId)) {
+      throw new Error('Already reserved. Inspect the original request. Never repeat deployment creation.')
+    }
+    const plan = await planRelease(before, channel, commit)
+    if (plan.impact === 'none') {
+      if ((await readSnapshot(store)).revision !== before.revision) throw new Error('Ledger changed during classification')
+      return { status: 'skipped', requestId, commit }
+    }
+    const reservation = { type: 'reserve', channel, commit, requestId, runId, evidenceDigest, ...plan }
     const applied = await appendEvent(store, reservation)
     const snapshot = await readSnapshot(store)
     const ticket = snapshot.getTicket(requestId)

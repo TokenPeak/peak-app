@@ -12,9 +12,11 @@ function requireEvidence(condition, message) {
 
 // The reviewed Verify Peak workflow sets run-name from the event number and github.sha.
 // A PR title, a push to dev, or a workflow on another branch must never supply this proof.
+// With a run-name, GitHub's API returns that title as the run's name too. The path and the
+// workflow ID identify the workflow.
 function identifyRun(run) {
   const match = /^peak-pr-([1-9][0-9]*)-([0-9a-f]{40})$/.exec(run.display_title)
-  requireEvidence(match && run.name === 'Verify Peak' && run.event === 'pull_request' &&
+  requireEvidence(match && ['Verify Peak', run.display_title].includes(run.name) && run.event === 'pull_request' &&
     run.path === workflowPath && run.head_branch === 'dev' &&
     run.head_repository?.full_name === repository && run.repository?.full_name === repository &&
     [run.id, run.run_number, run.run_attempt, run.workflow_id, Number(match[1])].every(n => Number.isSafeInteger(n) && n > 0) &&
@@ -74,7 +76,7 @@ async function target(event, base, get, invalidate) {
   return { pr, run }
 }
 
-async function currentSnapshot(event, base, get) {
+export async function currentSnapshot(event, base, get) {
   const { pr, run } = await target(event, base, get)
   const { number, merge_commit_sha: merge } = pr
   const [main, dev, commit, workflow] = await Promise.all([
@@ -91,9 +93,10 @@ async function currentSnapshot(event, base, get) {
     run.pull_requests?.some(link => link.number === number && link.head.sha === pr.head.sha &&
       link.base.sha === base),
   'Superseded or unrelated CI attempt')
+  return pr
 }
 
-function checkJobs(run, jobs) {
+export function checkJobs(run, jobs) {
   requireEvidence(run.status === 'completed' && run.conclusion === 'success' &&
     jobs.total_count === 2 && jobs.jobs.length === 2 &&
     jobs.jobs.every(job => Number.isSafeInteger(job.id) && job.id > 0 && Array.isArray(job.steps)) &&
@@ -111,7 +114,7 @@ function checkJobs(run, jobs) {
   return jobs.jobs.map(job => [job.name, job.id]).sort()
 }
 
-async function verifyInputs(get, pr, expectedDigest) {
+export async function verifyInputs(get, pr, expectedDigest) {
   const read = async path => {
     const file = await get('/contents/' + path + '?ref=' + pr.merge_commit_sha)
     requireEvidence(file.type === 'file' && file.encoding === 'base64' && file.size > 0, 'Missing CI input')
@@ -195,7 +198,8 @@ async function hasNewerRevocation(merge, get, writer, successId) {
     ['pending', 'error', 'failure'].includes(own[0].state)
 }
 
-export async function runGate({ run, base, expectedDigest, getPolicyId, get, publish, review, log }) {
+// `simulation` is for offline tests only. The workflow entry point never sets it.
+export async function runGate({ run, base, expectedDigest, getPolicyId, get, publish, review, log, simulation }) {
   const invalidate = sha => publish(sha, 'pending', 'Checking CI ' + run.id + ', attempt ' + run.run_attempt)
   const { pr } = await target(run, base, get, invalidate)
   const merge = pr.merge_commit_sha
@@ -229,7 +233,7 @@ export async function runGate({ run, base, expectedDigest, getPolicyId, get, pub
     requireEvidence(/^[0-9a-f]{64}$/.test(policyId), 'Missing reviewer configuration')
     const evidence = { jobs, policyId, workflowDigest: expectedDigest }
     const manifest = await makeManifest(pr, run, pendingId, get, evidence)
-    decision = await reviewAll(manifest, review, checkpoint, log)
+    decision = await reviewAll(manifest, review, checkpoint, log, simulation)
     if (decision.state === 'success') {
       requireEvidence(JSON.stringify(jobs) === JSON.stringify(checkJobs(run, await loadJobs())), 'CI jobs changed')
       await requireUnused(merge, get, pendingId)

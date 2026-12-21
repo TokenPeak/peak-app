@@ -1,6 +1,6 @@
 import { WalletWrongNetworkError } from '@tonconnect/ui-react'
 import type { TonConnectUI } from '@tonconnect/ui-react'
-import type { WalletApi } from './memberApi.ts'
+import type { WalletApi } from './api/memberApi.ts'
 import { getBinding } from './tonProof.ts'
 import type { Binding, Challenge, WalletRole, Wallets } from './tonProof.ts'
 

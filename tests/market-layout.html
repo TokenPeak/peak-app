@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Mobile layout regression test</title>
+<style>iframe { display: block; border: 0; }</style>
+<!-- Start with VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev and open /tests/market-layout.html.
+     Market responses are synthetic and no request leaves the page. No wallet or Telegram startup. -->
+<pre id="results">Checking layout…</pre>
+<iframe title="App preview" width="390" height="844"></iframe>
+<script type="module">
+  import { createElement as h } from 'react'
+  import { flushSync } from 'react-dom'
+  import { createRoot } from 'react-dom/client'
+  import { TonConnectUIContext } from '@tonconnect/ui-react'
+  import App from '../src/App.tsx'
+  import { NavProvider } from '../src/NavProvider.tsx'
+  import { tabNames, pageNames, orderIds, roundPhases } from '../src/routes.ts'
+  import { LoginScreen } from '../src/screens/LoginScreen.tsx'
+  import { MemberWalletsScreen } from '../src/screens/MemberWalletsScreen.tsx'
+  import { BindWalletScreen } from '../src/screens/BindWalletScreen.tsx'
+  import base from '../src/index.css?inline'
+  import styles from '../src/ui/peak.css?inline'
+
+  // Synthetic market service. The mode selects which state the screens reach.
+  let marketMode = 'ready'
+  const now = 1_700_003_600
+  const makePair = (base, latestPrice, change, changePercent) => ({
+    code: base + '-USDT', baseSymbol: base, quoteSymbol: 'USDT', latestPrice, change, changePercent,
+    high24h: latestPrice, low24h: latestPrice, latestCandleAt: latestPrice && now,
+  })
+  const marketPairs = [
+    makePair('BTC', '1234567.89', '-12345.67', '-1.2751'), makePair('ETH', '1548.90', '0.40', '0.0258'),
+    makePair('TON', '0.0000123456', '0.00', '0.00'), makePair('XRP', null, null, null),
+  ]
+  window.fetch = async (request) => {
+    const url = new URL(request.url)
+    if (marketMode === 'loading') return new Promise(() => {})
+    if (marketMode === 'error') return new Response('{}', { status: 500 })
+    const [code, isCandles] = url.pathname.split('/').slice(4)
+    let data = marketMode === 'empty' ? [] : marketPairs
+    if (code) data = marketPairs.find(pair => pair.code === code) ?? null
+    if (isCandles) {
+      const [from, to] = ['from', 'to'].map(key => Number(url.searchParams.get(key)))
+      const candles = []
+      for (let time = from; time <= to && marketMode !== 'empty'; time += 3) {
+        const price = 1234000 + Math.round(Math.sin(time / 40) * 900)
+        candles.push({ time, open: price + '.10', high: price + 60 + '.89', low: price - 60 + '.01', close: price + (time % 2 ? 30 : -30) + '.50' })
+      }
+      data = { code, source: candles.length ? 'synthetic' : null, candles }
+    }
+    return new Response(JSON.stringify({ code: data ? 0 : 40401, data, message: 'synthetic' }))
+  }
+
+  const frame = document.querySelector('iframe')
+  const results = document.querySelector('#results')
+  window.addEventListener('error', () => { results.textContent = 'FAIL: browser error during layout checks' })
+  frame.onload = async () => {
+    const doc = frame.contentDocument
+    doc.head.appendChild(doc.createElement('style')).textContent = base + styles
+    const root = createRoot(doc.getElementById('root'))
+    const failures = []
+    const viewports = [
+      [320, 568], [359, 800], [360, 800], [374, 812], [375, 812], [390, 844], [393, 852], [412, 915],
+      [414, 896], [428, 926], [430, 932], [440, 956], [480, 960], [540, 720],
+      [600, 800], [601, 800], [768, 1024], [1280, 800],
+    ]
+    const offline = {
+      wallet: null, modal: { state: { status: 'closed' } },
+      onStatusChange: () => () => {}, onModalStateChange: () => () => {},
+    }
+    const find = selector => doc.querySelector(selector)
+    const click = selector => flushSync(() => find(selector).click())
+    let count = 0
+
+    function checkLayout(name) {
+      for (const theme of ['light', 'dark']) {
+        doc.documentElement.dataset.theme = theme
+        checkViewports(name, theme)
+      }
+    }
+
+    function checkViewports(name, theme) {
+      for (const [width, height] of viewports) {
+        frame.width = width
+        frame.height = height
+        const viewport = doc.documentElement.clientWidth
+        const expected = width <= 600 ? viewport : 390
+        const label = name + ' ' + theme + ' at ' + width + '×' + height
+        if (frame.contentWindow.innerWidth !== width) failures.push(label + ' wrong viewport')
+        function checkBox(selector, inset = 0) {
+          const box = find(selector).getBoundingClientRect()
+          if (box.width !== expected - 2 * inset || box.left !== (viewport - expected) / 2 + inset) {
+            failures.push(label + ' ' + selector + ' left=' + box.left + ' width=' + box.width)
+          }
+        }
+        checkBox('.phone')
+        if (doc.documentElement.scrollWidth > viewport) failures.push(label + ' horizontal overflow')
+        if (find('.phone-body')) {
+          const body = frame.contentWindow.getComputedStyle(find('.phone-body'))
+          if (body.paddingLeft !== '16px' || body.paddingRight !== '16px') failures.push(label + ' body padding')
+        }
+        if (name === 'market') {
+          for (const selector of ['.summit', '.summit-mesh', '.card.list', '.market-row']) checkBox(selector, 16)
+        }
+        if (find('.dock')) checkBox('.dock')
+        if (tabNames.includes(name) || name === 'settings') checkBox('.tabs', 20)
+        if (find('.phone-body > .card')) checkBox('.phone-body > .card', 16)
+        if (name === 'pairs') checkBox('.search', 16)
+        if (find('.action-dock, .login')) checkBox('.action-dock .primary, .login .primary', 16)
+        if (find('.progress')) checkBox('.progress', 16)
+        if (find('.direction-dock')) {
+          const up = find('.direction-dock .up').getBoundingClientRect()
+          const down = find('.direction-dock .down').getBoundingClientRect()
+          if (up.width !== (expected - 44) / 2 || down.left - up.right !== 12) failures.push(label + ' actions')
+        }
+        if (find('.chart-y')) {
+          checkBox('.chart', 20)
+          const chart = find('.chart').getBoundingClientRect()
+          const tag = find('.chart-tag')?.getBoundingClientRect()
+          const grid = find('.chart-y i').getBoundingClientRect()
+          const dot = find('.chart-dot')?.getBoundingClientRect()
+          const line = find('.chart-line, .chart-full')?.getBoundingClientRect()
+          const center = dot && dot.left + dot.width / 2
+          const isLive = !!find('.chart.live')
+          if (tag && (tag.right !== chart.right || Math.abs(tag.left - grid.right) > 1)) failures.push(label + ' chart axis')
+          if (line && (isLive ? center < line.left - 1 || center > line.right + 1 : line.width !== chart.width)) {
+            failures.push(label + ' chart artwork')
+          }
+          if ([...doc.querySelectorAll('.ranges-track > *, .round-pair > span:nth-child(2)')].some(el => el.offsetHeight > 24)) {
+            failures.push(label + ' wrapped chart controls')
+          }
+          if (find('.round-head .icon-button').offsetWidth < 44) failures.push(label + ' back target')
+        }
+        if (name.startsWith('sheet/')) {
+          checkBox('dialog[open]')
+          checkBox('.sheet-dock .primary', 16)
+          const content = frame.contentWindow.getComputedStyle(find('.sheet-main'))
+          if (content.paddingLeft !== '20px' || content.paddingRight !== '20px') failures.push(label + ' sheet padding')
+        }
+        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row')) {
+          if (item.scrollWidth > item.clientWidth + 1) failures.push(label + ' overflow ' + (item.className || item.tagName))
+        }
+        count++
+      }
+    }
+
+    // Simulate fresh visits to every hash using the app's real route dispatch.
+    if (import.meta.env.VITE_PEAK_ENV) {
+      results.textContent = 'Run this test with the member service disabled.'
+      return
+    }
+    if (!import.meta.env.VITE_API_ORIGIN) {
+      results.textContent = 'Set VITE_API_ORIGIN so the market screens leave the unconfigured state.'
+      return
+    }
+    const nextTask = () => new Promise(resolve => setTimeout(resolve))
+    // Rows and the chart frame are always there, so wait for a live value instead.
+    const hasQuotes = () => [...doc.querySelectorAll('.market-row .end b, .price-now')].some(el => /\d\.\d/.test(el.textContent))
+      && (!find('.chart.live') || !!find('.chart-line'))
+    async function waitForQuotes() {
+      for (let i = 0; i < 500 && !hasQuotes(); i++) await nextTask()
+      if (!hasQuotes()) failures.push(location.hash + ' never showed quotes')
+    }
+    const initial = location.hash || '#/market'
+    function render(route) {
+      history.replaceState(null, '', '#/' + route)
+      flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App, { key: route }))))
+    }
+    const routes = [
+      ...tabNames, ...pageNames,
+      ...orderIds.map(id => 'order/' + id),
+      ...roundPhases.map(phase => 'round/' + phase),
+    ]
+    for (const route of routes) {
+      render(route)
+      if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
+      checkLayout(route)
+      if (route !== 'round/open') continue
+      for (const side of ['up', 'down']) {
+        click('.direction-dock .' + side)
+        checkLayout('sheet/' + side + '/amount')
+        click('.sheet-amount .primary')
+        checkLayout('sheet/' + side + '/confirm')
+        click('.sheet-confirm .icon-button')
+        click('.sheet-amount .primary')
+        click('.sheet-confirm .primary')
+        checkLayout('sheet/' + side + '/wallet')
+        click('.sheet-wallet .primary')
+        if (find('dialog')) failures.push('Sheet did not close')
+      }
+    }
+    for (const mode of ['ready', 'loading', 'error', 'empty']) {
+      marketMode = mode
+      for (const route of ['market', 'pairs', 'round/open']) {
+        render(route)
+        if (mode === 'ready') await waitForQuotes()
+        else for (let i = 0; i < 20; i++) await nextTask()
+        if (mode !== 'ready' && hasQuotes()) failures.push(route + ' shows quotes in mode ' + mode)
+        checkLayout(route + '/' + mode)
+      }
+    }
+    marketMode = 'ready'
+    const view = { status: 'loading', role: 'payment', wallets: null }
+    const memberScreens = [
+      h(LoginScreen, { status: 'signedOut', onLogin() {} }),
+      h(MemberWalletsScreen, { view }),
+      h(BindWalletScreen, { view }),
+    ]
+    for (const screen of memberScreens) {
+      flushSync(() => root.render(h(NavProvider, null, screen)))
+      checkLayout(screen.type.name)
+    }
+    history.replaceState(null, '', initial)
+    doc.documentElement.dataset.theme = 'light'
+    frame.width = innerWidth <= 600 ? innerWidth : 390
+    frame.height = innerWidth <= 600 ? innerHeight : 844
+    flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App))))
+    results.textContent = failures.length ? failures.join('\n') : 'PASS: ' + count + ' layouts'
+  }
+  frame.srcdoc = '<!doctype html><html lang="zh-CN"><div id="root"></div>'
+</script>
+</html>
