@@ -6,7 +6,7 @@ import { RoundChart } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { chartRanges, formatDelta, formatUsd, getTrend, trendTone } from '../market.ts'
-import { Change } from '../ui/market.tsx'
+import { Change, Ticker } from '../ui/market.tsx'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
@@ -15,6 +15,28 @@ import type { RoundMarket } from '../useMarket.ts'
 
 // 本轮走势的涨跌用箭头图标，不用文字箭头。
 const noMark = { up: '', down: '', flat: '', unknown: '' }
+
+const roundSeconds = 300
+
+/**
+ * 距本轮封盘的 mm:ss，每秒更新。ponytail: 接口没有轮期，按项目负责人 2026-12-22 的决定用本机时钟、
+ * 每到整 5 分钟封盘；接口提供轮期后改用它。
+ */
+function useCloseCountdown(isEnabled: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!isEnabled) return
+    let timer = 0
+    const tick = () => {
+      setNow(Date.now())
+      timer = window.setTimeout(tick, 1000 - (Date.now() % 1000))
+    }
+    timer = window.setTimeout(tick, 1000 - (Date.now() % 1000))
+    return () => window.clearTimeout(timer)
+  }, [isEnabled])
+  const left = roundSeconds - (Math.floor(now / 1000) % roundSeconds)
+  return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`
+}
 
 type Pools = { pool: string; up: [string, number]; down: [string, number] }
 type Round = Pools & { price: string; change: string; delta: string }
@@ -146,10 +168,11 @@ function PayoutAddress() {
 }
 
 /** base、quoteSymbol 为当前行情的交易对。 */
-function TradeSheet({ side, base, quoteSymbol, onClose }: {
+function TradeSheet({ side, base, quoteSymbol, closesIn, onClose }: {
   side: Side
   base: string
   quoteSymbol: string
+  closesIn: string
   onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -206,7 +229,7 @@ function TradeSheet({ side, base, quoteSymbol, onClose }: {
             <div className="sheet-main">
               <p className="sheet-line">
                 <span>下单金额</span>
-                <span className="tone-brand">--:-- 后封盘</span>
+                <span className="tone-brand">{closesIn} 后封盘</span>
               </p>
               <label className="amount-input">
                 <input
@@ -350,6 +373,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const market = useRoundMarket(pair, open)
   const { selected, data } = market
   const tone = trendTone[getTrend(data?.change ?? null)]
+  const closesIn = useCloseCountdown(open)
   const base = open ? selected?.base ?? '--' : 'SOL'
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
@@ -389,10 +413,9 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   return (
     <Phone dock={dock}>
       <div className={open ? 'round-panel' : 'round-panel sealed'}>
-        <header className="round-head">
-          {isNativeBack ? (
-            <div className="icon-button" />
-          ) : (
+        {/* Telegram 原生返回接管时没有页面返回键：交易对图标移到左侧，名称居中（native-back）。 */}
+        <header className={isNativeBack ? 'round-head native-back' : 'round-head'}>
+          {!isNativeBack && (
             <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>
               <Icon src={assets.iconArrowLeft} size={20} />
             </button>
@@ -400,10 +423,12 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           <h1 className="round-title">
             <button type="button" className="round-pair" onClick={() => push({ kind: 'pairs' })}>
               <Pair base={base} size={34} />
-              <span>
-                {base} / {quoteSymbol}<span className="sr-only">，切换交易对</span>
+              <span className="round-name">
+                <span>
+                  {base} / {quoteSymbol}<span className="sr-only">，切换交易对</span>
+                </span>
+                <Icon src={assets.iconCaretDown} size={16} />
               </span>
-              <Icon src={assets.iconCaretDown} size={16} />
             </button>
           </h1>
           <button type="button" className="chip" onClick={() => push({ kind: 'rules' })}>
@@ -416,12 +441,12 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
         <section className="price">
           <p className="price-label">当前价格</p>
           <p className="price-row">
-            <span className="price-now">{open ? formatUsd(data?.price) : sealed.price}</span>
+            <span className="price-now">{open ? <Ticker text={formatUsd(data?.price)} /> : sealed.price}</span>
             {open && (
               <span className="countdown">
                 <Icon src={assets.iconHourglass} size={16} />
                 <span className="sr-only">距封盘</span>
-                --:--
+                {closesIn}
               </span>
             )}
           </p>
@@ -433,7 +458,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
                   {tone !== 'muted' && <Icon src={tone === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={12} />}
                   {data ? <Change pair={data} mark={noMark} /> : '--'}
                 </span>
-                <span className={`tone-${tone}`}>{formatDelta(data?.change)}</span>
+                <span className={`tone-${tone}`}><Ticker text={formatDelta(data?.change)} /></span>
               </>
             ) : (
               <>
@@ -513,7 +538,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </button>
         )}
       </div>
-      {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} onClose={() => setSheet(null)} />}
+      {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} closesIn={closesIn} onClose={() => setSheet(null)} />}
     </Phone>
   )
 }

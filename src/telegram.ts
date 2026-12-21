@@ -20,17 +20,17 @@ declare global {
         platform?: string
         isVersionAtLeast?: (version: string) => boolean
         BackButton?: TelegramBackButton
+        disableVerticalSwipes?: () => void
         initDataUnsafe?: { user?: Record<string, unknown> }
       }
     }
   }
 }
 
-// 普通浏览器里脚本也会定义 WebApp，但 platform 为 'unknown'，此时不用原生按钮。
-function nativeBackButton() {
+// 普通浏览器里脚本也会定义 WebApp，但 platform 为 'unknown'，此时不算在 Telegram 内。
+function getTelegramApp() {
   const app = window.Telegram?.WebApp
-  if (!app || !app.platform || app.platform === 'unknown' || typeof app.isVersionAtLeast !== 'function') return null
-  return app.isVersionAtLeast('6.1') ? (app.BackButton ?? null) : null
+  return app?.platform && app.platform !== 'unknown' && typeof app.isVersionAtLeast === 'function' ? app : null
 }
 
 let button: TelegramBackButton | null = null
@@ -59,7 +59,11 @@ function loadScript(timeout: number) {
  */
 export async function startTelegram(timeout = telegramTimeout) {
   await loadScript(timeout)
-  button = nativeBackButton()
+  const app = getTelegramApp()
+  // 内容滚到顶后继续下拉时不再收起 Mini App（Bot API 7.7+）；拖动 Telegram 顶栏仍可收起或关闭。
+  // https://core.telegram.org/bots/webapps#initializing-mini-apps
+  if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.()
+  button = app?.isVersionAtLeast?.('6.1') ? (app.BackButton ?? null) : null
   if (!button) return
   button.onClick(() => handlers[handlers.length - 1]?.())
   sync()

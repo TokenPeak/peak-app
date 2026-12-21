@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { formatPercent, formatPrice, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
@@ -9,6 +10,37 @@ import { getToken } from './tokens.ts'
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
 const trendLabel: Record<Trend, string> = { up: '上涨', down: '下跌', flat: '持平', unknown: '涨跌' }
 
+const toNumber = (text: string) => Number(text.replace(/[^\d.-]/g, ''))
+
+/**
+ * 数值文字变化时只让变了的字符滚入：数值变大从下方、变小从上方，其余字符不动。按从右往左的位置比较，
+ * 位数变化时小数点仍对齐。不是数值（如 --）时直接显示文字。读屏只读完整文字。系统要求减少动态效果时不滚动。
+ */
+export function Ticker({ text }: { text: string }) {
+  const [shown, setShown] = useState({ text, previous: text })
+  if (shown.text !== text) setShown({ text, previous: shown.text })
+  if (!text || Number.isNaN(toNumber(text))) return text
+  const { previous } = shown
+  const isChanging = previous !== text && !Number.isNaN(toNumber(previous))
+  const direction = toNumber(text) < toNumber(previous) ? 'ticker-down' : 'ticker-up'
+  const offset = previous.length - text.length
+  return (
+    <span className="ticker">
+      <span className="sr-only">{text}</span>
+      <span className="ticker-digits" aria-hidden="true">
+        {[...text].map((char, index) => {
+          const isChanged = isChanging && previous[index + offset] !== char
+          return (
+            <span key={text.length - index} className="ticker-cell">
+              <span key={isChanged ? previous : ''} className={isChanged ? direction : undefined}>{char}</span>
+            </span>
+          )
+        })}
+      </span>
+    </span>
+  )
+}
+
 /** 接口的 24 小时涨跌幅：箭头、颜色和读屏文字共同表达方向。报价行、本轮走势和未使用的 PairScreen 引用。 */
 export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Record<Trend, string> }) {
   const trend = getTrend(pair.change)
@@ -16,7 +48,7 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
     <>
       <span aria-hidden="true">{mark[trend]}</span>
       <span className="sr-only">24 小时{trendLabel[trend]} </span>
-      {formatPercent(pair.changePercent)}
+      <Ticker text={formatPercent(pair.changePercent)} />
     </>
   )
 }
@@ -32,7 +64,7 @@ function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: Mark
           <small>{getToken(base)?.name}</small>
         </span>
         <span className="end">
-          <b>{formatPrice(pair?.price)}</b>
+          <b><Ticker text={formatPrice(pair?.price)} /></b>
           {/* 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅。 */}
           <small className={`tone-${trendTone[getTrend(pair?.change ?? null)]}`}>{pair ? <Change pair={pair} /> : '--'}</small>
         </span>

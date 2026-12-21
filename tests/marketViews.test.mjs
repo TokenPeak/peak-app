@@ -72,11 +72,17 @@ function setMarket(pairs, round = {}) {
     },
   }
 }
+// A ticker reads its full text to screen readers and draws one cell per character; checks read the text.
+const ticker = /<span class="ticker"><span class="sr-only">([^<]*)<\/span><span class="ticker-digits" aria-hidden="true">((?:<span class="ticker-cell"><span>[^<]<\/span><\/span>)*)<\/span><\/span>/g
 function render(component, props) {
   buttons.length = 0
   events = []
   const navigation = { screen: { kind: 'tab', tab: 'market' }, back() {}, push: (next) => events.push(next), tab: (next) => events.push(next) }
-  return renderToStaticMarkup(createElement(NavContext, { value: navigation }, createElement(component, props)))
+  const html = renderToStaticMarkup(createElement(NavContext, { value: navigation }, createElement(component, props)))
+  return html.replace(ticker, (_, text, cells) => {
+    assert.equal(cells.replace(/<[^>]+>/g, ''), text)
+    return text
+  })
 }
 function click(match) {
   const matches = buttons.filter((props) => match(props))
@@ -141,7 +147,7 @@ test('the open round shows live values in the original price and chart positions
   assert.match(html, /class="price-now">\$46,377\.00</)
   assert.match(html, /aria-label="本轮价格走势示意图"/)
   assert.equal(html.match(/class="chart-y chart-tick"/g).length, 5)
-  assert.match(html, /class="chart-line".*<polyline points="-59,[-\d.]+ -40,[-\d.]+ 0,0.000".*class="chart-dot"/)
+  assert.match(html, /class="chart-line".*<path d="M-59,[-\d.]+C[-\d., ]+ -40,[-\d.]+C[-\d., ]+ 0,0".*class="chart-dot"/)
   // The hover line appears only under a pointer.
   assert.doesNotMatch(html, /chart-cross/)
   assert.equal(html.match(/class="chart-time tone-brand"[^>]*>\d\d:\d\d:\d\d</g).length, 1)
@@ -182,10 +188,13 @@ test('the open round shows the service change in the original pill and stays mut
 
 test('values without a data source stay empty in their original fields', () => {
   setMarket(ready([]), live)
+  // The countdown follows the clock: 200 seconds into a 5-minute round, 1:40 is left.
+  const realNow = Date.now
+  Date.now = () => updatedAt * 1000
   const samples = /01:50|500\.00|400\.00|80%|0x8a|EQC2|12:0\d|0\.20|119\.80|298\.00|320\.00|0\.04|UQBu|SOL|示例可用/
   const page = render(RoundScreen, { phase: 'open', pair: btc })
   assert.doesNotMatch(page, samples)
-  assert.match(page, /距封盘<\/span>--:--/)
+  assert.match(page, /距封盘<\/span>01:40/)
   assert.equal(page.match(/-- · --%/g).length, 2)
   assert.match(page, /总资产<\/span><b>-- USDT<\/b>/)
   assert.match(page, /class="pool-bar"><span class="up" style="flex-grow:1"><\/span><span class="down" style="flex-grow:1">/)
@@ -198,9 +207,11 @@ test('values without a data source stay empty in their original fields', () => {
       assert.match(sheet, new RegExp('class="sheet sheet-' + step))
       assert.doesNotMatch(sheet, samples)
       assert.equal(sheet.split('未知').length - 1, unknown, side + ' ' + step)
+      if (step === 'amount') assert.match(sheet, />01:40 后封盘</)
     }
   }
   globalThis.testSheet = undefined
+  Date.now = realNow
 })
 
 test('a round without data keeps the chart frame, the chosen pair and the order buttons', () => {
