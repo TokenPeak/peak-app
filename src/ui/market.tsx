@@ -55,15 +55,13 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
 
 /** 报价行（Figma Peak / Market row）：hasPair 为交易对样式，否则为单币样式。没有行情时价格为 --，没有 onClick 时为静态行。 */
 function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: MarketPair; hasPair?: boolean; onClick?: () => void }) {
-  // Figma 补齐的币种只有代码没有全名，名称行不占位，代码居中。
-  const name = getToken(base)?.name
   const body = (
     <>
       {hasPair ? <Pair base={base} size={34} /> : <TokenMark symbol={base} size={34} />}
       <span className="quote">
         <span>
           <b>{hasPair ? `${base} / USDT` : base}</b>
-          {name && <small>{name}</small>}
+          <small>{getToken(base)?.name}</small>
         </span>
         <span className="end">
           <b><Ticker text={formatPrice(pair?.price)} /></b>

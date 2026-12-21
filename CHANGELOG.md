@@ -15,8 +15,9 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - Dark mode switch that remembers the choice in the browser and also applies to the TON Connect window.
 - Telegram's native back button for page navigation inside the Mini App; the open round then shows the pair logo in place of the page back button. Swiping down at the top of a page no longer minimizes the Mini App.
 - Inside Telegram the profile shows the Telegram name and photo.
+- Tapping a button or link plays a light haptic tap inside Telegram, and a short vibration in browsers that support it.
 - Explore tab with a banner carousel and an activity list, and two activity pages: 市场入门 (market basics) and 活动参与指南 (participation guide). Community news has no link until its address is confirmed.
-- The market home lists up to 10 coins and the pair list every USDT pair the market service offers, with the coin logos added to the design. Once a wallet is connected, the market home shows its TON logo, short address and network in place of the wallet icon, as on the profile.
+- The market home lists up to 10 coins and the pair list every USDT pair the market service offers, with the coin logos added to the design and each coin's full name. Once a wallet is connected, the market home shows its TON logo, short address and network in place of the wallet icon, as on the profile.
 - Each coin on the market home opens its open round. The 我的资产 (my assets) card shows the connected wallet's GRAM and USD₮ total and 24-hour change, with balances read from TON Center and GRAM valued at the market service's GRAM price. On testnet the card is marked 测试网 and its amount is not real value.
 - Version label in the profile footer and `version.json` in each build.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.

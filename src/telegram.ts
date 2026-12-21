@@ -21,6 +21,7 @@ declare global {
         isVersionAtLeast?: (version: string) => boolean
         BackButton?: TelegramBackButton
         disableVerticalSwipes?: () => void
+        HapticFeedback?: { impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => unknown }
         initDataUnsafe?: { user?: Record<string, unknown> }
       }
     }
@@ -63,6 +64,15 @@ export async function startTelegram(timeout = telegramTimeout) {
   // 内容滚到顶后继续下拉时不再收起 Mini App（Bot API 7.7+）；拖动 Telegram 顶栏仍可收起或关闭。
   // https://core.telegram.org/bots/webapps#initializing-mini-apps
   if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.()
+  // 点按按钮或链接时轻触一次，类似键盘触感：Telegram 内用 HapticFeedback（Bot API 6.1+），其他浏览器用 vibrate（iOS Safari 不支持，没有反馈）。
+  // 挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
+  // https://core.telegram.org/bots/webapps#hapticfeedback
+  const haptic = app?.isVersionAtLeast?.('6.1') ? app.HapticFeedback : undefined
+  document.addEventListener('click', (event) => {
+    if (!event.composedPath().some((node) => node instanceof Element && node.matches('button, a[href]'))) return
+    if (haptic) haptic.impactOccurred('light')
+    else navigator.vibrate?.(10)
+  }, true)
   button = app?.isVersionAtLeast?.('6.1') ? (app.BackButton ?? null) : null
   if (!button) return
   button.onClick(() => handlers[handlers.length - 1]?.())
