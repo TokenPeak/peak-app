@@ -875,7 +875,16 @@ button.market-row:active,
 }
 
 .quote small { font: 400 14px/20px var(--inter); }
-.quote > span:first-child small { color: var(--secondary); }
+.quote > span:first-child { flex: 1; }
+/* 全称不参与左栏宽度，只占交易对名称和价格之间的空间；放不下时单行截断，不撑高 64 的行。 */
+.quote > span:first-child small {
+  color: var(--secondary);
+  contain: inline-size;
+  padding-right: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* 10 我的订单 */
 .title-bar {
