@@ -5,12 +5,16 @@ import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
-import { chartRanges, formatUsd } from '../market.ts'
+import { chartRanges, formatDelta, formatUsd, getTrend, trendTone } from '../market.ts'
+import { Change } from '../ui/market.tsx'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 import { useRoundMarket } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
+
+// 本轮走势的涨跌用箭头图标，不用文字箭头。
+const noMark = { up: '', down: '', flat: '', unknown: '' }
 
 type Pools = { pool: string; up: [string, number]; down: [string, number] }
 type Round = Pools & { price: string; change: string; delta: string }
@@ -345,6 +349,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const round = open ? undefined : sealed
   const market = useRoundMarket(pair, open)
   const { selected, data } = market
+  const tone = trendTone[getTrend(data?.change ?? null)]
   const base = open ? selected?.base ?? '--' : 'SOL'
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
@@ -422,9 +427,13 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </p>
           <p className={open ? 'price-change sm' : 'price-change'}>
             {open ? (
+              // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
               <>
-                <span className="pill tone-muted">--</span>
-                <span className="tone-muted">--</span>
+                <span className={{ up: 'pill', down: 'pill down', muted: 'pill tone-muted' }[tone]}>
+                  {tone !== 'muted' && <Icon src={tone === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={12} />}
+                  {data ? <Change pair={data} mark={noMark} /> : '--'}
+                </span>
+                <span className={`tone-${tone}`}>{formatDelta(data?.change)}</span>
               </>
             ) : (
               <>

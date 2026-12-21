@@ -17,6 +17,9 @@ export const candleRanges = [
 /** 图上的柱数。各时间范围都能整除，每柱分别为 1、5、15、60 秒。 */
 export const barCount = 60
 
+/** 涨跌方向对应的文字色（tone-up、tone-down、tone-muted）。 */
+export const trendTone: Record<Trend, 'up' | 'down' | 'muted'> = { up: 'up', down: 'down', flat: 'muted', unknown: 'muted' }
+
 export function getTrend(change: string | null): Trend {
   if (change === null) return 'unknown'
   if (!/[1-9]/.test(change)) return 'flat'
@@ -107,8 +110,8 @@ function toCentsText(cents: bigint) {
 }
 
 /**
- * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串。TON 按行情接口的 TON/USDT 最新价和 24 小时涨跌额折算，
- * USD₮ 按 1:1。全程用 bigint；持有 TON 但没有价格时返回 null，不猜。只用于展示。
+ * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串。原生币 GRAM（余额字段 ton）按行情接口的 GRAM/USDT 最新价和
+ * 24 小时涨跌额折算，USD₮ 按 1:1。全程用 bigint；持有 GRAM 但没有价格时返回 null，不猜。只用于展示。
  */
 export function getWalletWorth(balances: WalletBalances, ton: { price: string | null; change: string | null } | undefined) {
   let total = balances.usdt
