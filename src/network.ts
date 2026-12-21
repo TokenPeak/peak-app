@@ -5,6 +5,12 @@ import type { TonConnectUI } from '@tonconnect/ui-react'
 export type TonNetwork = 'mainnet' | 'testnet'
 export type WalletNetwork = TonNetwork | 'unknown'
 
+/** 显示用的缩略地址；复制和提交仍用完整地址。 */
+export function shortAddress(address: string) {
+  if (address.length <= 12) return address
+  return `${address.slice(0, 4)}…${address.slice(-4)}`
+}
+
 export const networkLabel: Record<WalletNetwork, string> = {
   mainnet: '主网',
   testnet: '测试网',

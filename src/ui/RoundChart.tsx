@@ -9,7 +9,7 @@ import type { ChartTarget, Point } from '../market.ts'
 /** 可能被服务端修正的末尾几根单独绘制，其余折线只在数据更新时重算，动画逐帧只改变换矩阵。 */
 const tailCount = 12
 
-/** 从当前画面平滑过渡到 target，停下后不再占用动画帧。系统要求减少动态效果时直接到位。 */
+/** 从当前画面平滑过渡到 target，数据中断、停下后不再占用动画帧。系统要求减少动态效果时直接到位。 */
 function useChartFrame(target: ChartTarget) {
   const [frame, setFrame] = useState(() => makeFrame(target))
   const latest = useRef(frame)
@@ -19,7 +19,7 @@ function useChartFrame(target: ChartTarget) {
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let request = requestAnimationFrame(function draw(now) {
       const seconds = drawnAt.current === null ? 0 : (now - drawnAt.current) / 1000
-      const next = isReduced ? makeFrame(target) : stepFrame(latest.current, target, seconds)
+      const next = isReduced ? makeFrame(target, true) : stepFrame(latest.current, target, seconds)
       const isDone = isSettled(next, target)
       latest.current = next
       drawnAt.current = isDone ? null : now

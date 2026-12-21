@@ -205,6 +205,27 @@ export type Point = [x: number, y: number]
 
 const toFixed3 = (value: number) => Math.round(value * 1000) / 1000
 
+/** 单调三次插值（同 d3 curveMonotoneX）在各点的切线。x 必须递增。 */
+function getTangents(points: Point[]) {
+  const slope = ([x0, y0]: Point, [x1, y1]: Point) => (y1 - y0) / (x1 - x0) || 0
+  const tangents = points.map((point, index) => {
+    const previous = points[index - 1]
+    const next = points[index + 1]
+    if (!previous || !next) return 0
+    const left = slope(previous, point)
+    const right = slope(point, next)
+    const weighted = (left * (next[0] - point[0]) + right * (point[0] - previous[0])) / (next[0] - previous[0])
+    return (Math.sign(left) + Math.sign(right)) * Math.min(Math.abs(left), Math.abs(right), Math.abs(weighted) / 2) || 0
+  })
+  const last = points.length - 1
+  if (last === 1) tangents[0] = tangents[1] = slope(points[0], points[1])
+  if (last > 1) {
+    tangents[0] = (3 * slope(points[0], points[1]) - tangents[1]) / 2
+    tangents[last] = (3 * slope(points[last - 1], points[last]) - tangents[last - 1]) / 2
+  }
+  return tangents
+}
+
 /**
  * 依次经过各点的平滑曲线，返回 SVG path 的 d。单调三次插值（同 d3 curveMonotoneX）：相邻两点之间的曲线不超出
  * 这两点的高低，不画出数据里没有的高点和低点。before、after 是相邻另一段线上的点，让两段在接点处方向一致。
@@ -213,22 +234,7 @@ const toFixed3 = (value: number) => Math.round(value * 1000) / 1000
 export function toSmoothPath(points: Point[], before?: Point, after?: Point) {
   if (points.length === 0) return ''
   const all = [...(before ? [before] : []), ...points, ...(after ? [after] : [])]
-  const slope = ([x0, y0]: Point, [x1, y1]: Point) => (y1 - y0) / (x1 - x0) || 0
-  const tangents = all.map((point, index) => {
-    const previous = all[index - 1]
-    const next = all[index + 1]
-    if (!previous || !next) return 0
-    const left = slope(previous, point)
-    const right = slope(point, next)
-    const weighted = (left * (next[0] - point[0]) + right * (point[0] - previous[0])) / (next[0] - previous[0])
-    return (Math.sign(left) + Math.sign(right)) * Math.min(Math.abs(left), Math.abs(right), Math.abs(weighted) / 2) || 0
-  })
-  const last = all.length - 1
-  if (last === 1) tangents[0] = tangents[1] = slope(all[0], all[1])
-  if (last > 1) {
-    tangents[0] = (3 * slope(all[0], all[1]) - tangents[1]) / 2
-    tangents[last] = (3 * slope(all[last - 1], all[last]) - tangents[last - 1]) / 2
-  }
+  const tangents = getTangents(all)
   const start = before ? 1 : 0
   let path = `M${toFixed3(all[start][0])},${toFixed3(all[start][1])}`
   for (let index = start; index < start + points.length - 1; index++) {
@@ -239,6 +245,24 @@ export function toSmoothPath(points: Point[], before?: Point, after?: Point) {
       + `${toFixed3(x1 - third)},${toFixed3(y1 - third * tangents[index + 1])} ${toFixed3(x1)},${toFixed3(y1)}`
   }
   return path
+}
+
+/**
+ * toSmoothPath(points) 在 x 处的高度。一段曲线只取决于两端及其外侧各一个点，所以只需传入 x 附近的 4 个点，
+ * 结果与整条曲线相同。x 早于第一个点时返回 null，不早于最后一个点时取最后一个点的高度。x 必须递增。
+ */
+export function getCurveY(points: Point[], x: number): number | null {
+  if (points.length === 0 || x < points[0][0]) return null
+  const index = points.findLastIndex(([pointX]) => pointX <= x)
+  if (index === points.length - 1) return points[index][1]
+  const start = Math.max(0, index - 1)
+  const near = points.slice(start, index + 3)
+  const tangents = getTangents(near)
+  const [[x0, y0], [x1, y1]] = [near[index - start], near[index - start + 1]]
+  const third = (x1 - x0) / 3
+  const [control0, control1] = [y0 + third * tangents[index - start], y1 - third * tangents[index - start + 1]]
+  const t = (x - x0) / (x1 - x0)
+  return (1 - t) ** 3 * y0 + 3 * (1 - t) ** 2 * t * control0 + 3 * (1 - t) * t ** 2 * control1 + t ** 3 * y1
 }
 
 /**

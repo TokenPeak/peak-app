@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { getNetworkNotice, networkLabel } from '../network.ts'
+import { getNetworkNotice, networkLabel, shortAddress } from '../network.ts'
 import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
 import { Icon } from './Icon.tsx'
@@ -107,6 +107,23 @@ export function PrimaryButton({
 /** 已连接钱包所在的 TON 网络（只在网络与本次构建的目标一致时显示）。 */
 export function NetworkTag({ network }: { network: TonNetwork }) {
   return <span className={`network-tag ${network}`}>{networkLabel[network]}</span>
+}
+
+/** 钱包地址胶囊：TON 标志、缩略地址、已连接时的网络和箭头（设置页、市场首页）。 */
+export function WalletChip({ address, network, label, onClick }: {
+  address: string
+  network?: TonNetwork
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button type="button" className="address-chip" aria-label={label} onClick={onClick}>
+      <Icon src={assets.tokenTon} size={19} />
+      {shortAddress(address)}
+      {network && <NetworkTag network={network} />}
+      <Icon src={assets.iconCaretMuted} size={13} />
+    </button>
+  )
 }
 
 /** 网络配置无效或钱包网络不符时的提示；可正常连接时不渲染。 */

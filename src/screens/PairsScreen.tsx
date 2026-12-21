@@ -3,12 +3,12 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { NavBar, Pair, Phone } from '../ui/chrome.tsx'
 import { MarketList } from '../ui/market.tsx'
-import { getToken } from '../ui/tokens.ts'
+import { getListedBases, getToken } from '../ui/tokens.ts'
 import type { MarketPair } from '../api/marketApi.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
 
-const bases = ['SOL', 'BTC', 'ETH', 'GRAM', 'BNB', 'XRP']
+const designBases = ['SOL', 'BTC', 'ETH', 'GRAM', 'BNB', 'XRP']
 
 export function PairsScreen() {
   const { back, push } = useNav()
@@ -17,7 +17,8 @@ export function PairsScreen() {
   const pairs = result?.status === 'ready' ? result.data : []
   const openRound = (pair?: MarketPair) => push({ kind: 'round', phase: 'open', pair })
   const q = query.trim().toLowerCase()
-  const shown = bases.filter((base) => !q || base.toLowerCase().includes(q) || getToken(base)?.name.toLowerCase().includes(q))
+  const shown = getListedBases(designBases, pairs)
+    .filter((base) => !q || base.toLowerCase().includes(q) || getToken(base)?.name?.toLowerCase().includes(q))
 
   return (
     <Phone>

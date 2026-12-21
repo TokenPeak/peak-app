@@ -8,7 +8,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 ### Added
 
-- Live quotes on the market home, the trading pair list and the open round. The open round updates its price and price line every second, with time ranges from 1 minute to 1 day and a vertical line that follows the pointer. A range without complete data is shown as unavailable. The market home and pair list refresh every 3 seconds, only the digits that change roll in, the price line is a smooth curve, and the open round counts down to the next whole 5 minutes. The lists and the open round show each pair's 24-hour change where the design shows the change of the round, and list the TON network's coin as GRAM. Quotes are for display only and stay off until the API origin is configured.
+- Live quotes on the market home, the trading pair list and the open round. The open round updates its price and price line every second, with time ranges from 1 minute to 1 day and a vertical line that follows the pointer. A range without complete data is shown as unavailable. The market home and pair list refresh every 3 seconds, only the digits that change roll in, the price line is a smooth curve that moves forward at a steady pace, and the open round counts down to the next whole 5 minutes. The lists and the open round show each pair's 24-hour change where the design shows the change of the round, and list the TON network's coin as GRAM. Quotes are for display only and stay off until the API origin is configured.
 - Round, orders, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
 - Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network. Without the member service every screen starts on a login page until such a wallet is connected.
 - Telegram member login and payment and receiving wallet binding. Both stay off until the member service is configured.
@@ -16,6 +16,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - Telegram's native back button for page navigation inside the Mini App; the open round then shows the pair logo in place of the page back button. Swiping down at the top of a page no longer minimizes the Mini App.
 - Inside Telegram the profile shows the Telegram name and photo.
 - Explore tab with a banner carousel and an activity list, and two activity pages: 市场入门 (market basics) and 活动参与指南 (participation guide). Community news has no link until its address is confirmed.
+- The market home lists up to 10 coins and the pair list every USDT pair the market service offers, with the coin logos added to the design. Once a wallet is connected, the market home shows its TON logo, short address and network in place of the wallet icon, as on the profile.
 - Each coin on the market home opens its open round. The 我的资产 (my assets) card shows the connected wallet's GRAM and USD₮ total and 24-hour change, with balances read from TON Center and GRAM valued at the market service's GRAM price. On testnet the card is marked 测试网 and its amount is not real value.
 - Version label in the profile footer and `version.json` in each build.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.

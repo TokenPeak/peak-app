@@ -1,0 +1,38 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Peak / Asset tokens &#226;&#128;&#148; Market additions">
+<g id="Token">
+<g id="Row 1">
+<g id="Token / TRX">
+<g id="Token / TRX_2">
+<g clip-path="url(#clip0_0_1)">
+<rect width="36" height="36" rx="18" fill="white"/>
+<g id="Glyph" clip-path="url(#clip1_0_1)">
+<g id="Clip path group">
+<mask id="mask0_0_1" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+<g id="clip0_328_35748">
+<path id="Vector" d="M36 0H0V36H36V0Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask0_0_1)">
+<g id="Group">
+<path id="Vector_2" d="M36 0H0V36H36V0Z" fill="#C4342B"/>
+<path id="Vector_3" d="M7.89115 6.24801C7.98214 6.14726 8.09869 6.07302 8.2285 6.03315C8.35827 5.9933 8.49642 5.98929 8.6283 6.02159L24.4998 9.90747C24.5952 9.9308 24.6848 9.97292 24.7644 10.0301L27.9938 12.3845C28.1516 12.4997 28.2585 12.6719 28.2917 12.8645C28.3247 13.0572 28.2816 13.2552 28.1712 13.4165L17.0612 29.6715C16.9829 29.7866 16.8743 29.8773 16.7477 29.9342C16.6206 29.9909 16.4807 30.0117 16.3428 29.9937C16.2048 29.9759 16.0748 29.9201 15.9666 29.8326C15.8585 29.7453 15.7769 29.6295 15.7307 29.4987L7.74069 7.00473C7.69525 6.87687 7.68525 6.7391 7.71174 6.60602C7.73821 6.47292 7.80021 6.34874 7.89115 6.24801ZM10.5103 10.3076L16.0571 25.9233L16.9694 17.8305L10.5103 10.3076ZM18.4535 18.0915L17.5269 26.325L25.3722 14.8441L18.4535 18.0915ZM26.0801 12.8508L21.0231 15.2241L24.4133 11.636L26.0801 12.8508ZM22.8863 11.0613L10.5464 8.03975L17.7812 16.4658L22.8863 11.0613Z" fill-rule="evenodd" clip-rule="evenodd" fill="white"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_1">
+<rect width="36" height="36" rx="18" fill="white"/>
+</clipPath>
+<clipPath id="clip1_0_1">
+<rect width="36" height="36" fill="white"/>
+</clipPath>
+</defs>
+</svg>

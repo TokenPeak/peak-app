@@ -1,0 +1,42 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Peak / Asset tokens &#226;&#128;&#148; Market additions">
+<g id="Token">
+<g id="Row 5">
+<g id="Token / FET">
+<g id="Token / FET_2">
+<g clip-path="url(#clip0_0_1)">
+<rect width="36" height="36" rx="18" fill="white"/>
+<g id="Glyph" clip-path="url(#clip1_0_1)">
+<g id="Clip path group">
+<mask id="mask0_0_1" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+<g id="clip0_328_26121">
+<path id="Vector" d="M36 0H0V36H36V0Z" fill="white"/>
+</g>
+</mask>
+<g mask="url(#mask0_0_1)">
+<g id="Group">
+<path id="Vector_2" d="M36 0H0V36H36V0Z" fill="url(#paint0_linear_0_1)"/>
+<path id="Vector_3" d="M6 6H8.99997V9H6V6ZM13.5 6H16.5V9H13.5V6ZM13.5 13.5H16.5V16.4998H13.5V13.5ZM21 6H24V9H21V6ZM28.4999 6.75H30V8.25H28.4999V6.75ZM28.4999 14.25H30V15.75H28.4999V14.25ZM21.75 14.25H23.2498V15.75H21.75V14.25ZM21.75 21.7498H23.2498V23.25H21.75V21.7498ZM14.25 21.7498H15.75V23.25H14.25V21.7498ZM6.75 28.5H8.24998V29.9999H6.75V28.5ZM14.25 28.5H15.75V29.9999H14.25V28.5ZM21.75 28.5H23.2498V29.9999H21.75V28.5ZM28.4999 28.5H30V29.9999H28.4999V28.5ZM28.4999 21.7498H30V23.25H28.4999V21.7498ZM6 13.5H8.99997V16.4998H6V13.5ZM6 21H8.99997V23.9998H6V21Z" fill="white"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="10.4657" y1="10.1614" x2="35.2071" y2="38.58" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1A1E21"/>
+<stop offset="1" stop-color="#06060A"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="36" height="36" rx="18" fill="white"/>
+</clipPath>
+<clipPath id="clip1_0_1">
+<rect width="36" height="36" fill="white"/>
+</clipPath>
+</defs>
+</svg>
