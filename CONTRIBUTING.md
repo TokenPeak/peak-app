@@ -50,7 +50,7 @@ The changelog never starts a release. Its groups are the input for [semantic ver
 
 ## Semantic versioning
 
-**Status: implemented and tested offline, not enabled.** Nothing allocates a production version today. `initialVersion` is set, but there is no ledger and the release workflow is an inactive draft. Hosted `dev` and `main` builds with this setting fail until the ledger exists. The [classifier](scripts/release-impact.mjs) and [ledger](scripts/release.mjs) have run only against simulated GitHub and Vercel responses. Do not change `initialVersion` or activate the draft to try these rules.
+**Status: implemented and tested offline, not enabled.** Nothing allocates a production version today. `initialVersion` is set, but there is no ledger and the release workflow is installed but disabled. Hosted `dev` and `main` builds with this setting fail until the ledger exists. The [classifier](scripts/release-impact.mjs) and [ledger](scripts/release.mjs) have run only against simulated GitHub and Vercel responses. Do not change `initialVersion` or activate the draft to try these rules.
 
 The rules follow [Semantic Versioning 2.0.0](https://semver.org/). The release job, never a person or a commit subject, derives the next production version from what changed since the live production release. The highest impact applies once per release. The first release uses `initialVersion` as is.
 
@@ -80,7 +80,7 @@ For docs, run `npm run check:docs` and check the diff for whitespace errors. For
 
 GitHub Actions verifies pushes and pull requests targeting `dev` or `main`. Vercel runs its own checks through `npm run build`. See [build and deployment checks](README.md#build-and-deployment-checks) for scope and bypass paths.
 
-The release workflow is an inactive review draft. When updating either workflow, compare workflow names, triggers, permissions and status checks, then reconcile the verification scripts and command tables in README.md and AGENTS.md. Recheck the approved gate digest after merging. Keep provider secrets out of PR code and leave release activation to a separate authorized change.
+The release workflow is installed but disabled until the repository variable `PEAK_RELEASE_ENABLED` is `true`. When updating either workflow, compare workflow names, triggers, permissions and status checks, then reconcile the verification scripts and command tables in README.md and AGENTS.md. Recheck the approved gate digest after merging. Keep provider secrets out of PR code and leave release activation to a separate authorized change.
 
 The release verifier consumes the exact PR gate status context, pending description, success text, bot identity, workflow paths, job names, CI steps and merge strategy. Compare these contracts and the release policy digests when integrating a separately hardened gate. A stale, missing or incompatible proof must block. Do not grant the release job permission to publish PR review statuses.
 

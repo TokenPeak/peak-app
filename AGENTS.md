@@ -75,7 +75,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Verification and build gate | `scripts/`, `tests/`, `package.json`, `vercel.json`, `.github/workflows/verify.yml` |
 | Changelog, its format check and the pull request entry check | `CHANGELOG.md`, `scripts/changelog.mjs` and `scripts/changelog-pr.mjs` (run by `scripts/check-docs.mjs`), `tests/changelog.test.mjs`, `tests/changelog-pr.test.mjs` |
 | Build identity, version impact and version state | `release.config.json`, `scripts/version.ts`, `scripts/release-impact.mjs`, `tests/release-impact.test.mjs`, `scripts/build-version.mjs`, `scripts/release.mjs` |
-| Trusted release job and provider adapters | `scripts/release-job.mjs`, `scripts/coordinator.mjs`, `scripts/git-ledger.mjs`, `scripts/vercel.mjs`, inactive `.github/drafts/peak-release.yml.example` |
+| Trusted release job and provider adapters | `scripts/release-job.mjs`, `scripts/coordinator.mjs`, `scripts/git-ledger.mjs`, `scripts/vercel.mjs`, disabled `.github/workflows/peak-release.yml` |
 | Release evidence and offline policy migration | `scripts/release-evidence.mjs`, `scripts/release-migration.mjs`, `tests/release-evidence.test.mjs`, `tests/release-v2.test.mjs`, `tests/release-recovery.test.mjs` |
 
 - Register new screen IDs in `src/routes.ts`, update the page dispatch in `src/App.tsx` and keep both route inventories current. Do not introduce a router library.

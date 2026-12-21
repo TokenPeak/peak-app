@@ -774,10 +774,10 @@ test('a re-run during a batch prevents the next model pair from starting', async
   assert.equal(f.calls.length, 2)
 })
 
-test('the actual application check chain and release draft stay separate from review', async () => {
+test('the actual application check chain and release workflow stay separate from review', async () => {
   const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
   const gate = read('.github/workflows/main-gate.yml')
-  const draft = read('.github/drafts/peak-release.yml.example')
+  const release = read('.github/workflows/peak-release.yml')
   const f = fixture()
   f.data['/contents/package.json?ref=' + merge] = fileResponse(read('package.json'))
   assert.equal(await runGate(f.options), 'success')
@@ -794,11 +794,16 @@ test('the actual application check chain and release draft stay separate from re
   assert.match(gate, /workflow_run\.event == 'pull_request'/)
   assert.match(gate, /github\.ref_protected/)
   assert.doesNotMatch(gate, /PEAK_LEDGER|PEAK_VERCEL|PEAK_RELEASE_|release-job/)
-  assert.match(draft, /workflow_run\.event == 'push'/)
-  assert.match(draft, /environment: peak-release\n/)
-  assert.doesNotMatch(draft, /PEAK_APP_PRIVATE_KEY|CODEX_API_KEY|ANTHROPIC_API_KEY|main-gate/)
-  const reviewed = fixture([{ filename: '.github/drafts/peak-release.yml.example', before: null, after: draft }])
+  assert.match(release, /workflow_run\.event == 'push'/)
+  assert.match(release, /environment: peak-release\n/)
+  // Skipped before it reaches the environment until the release is enabled.
+  assert.ok(release.includes("    if: >-\n      vars.PEAK_RELEASE_ENABLED == 'true' &&\n"))
+  assert.doesNotMatch(release, /PEAK_APP_PRIVATE_KEY|CODEX_API_KEY|ANTHROPIC_API_KEY|main-gate/)
+  const reviewed = fixture([{ filename: '.github/drafts/peak-release.yml.example', before: null, after: release }])
   assert.equal(await runGate(reviewed.options), 'success')
+  // At its final path the gate blocks it, so it must land before the gate becomes required.
+  const installed = fixture([{ filename: '.github/workflows/peak-release.yml', before: null, after: release }])
+  await assert.rejects(runGate(installed.options), /Sensitive release assignment/)
 })
 
 test('the release digest covers the verification workflow, review controller and its tests', () => {
