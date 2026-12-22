@@ -35,6 +35,7 @@ function getTelegramApp() {
 }
 
 let button: TelegramBackButton | null = null
+let haptic: Required<NonNullable<Window['Telegram']>>['WebApp']['HapticFeedback']
 // 只登记页面级返回，最后注册的生效；弹层和弹窗内部的返回不在这里登记。
 const handlers: (() => void)[] = []
 
@@ -54,6 +55,12 @@ function loadScript(timeout: number) {
   })
 }
 
+/** 轻触一次，类似键盘触感：Telegram 内用 HapticFeedback（Bot API 6.1+），其他浏览器用 vibrate（iOS Safari 不支持，没有反馈）。 */
+export function playTap() {
+  if (haptic) haptic.impactOccurred('light')
+  else navigator.vibrate?.(10)
+}
+
 /**
  * main.tsx 在首次渲染前调用一次：等脚本加载、失败或超时后确定是否使用原生返回，此后不再改变。
  * 原生返回只执行页面返回；交易弹层或 TON Connect 钱包弹窗打开时也一样。
@@ -64,14 +71,11 @@ export async function startTelegram(timeout = telegramTimeout) {
   // 内容滚到顶后继续下拉时不再收起 Mini App（Bot API 7.7+）；拖动 Telegram 顶栏仍可收起或关闭。
   // https://core.telegram.org/bots/webapps#initializing-mini-apps
   if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.()
-  // 点按按钮或链接时轻触一次，类似键盘触感：Telegram 内用 HapticFeedback（Bot API 6.1+），其他浏览器用 vibrate（iOS Safari 不支持，没有反馈）。
-  // 挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
+  // 点按按钮或链接时轻触一次（playTap）。挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
   // https://core.telegram.org/bots/webapps#hapticfeedback
-  const haptic = app?.isVersionAtLeast?.('6.1') ? app.HapticFeedback : undefined
+  haptic = app?.isVersionAtLeast?.('6.1') ? app.HapticFeedback : undefined
   document.addEventListener('click', (event) => {
-    if (!event.composedPath().some((node) => node instanceof Element && node.matches('button, a[href]'))) return
-    if (haptic) haptic.impactOccurred('light')
-    else navigator.vibrate?.(10)
+    if (event.composedPath().some((node) => node instanceof Element && node.matches('button, a[href]'))) playTap()
   }, true)
   button = app?.isVersionAtLeast?.('6.1') ? (app.BackButton ?? null) : null
   if (!button) return

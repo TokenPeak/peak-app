@@ -174,7 +174,7 @@ test('an unavailable range says so and shows no line from another range', () => 
 
 // By the project owner's decision of 2026-12-22 the service change stands in for the round change of the original design.
 test('the open round shows the service change in the original pill and stays muted dashes without it', () => {
-  const pill = (tone, icon, text) => `<span class="${tone}">${icon ? `<span class="icon" style="width:12px;height:12px;background-color:var\\(--${icon}\\)[^"]*"></span>` : ''}<span aria-hidden="true"></span><span class="sr-only">24 小时${text}</span>`
+  const pill = (tone, icon, text) => `<span class="${tone}">${icon ? `<span class="icon" style="width:12px;height:12px;background-color:var\\(--${icon}\\)[^"]*"></span>` : ''}<span class="sr-only">24 小时${text}</span>`
   const cases = [
     [btc, pill('pill down', 'down', '下跌 ') + '1\\.28%</span><span class="tone-down">-\\$599\\.00</span>'],
     [eth, pill('pill', 'up', '上涨 ') + '0\\.03%</span><span class="tone-up">\\+\\$0\\.40</span>'],

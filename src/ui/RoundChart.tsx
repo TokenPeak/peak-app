@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent } from 'react'
+import type { CSSProperties, PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Candle } from '../api/marketApi.ts'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../chartMotion.ts'
 import { chartRanges, formatTime, formatUsd, getChartTarget, getLineCandles, toSmoothPath } from '../market.ts'
+import { playTap } from '../telegram.ts'
 import type { ChartTarget, Point } from '../market.ts'
 
 /** 可能被服务端修正的末尾几根单独绘制，其余折线只在数据更新时重算，动画逐帧只改变换矩阵。 */
@@ -119,23 +120,27 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
 
   // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。
   const targetY = targetPrice === null ? null : toY(Number(targetPrice))
-  const targetStyle = targetY === null ? undefined
-    : { opacity: clamp(1 - 10 * Math.max(-targetY, targetY - 1)), transform: `translateY(${targetY * 145.2}px)` }
+  const targetOpacity = targetY === null ? 0 : clamp(1 - 10 * Math.max(-targetY, targetY - 1))
+  const targetStyle = targetY === null ? undefined : { opacity: targetOpacity, transform: `translateY(${targetY * 145.2}px)` }
 
   function followPointer(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width
-    setHover(x >= 0 && x <= 1 ? x : null)
+    const isInside = x >= 0 && x <= 1
+    // 竖线出现时轻触一次，与按钮相同。
+    if (isInside && hover === null) playTap()
+    setHover(isInside ? x : null)
   }
 
   return (
     <>
       {frame.yTicks.map(({ value, label, opacity }) => {
         const y = toY(value)
-        // 移出绘图区的刻度随距离淡出，不压住上下的内容。
+        // 移出绘图区的刻度随距离淡出，不压住上下的内容。24px 高的目标价标签碰到 16px 高的价格文字（中心相距约 20px）时文字隐去，网格线保留。
+        const covered = targetY === null ? 0 : targetOpacity * (1 - clamp((Math.abs(y - targetY) * 145.2 - 18) / 4))
         return (
           <span key={`${value} ${label}`} className="chart-y chart-tick"
-            style={{ opacity: opacity * clamp(1 - 10 * Math.max(-y, y - 1)), transform: `translateY(${y * 145.2}px)` }}>
+            style={{ opacity: opacity * clamp(1 - 10 * Math.max(-y, y - 1)), transform: `translateY(${y * 145.2}px)`, '--label-opacity': 1 - covered } as CSSProperties}>
             <i />
             {label}
           </span>
