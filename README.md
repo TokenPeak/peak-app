@@ -2,7 +2,7 @@
 
 Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles and TON wallet binding use a separately configured HTTP service. The UI is in Simplified Chinese; the project docs are in English.
 
-The package is private and the repository has no license file. Its npm package version is independent of the [application version](#application-version).
+The code is released under the [MIT License](LICENSE). The npm package is private and is not published. Its version is independent of the [application version](#application-version).
 
 ## Static scope and sample data
 
@@ -244,6 +244,7 @@ The mapping from Figma frames to screens and order states is in [DESIGN.md](DESI
 index.html            Entry HTML; loads the Google Fonts used by the UI and preloads Telegram's Mini App script
 vite.config.ts        Vite config and the TON Connect manifest plugin
 CHANGELOG.md          Notable changes by version
+LICENSE               MIT License
 release.config.json   Starting release series and example for local builds
 .env.example          Environment variable reference
 public/               Files published as-is (favicon set, site.webmanifest, TON Connect icon)
