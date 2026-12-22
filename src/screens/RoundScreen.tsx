@@ -13,6 +13,7 @@ import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
+import { useWalletPrompt } from '../walletPrompt.ts'
 
 // 本轮走势的涨跌用箭头图标，不用文字箭头。
 const noMark = { up: '', down: '', flat: '', unknown: '' }
@@ -387,6 +388,7 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
 export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round' }>, 'kind'>) {
   const { push, tab } = useNav()
   const [sheet, setSheet] = useState<Side | null>(null)
+  const withWallet = useWalletPrompt()
   const open = phase === 'open'
   const down = phase.endsWith('down')
   const settling = phase.startsWith('settling')
@@ -419,11 +421,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
 
   const dock = open ? (
     <div className="dock direction-dock">
-      <button type="button" className="primary up" onClick={() => setSheet('up')}>
+      <button type="button" className="primary up" onClick={() => withWallet(() => setSheet('up'))}>
         <Icon src={assets.iconArrowUpWhite} size={22} />
         看涨
       </button>
-      <button type="button" className="primary down" onClick={() => setSheet('down')}>
+      <button type="button" className="primary down" onClick={() => withWallet(() => setSheet('down'))}>
         <Icon src={assets.iconArrowDownWhite} size={22} />
         看跌
       </button>

@@ -23,6 +23,10 @@ declare global {
         disableVerticalSwipes?: () => void
         HapticFeedback?: { impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => unknown }
         initDataUnsafe?: { user?: Record<string, unknown> }
+        showPopup?: (
+          params: { title?: string; message: string; buttons?: { id?: string; type?: 'cancel'; text?: string }[] },
+          callback?: (buttonId: string) => void,
+        ) => void
       }
     }
   }
@@ -97,6 +101,33 @@ export function getTelegramUser() {
     name: [text(user.first_name), text(user.last_name)].filter(Boolean).join(' '),
     photo: photo.startsWith('https://') ? photo : '',
   }
+}
+
+/**
+ * 点登录按钮时读取启动数据：在 Telegram 内打开且带有用户时为 ready。
+ * 未经服务端校验，只决定能否进入页面，不产生会员会话。
+ */
+export function getLaunchStatus() {
+  if (!getTelegramUser()) return 'outside'
+  return Number.isSafeInteger(window.Telegram?.WebApp?.initDataUnsafe?.user?.id) ? 'ready' : 'missingLaunch'
+}
+
+/**
+ * 原生确认弹窗，返回用户是否点了 action：Telegram 内用 showPopup（Bot API 6.2+，标题最多 64 字、正文最多 256 字），
+ * 其他环境用浏览器的 confirm。已有弹窗打开时 showPopup 会抛错，按取消处理。
+ * https://core.telegram.org/bots/webapps#popupparams
+ */
+export function confirmNative({ title, message, action }: { title: string; message: string; action: string }) {
+  const app = getTelegramApp()
+  if (!app?.isVersionAtLeast?.('6.2') || !app.showPopup) return Promise.resolve(window.confirm(message))
+  return new Promise<boolean>((resolve) => {
+    try {
+      app.showPopup?.({ title, message, buttons: [{ id: 'confirm', text: action }, { type: 'cancel' }] },
+        (buttonId) => resolve(buttonId === 'confirm'))
+    } catch {
+      resolve(false)
+    }
+  })
 }
 
 /** 注册一个返回处理，返回注销函数；重复注销不会移除其他处理。 */

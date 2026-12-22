@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiConfig } from '../api/apiConfig.ts'
 import { ping } from '../api/memberApi.ts'
-import { sampleAddress } from '../sample.ts'
 import type { Wallets } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -10,6 +9,7 @@ import { useNav } from '../nav.tsx'
 import { networkLabel, shortAddress, useWalletNetwork } from '../network.ts'
 import { getTelegramUser } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
+import { useWalletPrompt } from '../walletPrompt.ts'
 
 declare const peakVersionLabel: string
 
@@ -112,12 +112,11 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
   const [hasPhotoError, setHasPhotoError] = useState(false)
   const photo = hasPhotoError ? '' : telegramUser?.photo
   const nickname = member?.nickname || telegramUser?.name
-  // 只有网络与目标一致的钱包才显示真实地址，否则回到示例地址。
-  const address = network.status === 'connected' ? network.address : ''
-  const sampleWalletAddress = sampleAddress.join('')
-  const walletAddress = address || sampleWalletAddress
+  const withWallet = useWalletPrompt()
   const openRules = () => push({ kind: 'rules' })
-  const openWallets = () => push({ kind: 'payout' })
+  const openPayout = () => push({ kind: 'payout' })
+  // 会员的钱包页自带绑定流程，不需要先连接；其他情况先提示连接钱包。
+  const openWallets = () => (member ? openPayout() : withWallet(openPayout))
 
   return (
     <Phone dock={<TabBar current={null} />}>
@@ -141,16 +140,22 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
             <Icon src={assets.avatar} size={64} />
           )}
           <h1><span className="sr-only">我的设置，</span>{nickname ? <bdi>{nickname}</bdi> : '昵称'}</h1>
-          {member ? <MemberAddress wallets={member.wallets} onClick={openWallets} /> : <WalletChip
-            address={walletAddress}
-            network={network.status === 'connected' ? network.target : undefined}
-            label={
-              network.status === 'connected'
-                ? `钱包地址 ${walletAddress}，TON ${networkLabel[network.target]}`
-                : `示例钱包地址 ${walletAddress}`
-            }
-            onClick={openWallets}
-          />}
+          {member ? (
+            <MemberAddress wallets={member.wallets} onClick={openWallets} />
+          ) : network.status === 'connected' ? (
+            <WalletChip
+              address={network.address}
+              network={network.target}
+              label={`钱包地址 ${network.address}，TON ${networkLabel[network.target]}`}
+              onClick={openWallets}
+            />
+          ) : (
+            <button type="button" className="address-chip" onClick={openWallets}>
+              <Icon src={assets.tokenTon} size={19} />
+              连接钱包
+              <Icon src={assets.iconCaretMuted} size={13} />
+            </button>
+          )}
         </section>
         <WalletNetworkNotice state={network} />
 
@@ -170,7 +175,7 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
               收款钱包
             </span>
             <span className="row-side">
-              {member ? receivingLabel(member.wallets) : '同付款地址'}
+              {member ? receivingLabel(member.wallets) : network.status === 'connected' ? '同付款地址' : '未连接'}
               <Icon src={assets.iconChevron} size={15} />
             </span>
           </button>

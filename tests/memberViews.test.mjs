@@ -80,7 +80,7 @@ const config = {
   profileFields: ['subject', 'display'], expiryMs: () => null,
 }
 
-test('without a member service every route waits behind the wallet login, in a browser and in Telegram', (t) => {
+test('without a member service every route waits behind the Telegram login, without a wallet', (t) => {
   t.after(() => { delete globalThis.window })
   // The smallest TON Connect stand-in the hooks read while rendering: no wallet, modal closed.
   const tonConnect = { wallet: null, modal: { state: null } }
@@ -88,10 +88,10 @@ test('without a member service every route waits behind the wallet login, in a b
     globalThis.window = { location: new URL(origin + '/#/market'), Telegram }
     const html = render(() => createElement(TonConnectUIContext, { value: tonConnect }, createElement(App)), {})
     assert.ok(html.includes('欢迎来到 Peak') && !html.includes('class="summit"'))
-    // Node tests have no VITE_TON_NETWORK, which counts as a missing network: the button stays disabled.
-    assert.ok(html.includes('钱包网络配置缺失或无效'))
+    // Node tests have no VITE_TON_NETWORK, which counts as a missing network: it no longer blocks the login.
+    assert.ok(html.includes('使用 Telegram 开始') && !html.includes('钱包'))
     assert.equal(buttons.length, 1)
-    assert.equal(buttons[0].disabled, true)
+    assert.equal(buttons[0].disabled, false)
   }
 })
 
@@ -175,15 +175,16 @@ test('the loading announcement is mounted before the request and outside the bus
   }
 })
 
-test('profile shows the member or the labelled sample, never a mix', () => {
+test('profile shows the member or asks for a wallet, never a sample address', () => {
   const html = render(MeScreen, { member: { nickname: '<昵称>', wallets: null } })
   assert.ok(html.includes('&lt;昵称&gt;') && html.includes('检查服务连接') && !html.includes('示例钱包'))
   assert.equal(click('查看钱包'), 'payout')
   assert.equal(click('我的订单'), 'orders')
   const bound = render(MeScreen, { member: { nickname: 'n', wallets: { payment, receiving: null } } })
   assert.ok(bound.includes('付款钱包地址 ' + payment) && bound.includes('未绑定'))
-  const sample = render(MeScreen, {})
-  assert.ok(sample.includes('示例钱包地址') && !sample.includes('检查服务连接'))
+  const guest = render(MeScreen, {})
+  assert.ok(guest.includes('连接钱包') && guest.includes('未连接') && !guest.includes('检查服务连接'))
+  assert.doesNotMatch(guest, /示例钱包|钱包地址|UQ|EQ/)
 })
 
 test('wallets offer login and retries, preserve full addresses and dispatch the selected role only', () => {

@@ -1,18 +1,17 @@
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { BackButton, InfoButton, NetworkTag, Phone, PrimaryButton, WalletNetworkNotice } from '../ui/chrome.tsx'
-import { sampleAddress } from '../sample.ts'
 import { useNav } from '../nav.tsx'
 import { useWalletNetwork } from '../network.ts'
+import { useWalletPrompt } from '../walletPrompt.ts'
 
 export function PayoutScreen() {
   const { back, push } = useNav()
   const network = useWalletNetwork()
-  // 只有网络与目标一致的钱包才作为收款地址显示，否则回到示例地址。
+  const withWallet = useWalletPrompt()
+  // 只有网络与目标一致的钱包才作为收款地址显示。
   const address = network.status === 'connected' ? network.address : ''
-  const lines = address
-    ? [address.slice(0, Math.ceil(address.length / 2)), address.slice(Math.ceil(address.length / 2))]
-    : sampleAddress
+  const half = Math.ceil(address.length / 2)
 
   return (
     <Phone dock={<PrimaryButton onClick={back}>完成</PrimaryButton>}>
@@ -31,16 +30,14 @@ export function PayoutScreen() {
               付款钱包
               {network.status === 'connected' && <NetworkTag network={network.target} />}
             </span>
-            <Icon src={assets.iconCheck} size={25} />
+            {address && <Icon src={assets.iconCheck} size={25} />}
           </div>
           <p className="address-block">
-            {lines[0]}
-            <br />
-            {lines[1]}
+            {address ? <>{address.slice(0, half)}<br />{address.slice(half)}</> : '未连接钱包'}
           </p>
         </section>
         <section className="card">
-          <button type="button" className="row" onClick={() => push({ kind: 'verify' })}>
+          <button type="button" className="row" onClick={() => withWallet(() => push({ kind: 'verify' }))}>
             <span className="row-main">
               <span className="badge tint">
                 <Icon src={assets.iconLink} size={20} />
