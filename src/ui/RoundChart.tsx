@@ -3,7 +3,10 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Candle } from '../api/marketApi.ts'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../chartMotion.ts'
-import { chartRanges, formatTime, formatUsd, getChartTarget, getLineCandles, toSmoothPath } from '../market.ts'
+import {
+  chartRanges, formatCandleTime, formatPercent, formatTick, formatTime, formatUsd, getChangeAt, getChartTarget, getLineCandles, getTrend,
+  groupCandles, toSmoothPath,
+} from '../market.ts'
 import { playTap } from '../telegram.ts'
 import type { ChartTarget, Point } from '../market.ts'
 
@@ -44,22 +47,45 @@ function useChartFrame(target: ChartTarget) {
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
 /** 竖线所在处的价格和时间，已格式化；竖线处还没有数据时价格为 --。 */
-export type ChartPoint = { price: string; time: string }
+/** price 为竖线处的价格字符串（未加 $ 和千位分隔），没有价格时为 null。 */
+export type ChartPoint = { price: string | null; time: string }
+
+export type ChartKind = 'line' | 'candle'
+
+/** 绘图区高度（设计稿 Peak / Price chart 与 Peak / Candlestick chart），与 peak.css 一致。 */
+const plotHeights: Record<ChartKind, number> = { line: 145.2, candle: 161.6 }
+
+/** 蜡烛图把所选时间范围平分为 30 根。 */
+const candleCount = 30
+
+const trendSign = { up: '+', down: '-', flat: '', unknown: '' }
 
 type LiveChartProps = {
   candles: Candle[]
   seconds: number
   targetPrice: string | null
+  kind: ChartKind
   onPoint: (point: ChartPoint | undefined) => void
 }
 
-function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
-  // 纵轴包含目标价，目标价线总在图内。
-  const target = useMemo(() => getChartTarget(candles, seconds, targetPrice === null ? undefined : Number(targetPrice)),
-    [candles, seconds, targetPrice])
+function LiveChart({ candles, seconds, targetPrice, kind, onPoint }: LiveChartProps) {
+  const isCandle = kind === 'candle'
+  const plotHeight = plotHeights[kind]
+  const barSeconds = seconds / candleCount
+  // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
+  const bars = useMemo(() => (isCandle ? groupCandles(candles, barSeconds, candles[candles.length - 1].time - seconds) : []),
+    [isCandle, candles, barSeconds, seconds])
+  // 纵轴包含目标价，目标价线总在图内。蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
+  const target = useMemo(() => {
+    const include = targetPrice === null ? undefined : Number(targetPrice)
+    if (!isCandle) return getChartTarget(candles, seconds, include)
+    const candleTarget = getChartTarget(bars, seconds, include, true)
+    return { ...candleTarget, to: candleTarget.last.time + barSeconds, span: seconds }
+  }, [isCandle, candles, bars, seconds, barSeconds, targetPrice])
   const frame = useChartFrame(target)
-  /** 指针在绘图区内的横向位置，0 到 1。 */
+  /** 指针在绘图区内的横向位置，0 到 1；plotWidth 为当时绘图区的宽度（像素）。 */
   const [hover, setHover] = useState<number | null>(null)
+  const [plotWidth, setPlotWidth] = useState(0)
 
   const to = frame.to.value
   const span = Math.exp(frame.span.value)
@@ -77,7 +103,7 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   // 两段都画成平滑曲线，接点两侧互相参照，方向连续。
   const body = useMemo(() => {
     const older = candles.slice(0, 1 - tailCount)
-    if (older.length < 2) return null
+    if (isCandle || older.length < 2) return null
     const points = getLineCandles(older, drawnSeconds).map((candle) => toPoint(candle))
     return {
       path: toSmoothPath(points, undefined, toPoint(candles[candles.length - tailCount + 1])),
@@ -86,7 +112,7 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
     }
     // toPoint 只取决于 target，而 target 随 candles 和 seconds 变化。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, drawnSeconds, target])
+  }, [isCandle, candles, drawnSeconds, target])
   const tailPoints = candles.slice(-tailCount)
     .map((candle) => toPoint(candle, candle.time === frame.shift.time ? frame.shift.value : 0))
   const tail = toSmoothPath(tailPoints, body?.before)
@@ -95,15 +121,16 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   const [plotTop, plotBottom] = [toLineY(0), toLineY(100)]
   const fill = `${body ? body.path + tail.replace('M', 'L') : tail}L0,${plotBottom}L${body?.start ?? tailPoints[0][0]},${plotBottom}Z`
 
-  // 价格刻度文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --grid-width）。
+  // 价格刻度和蜡烛图最新价标签的文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --grid-width）。
   const plotRef = useRef<HTMLDivElement>(null)
-  const labels = frame.yTicks.map(({ label }) => label).join()
+  const latestLabel = formatUsd(last.close)
+  const labels = [kind, latestLabel, ...frame.yTicks.map(({ label }) => label)].join()
   useLayoutEffect(() => {
     const chart = plotRef.current?.parentElement
     if (!chart) return
     const range = document.createRange()
     let width = 0
-    for (const tick of chart.querySelectorAll('.chart-tick')) {
+    for (const tick of chart.querySelectorAll('.chart-tick, .chart-price-tag')) {
       if (!tick.lastChild) continue
       range.selectNodeContents(tick.lastChild)
       width = Math.max(width, range.getBoundingClientRect().width)
@@ -114,12 +141,18 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   const price = getPriceAt(candles, to, frame.shift)
   const isBelow = price !== null && targetPrice !== null && price < Number(targetPrice)
   const hoverTime = hover === null ? null : to - span + hover * span
-  const hoverPrice = hoverTime === null ? null : getPriceAt(candles, hoverTime, frame.shift)
-  // 竖线处的价格保留与最新收盘价相同的小数位；1 天的范围跨日，时间带日期。文字变化时才通知，不随每一帧更新。
-  const pointPrice = hoverPrice === null ? '--' : formatUsd(hoverPrice.toFixed(last.close.split('.')[1]?.length ?? 0))
-  const pointTime = hoverTime === null ? null : formatTime(Math.round(hoverTime), span > 43200)
+  const hoverPrice = hoverTime === null || isCandle ? null : getPriceAt(candles, hoverTime, frame.shift)
+  // 蜡烛的中心对准它那段时间的中点。检视时选中图内离指针最近的一根。
+  const toCenter = (bar: Candle) => toX(bar.time + barSeconds / 2)
+  const selected = hover === null ? undefined : bars.filter((bar) => toCenter(bar) >= 0 && toCenter(bar) <= 1)
+    .reduce<Candle | undefined>((best, bar) => (best && Math.abs(toCenter(best) - hover) <= Math.abs(toCenter(bar) - hover) ? best : bar), undefined)
+  // 竖线处的价格保留与最新收盘价相同的小数位，蜡烛图为选中那一根的收盘价；1 天的范围跨日，时间带日期。
+  // 文字变化时才通知，不随每一帧更新。
+  const pointPrice = selected ? selected.close : hoverPrice === null ? null : hoverPrice.toFixed(last.close.split('.')[1]?.length ?? 0)
+  const pointTime = isCandle ? selected && formatTime(selected.time, span > 43200)
+    : hoverTime !== null && formatTime(Math.round(hoverTime), span > 43200)
   useEffect(() => {
-    if (pointTime === null) return
+    if (!pointTime) return
     onPoint({ price: pointPrice, time: pointTime })
     return () => onPoint(undefined)
   }, [pointPrice, pointTime, onPoint])
@@ -128,17 +161,25 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   const tapRef = useRef({ hasMoved: false, time: 0 })
   useEffect(() => {
     const tap = tapRef.current
-    if (pointTime === null || !tap.hasMoved || performance.now() - tap.time < 50) return
+    if (!pointTime || !tap.hasMoved || performance.now() - tap.time < 50) return
     tap.hasMoved = false
     tap.time = performance.now()
     playTap()
   }, [pointPrice, pointTime])
   const lastTick = Math.max(...frame.xTicks.map(({ value }) => value))
 
-  // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。
+  // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。蜡烛图的最新价横线和标签同样定位。
+  const fadeOut = (y: number) => clamp(1 - 10 * Math.max(-y, y - 1))
+  const toLevel = (y: number) => ({ opacity: fadeOut(y), transform: `translateY(${y * plotHeight}px)` })
   const targetY = targetPrice === null ? null : toY(Number(targetPrice))
-  const targetOpacity = targetY === null ? 0 : clamp(1 - 10 * Math.max(-targetY, targetY - 1))
-  const targetStyle = targetY === null ? undefined : { opacity: targetOpacity, transform: `translateY(${targetY * 145.2}px)` }
+  const targetStyle = targetY === null ? undefined : toLevel(targetY)
+  const latestY = isCandle ? toY(origin) : null
+  const latestTone = Number(last.close) < Number(last.open) ? 'down' : 'up'
+  /** 标签挡住价格刻度的程度：两者中心相距 gap + 4 像素时文字开始淡出，相距 gap 像素以内完全隐去。 */
+  const getCovered = (y: number, tagY: number | null, gap: number) => tagY === null ? 0 : fadeOut(tagY) * (1 - clamp((Math.abs(y - tagY) * plotHeight - gap) / 4))
+  const selectedX = selected && toCenter(selected)
+  const selectedChange = selected && getChangeAt(selected.close, { price: selected.open, change: '0' }).changePercent
+  const selectedTrend = getTrend(selectedChange ?? null)
 
   function followPointer(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -146,17 +187,19 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
     const isInside = x >= 0 && x <= 1
     tapRef.current.hasMoved = isInside
     setHover(isInside ? x : null)
+    setPlotWidth(box.width)
   }
 
   return (
     <>
       {frame.yTicks.map(({ value, label, opacity }) => {
         const y = toY(value)
-        // 移出绘图区的刻度随距离淡出，不压住上下的内容。24px 高的目标价标签碰到 16px 高的价格文字（中心相距约 20px）时文字隐去，网格线保留。
-        const covered = targetY === null ? 0 : targetOpacity * (1 - clamp((Math.abs(y - targetY) * 145.2 - 18) / 4))
+        // 移出绘图区的刻度随距离淡出，不压住上下的内容。标签碰到价格文字时文字隐去，网格线保留：趋势图 24px 高的目标价标签
+        // 碰到 16px 高的价格文字；蜡烛图 16px 高的目标价标签和 19px 高的最新价标签碰到 16px 高的价格文字。
+        const covered = Math.max(getCovered(y, targetY, isCandle ? 12 : 18), getCovered(y, latestY, 13.5))
         return (
           <span key={`${value} ${label}`} className="chart-y chart-tick"
-            style={{ opacity: opacity * clamp(1 - 10 * Math.max(-y, y - 1)), transform: `translateY(${y * 145.2}px)`, '--label-opacity': 1 - covered } as CSSProperties}>
+            style={{ opacity: opacity * fadeOut(y), transform: `translateY(${y * plotHeight}px)`, '--label-opacity': 1 - covered } as CSSProperties}>
             <i />
             {label}
           </span>
@@ -168,8 +211,29 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
           <span className="chart-tag" style={targetStyle}>目标价</span>
         </>
       )}
+      {latestY !== null && (
+        <>
+          <span className={`chart-latest ${latestTone}`} style={toLevel(latestY)} />
+          <span className={`chart-price-tag ${latestTone}`} style={toLevel(latestY)}>{latestLabel}</span>
+        </>
+      )}
       <div ref={plotRef} className={isBelow ? 'chart-plot below' : 'chart-plot'} onPointerEnter={followPointer} onPointerMove={followPointer}
         onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
+        {isCandle ? (
+          <div className="candles">
+            {bars.map((bar) => {
+              // 影线从最高价到最低价，实体从开盘价到收盘价，纵向都以像素给出。
+              const [open, close, high, low] = [bar.open, bar.close, bar.high, bar.low].map((value) => toY(Number(value)) * plotHeight)
+              return (
+                <span key={bar.time} className={Number(bar.close) < Number(bar.open) ? 'candle down' : 'candle'}
+                  style={{
+                    left: `${toCenter(bar) * 100}%`, top: high, height: low - high,
+                    '--body-top': `${Math.min(open, close) - high}px`, '--body-height': `${Math.abs(open - close)}px`,
+                  } as CSSProperties} />
+              )
+            })}
+          </div>
+        ) : (
         <svg className="chart-line" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
           <g transform={`matrix(${300 / span} 0 0 ${target.height / height} ${300 * toX(last.time)} ${100 * toY(origin)})`}>
             <linearGradient id="chart-fill" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={plotTop} y2={plotBottom}>
@@ -181,35 +245,69 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
             <path d={tail} vectorEffect="non-scaling-stroke" />
           </g>
         </svg>
-        {hover !== null && (
+        )}
+        {hover !== null && !isCandle && (
           <span className="chart-cross" style={{ left: `${hover * 100}%` }}>
             {hoverPrice !== null && <i style={{ top: `${toY(hoverPrice) * 100}%` }} />}
           </span>
         )}
-        {price !== null && <span className="chart-dot" style={{ top: `${toY(price) * 100}%` }} />}
+        {selected && selectedX !== undefined && (
+          <>
+            <span className="candle-cross" style={{ left: `${selectedX * 100}%` }} />
+            <span className="candle-level" style={{ top: `${toY(Number(selected.close)) * 100}%` }} />
+            <span className="candle-dot" style={{ left: `${selectedX * 100}%`, top: `${toY(Number(selected.close)) * 100}%` }} />
+          </>
+        )}
+        {price !== null && !isCandle && <span className="chart-dot" style={{ top: `${toY(price) * 100}%` }} />}
       </div>
       {frame.xTicks.map(({ value, label, opacity }) => {
         const x = toX(value)
+        // 检视时被选中时间标签（52px 宽）挡住的时间文字隐去。
+        const isCovered = selectedX !== undefined && Math.abs(x - selectedX) * plotWidth < 28 + label.length * 3
         return (
           <span key={`${value} ${label}`} className={value === lastTick ? 'chart-time tone-brand' : 'chart-time'}
-            style={{ opacity: opacity * clamp(x * 12), left: `calc(4 * var(--chart-unit) + ${x} * var(--grid-width))` }}>
+            style={{ opacity: isCovered ? 0 : opacity * clamp(x * 12), left: `calc(4 * var(--chart-unit) + ${x} * var(--grid-width))` }}>
             {label}
           </span>
         )
       })}
+      {selected && selectedX !== undefined && (
+        <>
+          <span className="chart-time-tag"
+            style={{ left: `clamp(0px, calc(4 * var(--chart-unit) + ${selectedX} * var(--grid-width) - 26px), calc(100% - 52px))` }}>
+            {formatTick(selected.time, barSeconds)}
+          </span>
+          {/* 浮层避开选中的蜡烛：蜡烛在右半边时浮层在左上角，否则在右上角。 */}
+          <div className={selectedX < 0.5 ? 'chart-tooltip right' : 'chart-tooltip'}>
+            <b>{formatCandleTime(selected.time, barSeconds)}</b>
+            <dl>
+              {([['开盘', selected.open], ['收盘', selected.close], ['最高', selected.high], ['最低', selected.low]] as const).map(([name, value]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd>{formatUsd(value)}</dd>
+                  {name === '收盘' && (
+                    <dd className={`tooltip-change ${selectedTrend}`}>{trendSign[selectedTrend]}{formatPercent(selectedChange)}</dd>
+                  )}
+                </div>
+              ))}
+            </dl>
+          </div>
+        </>
+      )}
     </>
   )
 }
 
 /**
- * 可下单阶段的走势图：横轴为最近 seconds 秒，用平滑曲线连接每根 K 线的收盘价；有 targetPrice 时画出目标价虚线和标签，
- * 当前价低于它时折线和下方渐变为红色。
- * 指针或手指在图上时通过 onPoint 给出竖线处的价格和时间，离开后为 undefined。没有数据或 seconds 为 null 时保留网格和坐标位置。
+ * 可下单阶段的走势图：横轴为最近 seconds 秒。趋势图用平滑曲线连接每根 K 线的收盘价，当前价低于目标价时折线和下方渐变为红色；
+ * 蜡烛图把这段时间平分为 30 根，涨绿跌红，并画出最新价横线和标签。有 targetPrice 时画出目标价虚线和标签。
+ * 指针或手指在图上时通过 onPoint 给出竖线处（蜡烛图为选中那一根收盘时）的价格和时间，离开后为 undefined；
+ * 蜡烛图另在浮层中显示这一根的开盘、收盘、最高、最低价和涨跌幅。没有数据或 seconds 为 null 时保留网格和坐标位置。
  */
-export function RoundChart({ candles, seconds, ...props }: Omit<LiveChartProps, 'seconds'> & { seconds: number | null }) {
+export function RoundChart({ candles, seconds, kind, ...props }: Omit<LiveChartProps, 'seconds'> & { seconds: number | null }) {
   return (
-    <div className="chart live" role="img" aria-label="本轮价格走势示意图">
-      {candles.length && seconds ? <LiveChart candles={candles} seconds={seconds} {...props} /> : (
+    <div className={kind === 'candle' ? 'chart live candles' : 'chart live'} role="img" aria-label="本轮价格走势示意图">
+      {candles.length && seconds ? <LiveChart candles={candles} seconds={seconds} kind={kind} {...props} /> : (
         <>
           {[0, 1, 2, 3, 4].map((line) => (
             <span key={line} className="chart-y">

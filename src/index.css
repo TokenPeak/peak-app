@@ -26,6 +26,15 @@
   --on-tint: #6448e7; /* 淡紫底按钮上的文字 */
   --chart-target: #8b8b96; /* 走势图目标价虚线 */
   --chart-line: #694be9; /* 走势图价格线 */
+  /* 蜡烛图检视浮层 `111:2811`（chart/tooltipBackground、tooltipBorder、tooltipTime、tooltipLabel、tooltipValue）。 */
+  --tooltip-background: #555353;
+  --tooltip-border: #555353;
+  --tooltip-time: #fff;
+  --tooltip-label: #c2c2c2;
+  --tooltip-value: #fff;
+  --tooltip-shadow: 0 3px 5px #140f261f; /* 深浅色相同 */
+  --mint: #3ce29a; /* 浮层中蜡烛的涨幅，深浅色相同 */
+  --rose: #ff8394; /* 浮层中蜡烛的跌幅，深浅色相同；Figma 无此变量，取深色 --down，属推导值 */
   /* 以下不是 Peak 变量：Mini App 画板中的原始值，已标为未确认项。 */
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
@@ -84,6 +93,11 @@
   --on-tint: #c8beff;
   --chart-target: #babac2;
   --chart-line: #aa9afe;
+  --tooltip-background: #242426;
+  --tooltip-border: #353538;
+  --tooltip-time: #babac2;
+  --tooltip-label: #babac2;
+  --tooltip-value: #f6f6ff;
   /* 无深色画板，按现有风格推导：提示条用深色填充色，遮罩加深以压住深色页面。 */
   --caution: #353538;
   --scrim: rgb(0 0 0 / 60%);

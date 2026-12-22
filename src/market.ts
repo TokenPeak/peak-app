@@ -50,6 +50,35 @@ export function formatTime(seconds: number, hasDate = false) {
   }).format(seconds * 1000)
 }
 
+/** 蜡烛图浮层中一根蜡烛的开始时间，例如“12月22日 12:22”；每根不足 1 分钟时带秒。 */
+export function formatCandleTime(time: number, seconds: number) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds < 60 && { second: '2-digit' }), hourCycle: 'h23',
+  }).format(time * 1000)
+}
+
+/**
+ * 把秒级 K 线合并为每 seconds 秒一根（开始时间为 seconds 的整数倍，time 为开始时间），只取包含 from 的那一根及以后。
+ * 价格仍是服务端的字符串；没有成交的时段没有对应的一根，不补值。
+ */
+export function groupCandles(candles: Candle[], seconds: number, from: number): Candle[] {
+  const start = Math.floor(from / seconds) * seconds
+  let index = candles.length
+  while (index > 0 && candles[index - 1].time >= start) index--
+  const groups: Candle[] = []
+  for (const candle of candles.slice(index)) {
+    const time = Math.floor(candle.time / seconds) * seconds
+    const group = groups.at(-1)
+    if (group?.time !== time) groups.push({ ...candle, time })
+    else {
+      group.close = candle.close
+      if (Number(candle.high) > Number(group.high)) group.high = candle.high
+      if (Number(candle.low) < Number(group.low)) group.low = candle.low
+    }
+  }
+  return groups
+}
+
 /** 以最新 K 线为终点，不依赖设备时钟。 */
 export function getCandleWindow(updatedAt: number, seconds: number): CandleWindow {
   return { from: updatedAt - seconds + 1, to: updatedAt }
@@ -143,6 +172,27 @@ export function getWalletWorth(balances: WalletBalances, ton: { price: string | 
   }
 }
 
+/** 有符号的定点数转为 decimals 位小数，例如 (-3050n, 2) → "-30.50"。 */
+function toFixedText(value: bigint, decimals: number) {
+  const digits = (value < 0n ? -value : value).toString().padStart(decimals + 1, '0')
+  return `${value < 0n ? '-' : ''}${decimals ? `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}` : digits}`
+}
+
+/**
+ * 走势图竖线处的涨跌：相对 pair 的 24 小时涨跌所用的参考价（最新价减涨跌额），price 的涨跌额（三者中最多的小数位，
+ * 不舍入）和涨跌幅（四位小数）。竖线在最新一点时与接口的涨跌相同。缺少数据时为 null，参考价不为正时没有涨跌幅。只用于展示。
+ */
+export function getChangeAt(price: string | null, pair: { price: string | null; change: string | null } | undefined) {
+  if (price === null || !pair || pair.price === null || pair.change === null) return { change: null, changePercent: null }
+  const reference = toAtto(pair.price) - toAtto(pair.change)
+  const change = toAtto(price) - reference
+  const decimals = Math.max(...[price, pair.price, pair.change].map((value) => value.split('.')[1]?.length ?? 0))
+  return {
+    change: toFixedText(change / 10n ** BigInt(18 - decimals), decimals),
+    changePercent: reference > 0n ? toFixedText(divideRounded(change * 1_000_000n, reference), 4) : null,
+  }
+}
+
 /** 带符号的涨跌额，例如 +$4.80。 */
 export function formatDelta(value: string | null | undefined) {
   if (value == null) return '--'
@@ -197,15 +247,15 @@ export type ChartTarget = {
   yTicks: Tick[]
 }
 
-/** candles 不能为空。include 是纵轴必须包含并尽量居中的价格（目标价）。 */
-export function getChartTarget(candles: Candle[], seconds: number, include?: number): ChartTarget {
+/** candles 不能为空。include 是纵轴必须包含并尽量居中的价格（目标价）。hasWicks 时纵轴按最高、最低价计算（蜡烛图）。 */
+export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
   let [low, high] = [Infinity, -Infinity]
   for (let index = candles.length - 1; index >= 0 && candles[index].time >= from; index--) {
-    const close = Number(candles[index].close)
-    low = Math.min(low, close)
-    high = Math.max(high, close)
+    const candle = candles[index]
+    low = Math.min(low, Number(hasWicks ? candle.low : candle.close))
+    high = Math.max(high, Number(hasWicks ? candle.high : candle.close))
   }
   if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
   const { step, top, digits } = getAxis(low, high, include)
