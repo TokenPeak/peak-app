@@ -46,7 +46,8 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
   const trend = getTrend(pair.change)
   return (
     <>
-      <span aria-hidden="true">{mark[trend]}</span>
+      {/* 没有箭头文字时不留空元素，否则在 flex 的标签里多出一个间距。 */}
+      {mark[trend] && <span aria-hidden="true">{mark[trend]}</span>}
       <span className="sr-only">24 小时{trendLabel[trend]} </span>
       <Ticker text={formatPercent(pair.changePercent)} />
     </>

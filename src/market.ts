@@ -160,13 +160,18 @@ export const chartRanges = [
   { label: '1天', seconds: 86_400, tickSeconds: 14_400 },
 ] as const
 
-/** 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致。 */
-function getAxis(low: number, high: number) {
+/**
+ * 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致。有 center 时中间一条网格线取最接近 center 的刻度，
+ * center 离图表正中不超过半格。
+ */
+function getAxis(low: number, high: number, center?: number) {
   for (let power = Math.floor(Math.log10((high - low) / 4 || high / 10_000 || 1)); ; power++) {
     for (const factor of [1, 2, 5]) {
       const step = factor * 10 ** power
-      const bottom = Math.floor(low / step) * step
-      if (bottom + 4 * step >= high) return { step, top: bottom + 4 * step, digits: Math.max(0, -power) }
+      const bottom = center === undefined ? Math.floor(low / step) * step : Math.round(center / step) * step - 2 * step
+      if ((center === undefined || bottom <= low) && bottom + 4 * step >= high) {
+        return { step, top: bottom + 4 * step, digits: Math.max(0, -power) }
+      }
     }
   }
 }
@@ -192,7 +197,7 @@ export type ChartTarget = {
   yTicks: Tick[]
 }
 
-/** candles 不能为空。include 是纵轴必须包含的价格（目标价）。 */
+/** candles 不能为空。include 是纵轴必须包含并尽量居中的价格（目标价）。 */
 export function getChartTarget(candles: Candle[], seconds: number, include?: number): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
@@ -203,7 +208,7 @@ export function getChartTarget(candles: Candle[], seconds: number, include?: num
     high = Math.max(high, close)
   }
   if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
-  const { step, top, digits } = getAxis(low, high)
+  const { step, top, digits } = getAxis(low, high, include)
   return {
     candles, last, to, span: to - from, middle: top - 2 * step, height: 4 * step,
     tickSeconds: chartRanges.find((range) => range.seconds >= seconds)?.tickSeconds ?? seconds,
