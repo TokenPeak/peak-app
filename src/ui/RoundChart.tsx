@@ -18,6 +18,7 @@ function useChartFrame(target: ChartTarget) {
 
   useEffect(() => {
     const isReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let isActive = true
     let request = requestAnimationFrame(function draw(now) {
       const seconds = drawnAt.current === null ? 0 : (now - drawnAt.current) / 1000
       const next = isReduced ? makeFrame(target, true) : stepFrame(latest.current, target, seconds)
@@ -26,9 +27,15 @@ function useChartFrame(target: ChartTarget) {
       drawnAt.current = isDone ? null : now
       // 在本帧内提交，避免 React 把更新推迟到下一帧造成抖动。
       flushSync(() => setFrame(next))
-      if (!isDone) request = requestAnimationFrame(draw)
+      // flushSync 会先执行上一次提交留下的副作用：非紧急的更新（例如目标价到达）提交后，React 先让浏览器绘制再执行副作用，
+      // 这一帧常常落在两者之间。其中就有本循环的清理，而 cancelAnimationFrame 取消不了正在执行的这一帧；不检查 isActive
+      // 的话旧循环会继续请求下一帧，一直把窗口和纵轴拉回旧的目标，与新循环争夺画面。
+      if (isActive && !isDone) request = requestAnimationFrame(draw)
     })
-    return () => cancelAnimationFrame(request)
+    return () => {
+      isActive = false
+      cancelAnimationFrame(request)
+    }
   }, [target])
 
   return frame
