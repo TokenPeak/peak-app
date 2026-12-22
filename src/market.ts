@@ -105,13 +105,13 @@ function divideRounded(value: bigint, divisor: bigint) {
 }
 
 /**
- * 模拟的目标价：close 上浮或下浮 3%，保留与 close 相同的小数位（至少两位）并四舍五入。
+ * 模拟的目标价：close 上浮或下浮 0.1%，四舍五入到 close 的小数位；至少两位小数、四位有效数字，0.1% 的差距不会被舍掉。
  * ponytail: 接口没有目标价，按项目负责人 2026-12-22 的决定在前端模拟、不加示例标识；接口提供目标价后删除。只用于展示。
  */
 export function getSampleTarget(close: string, isAbove: boolean) {
   const [whole, fraction = ''] = close.split('.')
-  const decimals = Math.max(fraction.length, 2)
-  const digits = divideRounded(BigInt(whole + fraction.padEnd(decimals, '0')) * (isAbove ? 103n : 97n), 100n)
+  const decimals = Math.max(fraction.length + Math.max(0, 4 - BigInt(whole + fraction).toString().length), 2)
+  const digits = divideRounded(BigInt(whole + fraction.padEnd(decimals, '0')) * (isAbove ? 1001n : 999n), 1000n)
     .toString().padStart(decimals + 1, '0')
   return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`
 }
@@ -192,8 +192,8 @@ export type ChartTarget = {
   yTicks: Tick[]
 }
 
-/** candles 不能为空。 */
-export function getChartTarget(candles: Candle[], seconds: number): ChartTarget {
+/** candles 不能为空。include 是纵轴必须包含的价格（目标价）。 */
+export function getChartTarget(candles: Candle[], seconds: number, include?: number): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
   let [low, high] = [Infinity, -Infinity]
@@ -202,6 +202,7 @@ export function getChartTarget(candles: Candle[], seconds: number): ChartTarget 
     low = Math.min(low, close)
     high = Math.max(high, close)
   }
+  if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
   const { step, top, digits } = getAxis(low, high)
   return {
     candles, last, to, span: to - from, middle: top - 2 * step, height: 4 * step,
