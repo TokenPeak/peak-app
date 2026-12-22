@@ -15,6 +15,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - Dark mode switch that remembers the choice in the browser and also applies to the TON Connect window.
 - Telegram's native back button for page navigation inside the Mini App; the open round then shows the pair logo in place of the page back button. Swiping down at the top of a page no longer minimizes the Mini App.
 - Inside Telegram the profile shows the Telegram name and photo.
+- The open round shows a simulated target price, 3% above or below the previous round's last price, until the market service provides one. The price line, the area under it and its current point are brand colored at or above the target and red below it. The line is thinner, and its current point is smaller and stays clear of the price labels. Pointing at the chart shows the price and time under the vertical line in place of the current price.
 - Tapping a button or link plays a light haptic tap inside Telegram, and a short vibration in browsers that support it.
 - Explore tab with a banner carousel and an activity list, and two activity pages: 市场入门 (market basics) and 活动参与指南 (participation guide). Community news has no link until its address is confirmed.
 - The market home lists up to 10 coins and the pair list every USDT pair the market service offers, with the coin logos added to the design and each coin's full name. Once a wallet is connected, the market home shows its TON logo, short address and network in place of the wallet icon, as on the profile.

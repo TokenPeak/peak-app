@@ -1187,6 +1187,12 @@ button.market-row:active,
   font: 400 14px/21px var(--sans);
 }
 
+/* 指针所在时间，跟在可下单阶段的涨跌之后。 */
+.price-change.sm .price-ref {
+  color: var(--hint);
+  font: inherit;
+}
+
 /* Peak / Price chart：350 × 210。示例图为 300 秒横轴，行情图为所选时间范围。 */
 .chart {
   /* 图线、网格和标记沿 350px 设计稿的横坐标一起缩放，文字和圆点大小保持不变。 */
@@ -1197,6 +1203,9 @@ button.market-row:active,
 }
 
 .chart.live {
+  /* 绘图区在网格线末端、或比刻度栏宽的价格刻度（--label-width，RoundChart 测量）左侧 4px 处之前再缩进 8px（圆点呼吸时的半径），
+     最新的点不超出网格线，也不压住价格刻度。 */
+  --plot-width: calc(min(291 * var(--chart-unit), 100% - 4 * var(--chart-unit) - var(--label-width, 0px) - 4px) - 8px);
   height: 194px;
   margin-top: -5px;
 }
@@ -1239,7 +1248,7 @@ button.market-row:active,
 .chart-plot {
   top: 15px;
   left: calc(4 * var(--chart-unit));
-  width: calc(291 * var(--chart-unit));
+  width: var(--plot-width);
   height: 145.2px;
   touch-action: pan-y;
 }
@@ -1259,7 +1268,7 @@ button.market-row:active,
   animation: fade-in 200ms ease-out;
   fill: none;
   stroke: var(--chart-line);
-  stroke-width: 2.3;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -1307,11 +1316,36 @@ button.market-row:active,
   background: var(--brand);
 }
 
+/* 行情图的当前点比设计稿小：12 px 光晕加 6 px 圆点，与十字线上的点同大。 */
 .chart-plot .chart-dot {
-  left: calc(100% - 9px);
-  margin-top: -9px;
+  left: calc(100% - 6px);
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
   animation: fade-in 200ms ease-out, halo 1.8s ease-in-out infinite;
 }
+
+.chart-plot .chart-dot::after { inset: 3px; }
+
+/* 折线下方的渐变自上而下淡出。不低于目标价时为主色；低于时折线、渐变和圆点都为红色。 */
+.chart-fill {
+  fill: url(#chart-fill);
+  stroke: none;
+}
+
+.chart-line stop {
+  stop-color: var(--brand);
+  stop-opacity: 0.24;
+}
+
+.chart-line stop + stop { stop-opacity: 0; }
+
+.chart-plot.below .chart-line { stroke: var(--down); }
+.chart-plot.below .chart-line stop { stop-color: var(--down); }
+.chart-plot.below .chart-dot { background: var(--blush); }
+
+.chart-plot.below .chart-dot::after,
+.chart-plot.below .chart-cross i { background: var(--down); }
 
 .chart-tag {
   top: 130px;

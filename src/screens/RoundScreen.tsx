@@ -3,6 +3,7 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
+import type { ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { chartRanges, formatDelta, formatUsd, getTrend, trendTone } from '../market.ts'
@@ -10,7 +11,7 @@ import { Change, Ticker } from '../ui/market.tsx'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
-import { useRoundMarket } from '../useMarket.ts'
+import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
 
 // 本轮走势的涨跌用箭头图标，不用文字箭头。
@@ -34,15 +35,21 @@ function useCloseCountdown(isEnabled: boolean) {
     timer = window.setTimeout(tick, 1000 - (Date.now() % 1000))
     return () => window.clearTimeout(timer)
   }, [isEnabled])
-  const left = roundSeconds - (Math.floor(now / 1000) % roundSeconds)
-  return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`
+  const seconds = Math.floor(now / 1000)
+  const left = roundSeconds - (seconds % roundSeconds)
+  return {
+    closesIn: `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`,
+    /** 本轮开始的 Unix 秒。 */
+    roundStart: seconds - (seconds % roundSeconds),
+  }
 }
 
 type Pools = { pool: string; up: [string, number]; down: [string, number] }
 type Round = Pools & { price: string; change: string; delta: string }
 
 // Figma 02、07/08、33/34 的示例行情（SOL / USDT 5 分钟一轮）。
-// 可下单阶段的价格和走势来自行情接口；本轮涨跌、目标价、倒计时、资金池、订单、费用、余额和收款地址没有数据来源，在原位置显示未知或 --。
+// 可下单阶段的价格和走势来自行情接口，目标价按上一轮的最后价格模拟（useSampleTarget）；
+// 本轮涨跌、资金池、订单、费用、余额和收款地址没有数据来源，在原位置显示未知或 --。
 // 封盘与结算阶段是 SOL 示例订单的演示，目标价与订单详情一致。
 const sampleTarget = '$100.00'
 const sampleClosed: Round = {
@@ -106,14 +113,18 @@ function Ranges({ seconds = 60, onSelect }: { seconds?: number; onSelect?: (seco
 }
 
 /** 可下单阶段的走势图和时间范围。所选范围取不到完整数据时清空图表并说明，不用其他范围的走势代替。 */
-function LiveMarket({ market }: { market: RoundMarket }) {
+function LiveMarket({ market, targetPrice, onPoint }: {
+  market: RoundMarket
+  targetPrice: string | null
+  onPoint: (point: ChartPoint | undefined) => void
+}) {
   const { selected, candles, shown, seconds, status, setSeconds } = market
   const label = chartRanges.find((range) => range.seconds === seconds)?.label
   const note = { loading: '', ready: '', partial: `${label}走势暂不可用，现有行情不足${label}`, failed: `${label}走势暂不可用，正在重新获取` }[status]
   return (
     <>
       <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
-        <RoundChart key={selected?.code} candles={candles} seconds={shown} />
+        <RoundChart key={selected?.code} candles={candles} seconds={shown} targetPrice={targetPrice} onPoint={onPoint} />
         <p className="chart-note" role="status">{note}</p>
       </div>
       <Ranges seconds={seconds} onSelect={setSeconds} />
@@ -168,10 +179,12 @@ function PayoutAddress() {
 }
 
 /** base、quoteSymbol 为当前行情的交易对。 */
-function TradeSheet({ side, base, quoteSymbol, closesIn, onClose }: {
+function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
   side: Side
   base: string
   quoteSymbol: string
+  /** 目标价的展示文字。 */
+  target: string
   closesIn: string
   onClose: () => void
 }) {
@@ -256,7 +269,7 @@ function TradeSheet({ side, base, quoteSymbol, closesIn, onClose }: {
               <dl className="sheet-rows">
                 <div>
                   <dt>目标价</dt>
-                  <dd>未知</dd>
+                  <dd>{target}</dd>
                 </div>
                 <div>
                   <dt>下单网络</dt>
@@ -316,7 +329,7 @@ function TradeSheet({ side, base, quoteSymbol, closesIn, onClose }: {
               </p>
               <div className="divider full" />
               <dl className="sheet-rows confirm-rows">
-                <div><dt>目标价</dt><dd>未知</dd></div>
+                <div><dt>目标价</dt><dd>{target}</dd></div>
                 <div><dt>轮期</dt><dd>未知</dd></div>
                 <div><dt>手续费</dt><dd>未知</dd></div>
                 <div><dt>预估收益</dt><dd>未知</dd></div>
@@ -373,7 +386,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const market = useRoundMarket(pair, open)
   const { selected, data } = market
   const tone = trendTone[getTrend(data?.change ?? null)]
-  const closesIn = useCloseCountdown(open)
+  const { closesIn, roundStart } = useCloseCountdown(open)
+  const sampleLiveTarget = useSampleTarget(open ? selected?.code : undefined, roundStart)
+  const targetText = sampleLiveTarget ? formatUsd(sampleLiveTarget) : '未知'
+  /** 指针或手指在走势图上时，当前价格显示竖线处的价格，涨跌后显示那一刻的时间。 */
+  const [point, setPoint] = useState<ChartPoint>()
   const base = open ? selected?.base ?? '--' : 'SOL'
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
@@ -441,7 +458,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
         <section className="price">
           <p className="price-label">当前价格</p>
           <p className="price-row">
-            <span className="price-now">{open ? <Ticker text={formatUsd(data?.price)} /> : sealed.price}</span>
+            <span className="price-now">{open ? point?.price ?? <Ticker text={formatUsd(data?.price)} /> : sealed.price}</span>
             {open && (
               <span className="countdown">
                 <Icon src={assets.iconHourglass} size={16} />
@@ -469,9 +486,10 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
                 <span className="tone-up">{sealed.delta}</span>
               </>
             )}
-            {!open && <span className="price-ref">{settling ? '结束价' : '较目标价'}</span>}
+            {open ? point && <span className="price-ref">{point.time}</span>
+              : <span className="price-ref">{settling ? '结束价' : '较目标价'}</span>}
           </p>
-          {open ? <LiveMarket market={market} /> : (
+          {open ? <LiveMarket market={market} targetPrice={sampleLiveTarget} onPoint={setPoint} /> : (
             <>
               <Chart phase={phase} />
               <Ranges />
@@ -486,7 +504,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               <Icon src={assets.iconTarget} size={14} />
               目标价
             </span>
-            <b>{open ? '未知' : sampleTarget}</b>
+            <b>{open ? targetText : sampleTarget}</b>
           </p>
           <i />
           <p>
@@ -538,7 +556,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </button>
         )}
       </div>
-      {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} closesIn={closesIn} onClose={() => setSheet(null)} />}
+      {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} target={targetText} closesIn={closesIn} onClose={() => setSheet(null)} />}
     </Phone>
   )
 }

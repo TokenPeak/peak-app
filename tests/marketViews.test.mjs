@@ -30,6 +30,7 @@ const hooks = registerHooks({
       export const useRoundMarket = (code, isEnabled) => globalThis.testMarket.round(code, isEnabled)
       export const usePair = () => {}
       export const useCandles = () => {}
+      export const useSampleTarget = () => null
     ` }
   },
 })
