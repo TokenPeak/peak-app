@@ -4,7 +4,8 @@
 <title>Mobile layout regression test</title>
 <style>iframe { display: block; border: 0; }</style>
 <!-- Start with VITE_API_ORIGIN=https://api.tokenpeak.online npm run dev and open /tests/market-layout.html.
-     Market responses are synthetic and no request leaves the page. No wallet or Telegram startup. -->
+     Market responses are synthetic and no request leaves the page. No wallet or Telegram startup:
+     both are synthetic. -->
 <pre id="results">Checking layout…</pre>
 <iframe title="App preview" width="390" height="844"></iframe>
 <script type="module">
@@ -65,7 +66,9 @@
       [414, 896], [428, 926], [430, 932], [440, 956], [480, 960], [540, 720],
       [600, 800], [601, 800], [768, 1024], [1280, 800],
     ]
-    // A restored session with a synthetic wallet on the target network, so the wallet login gate opens.
+    // Synthetic launch data, so the Telegram login lets every route open.
+    window.Telegram = { WebApp: { platform: 'test', initDataUnsafe: { user: { id: 1 } } } }
+    // A restored session with a synthetic wallet on the target network, so orders and wallet rows open without the prompt.
     // Its TON Center requests reach the synthetic fetch above and show unknown balances.
     const offline = {
       wallet: targetNetwork && { account: { address: '0:' + '0'.repeat(64), chain: toChain(targetNetwork) } },
@@ -169,6 +172,7 @@
     function render(route) {
       history.replaceState(null, '', '#/' + route)
       flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App, { key: route }))))
+      click('.login .primary')
     }
     const routes = [
       ...tabNames, ...pageNames,
@@ -219,6 +223,7 @@
     frame.width = innerWidth <= 600 ? innerWidth : 390
     frame.height = innerWidth <= 600 ? innerHeight : 844
     flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App))))
+    click('.login .primary')
     results.textContent = failures.length ? failures.join('\n') : 'PASS: ' + count + ' layouts'
   }
   frame.srcdoc = '<!doctype html><html lang="zh-CN"><div id="root"></div>'

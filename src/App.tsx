@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react'
-import { TonConnectUIContext, useIsConnectionRestored } from '@tonconnect/ui-react'
+import { TonConnectUIContext } from '@tonconnect/ui-react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
@@ -8,10 +8,10 @@ import { hasMemberContract } from './api/memberApi.ts'
 import type { WalletApi } from './api/memberApi.ts'
 import { initialMemberState, makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
-import { useWalletNetwork } from './network.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { screenId } from './routes.ts'
 import { useNav } from './nav.tsx'
+import { getLaunchStatus } from './telegram.ts'
 import { makeWalletFlow } from './walletFlow.ts'
 import type { WalletProps, WalletView } from './walletFlow.ts'
 import { BindWalletScreen } from './screens/BindWalletScreen.tsx'
@@ -19,7 +19,7 @@ import { ConnectScreen } from './screens/ConnectScreen.tsx'
 import { ArticleScreen } from './screens/ArticleScreen.tsx'
 import { DraftScreen } from './screens/DraftScreen.tsx'
 import { ExploreScreen } from './screens/ExploreScreen.tsx'
-import { LoginScreen, WalletLoginScreen } from './screens/LoginScreen.tsx'
+import { LoginScreen } from './screens/LoginScreen.tsx'
 import { MarketScreen } from './screens/MarketScreen.tsx'
 import { MemberWalletsScreen } from './screens/MemberWalletsScreen.tsx'
 import { MeScreen } from './screens/MeScreen.tsx'
@@ -126,11 +126,13 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
   return <MemberPages nickname={member.nickname} api={session.getWalletApi()} />
 }
 
-/** 未接入会员接口时，连接目标网络的钱包之前只显示登录页，目标页面保留到连接之后。 */
-function WalletShell({ id }: { id: string }) {
-  const network = useWalletNetwork()
-  const isRestored = useIsConnectionRestored()
-  if (network.status !== 'connected') return <WalletLoginScreen network={network} isRestoring={!isRestored} />
+/**
+ * 未接入会员接口时，点登录按钮只确认 Telegram 启动数据，不经服务端校验；目标页面保留到登录之后。
+ * 钱包不在这里连接，下单和钱包功能需要时再提示（walletPrompt.ts）。
+ */
+function TelegramShell({ id }: { id: string }) {
+  const [status, setStatus] = useState<'signedOut' | ReturnType<typeof getLaunchStatus>>('signedOut')
+  if (status !== 'ready') return <LoginScreen status={status} onLogin={() => setStatus(getLaunchStatus())} />
   return <Page key={id} />
 }
 
@@ -142,7 +144,7 @@ function Shell() {
   }, [id])
   return (
     <>
-      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <WalletShell id={id} />}
+      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <TelegramShell id={id} />}
       {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
       {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
     </>
