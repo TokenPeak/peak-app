@@ -74,6 +74,7 @@ import iconArrowUpWhite from '../assets/peak/icon-arrow-up-white.svg'
 import iconArrowDownWhite from '../assets/peak/icon-arrow-down-white.svg'
 import iconArrowDownRed from '../assets/peak/icon-arrow-down-red.svg'
 import iconCandlestick from '../assets/peak/icon-candlestick.svg'
+import iconChartLine from '../assets/peak/icon-chart-line.svg'
 import iconCaretDown from '../assets/peak/icon-caret-down.svg'
 import iconCaretRight from '../assets/peak/icon-caret-right.svg'
 import iconCaretMuted from '../assets/peak/icon-caret-muted.svg'
@@ -165,6 +166,7 @@ export const assets = {
   iconArrowDownWhite,
   iconArrowDownRed,
   iconCandlestick,
+  iconChartLine,
   iconCaretDown,
   iconCaretRight,
   iconCaretMuted,
@@ -222,7 +224,7 @@ export const assets = {
 const colored: Record<string, string[]> = {
   ink: [
     logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy,
-    iconCaretRightInk, iconExternalInk,
+    iconCaretRightInk, iconExternalInk, iconChartLine,
   ],
   brand: [
     logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,

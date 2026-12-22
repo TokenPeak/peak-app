@@ -3,10 +3,10 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
-import type { ChartPoint } from '../ui/RoundChart.tsx'
+import type { ChartKind, ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
-import { chartRanges, formatDelta, formatUsd, getTrend, trendTone } from '../market.ts'
+import { chartRanges, formatDelta, formatPercent, formatUsd, getChangeAt, getTrend, trendTone } from '../market.ts'
 import { Change, Ticker } from '../ui/market.tsx'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
@@ -90,8 +90,17 @@ function Chart({ phase }: { phase: RoundPhase }) {
   )
 }
 
-/** 时间范围控件。示例图表不随范围变化，没有 onSelect 时仅作展示。 */
-function Ranges({ seconds = 60, onSelect }: { seconds?: number; onSelect?: (seconds: number) => void }) {
+/**
+ * 时间范围控件和图表类型按钮，按钮显示切换后的类型（趋势图中为蜡烛图，蜡烛图中为趋势图）。
+ * 示例图表不随范围变化，没有 onSelect、onToggle 时仅作展示。
+ */
+function Ranges({ seconds = 60, onSelect, kind = 'line', onToggle }: {
+  seconds?: number
+  onSelect?: (seconds: number) => void
+  kind?: ChartKind
+  onToggle?: () => void
+}) {
+  const icon = kind === 'line' ? <Icon src={assets.iconCandlestick} size={23} /> : <Icon src={assets.iconChartLine} size={14.3} />
   return (
     <div className="ranges">
       <div className="ranges-track" role="group" aria-label="走势时间范围" aria-hidden={!onSelect}>
@@ -105,9 +114,9 @@ function Ranges({ seconds = 60, onSelect }: { seconds?: number; onSelect?: (seco
           ) : <span key={range.label} className={className}>{range.label}</span>
         })}
       </div>
-      <span className="ranges-k" aria-hidden="true">
-        <Icon src={assets.iconCandlestick} size={17} />
-      </span>
+      {onToggle ? (
+        <button type="button" className="ranges-k" aria-label={kind === 'line' ? '切换为蜡烛图' : '切换为趋势图'} onClick={onToggle}>{icon}</button>
+      ) : <span className="ranges-k" aria-hidden="true">{icon}</span>}
     </div>
   )
 }
@@ -119,15 +128,16 @@ function LiveMarket({ market, targetPrice, onPoint }: {
   onPoint: (point: ChartPoint | undefined) => void
 }) {
   const { selected, candles, shown, seconds, status, setSeconds } = market
+  const [kind, setKind] = useState<ChartKind>('line')
   const label = chartRanges.find((range) => range.seconds === seconds)?.label
   const note = { loading: '', ready: '', partial: `${label}走势暂不可用，现有行情不足${label}`, failed: `${label}走势暂不可用，正在重新获取` }[status]
   return (
     <>
       <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
-        <RoundChart key={selected?.code} candles={candles} seconds={shown} targetPrice={targetPrice} onPoint={onPoint} />
+        <RoundChart key={selected?.code} candles={candles} seconds={shown} targetPrice={targetPrice} kind={kind} onPoint={onPoint} />
         <p className="chart-note" role="status">{note}</p>
       </div>
-      <Ranges seconds={seconds} onSelect={setSeconds} />
+      <Ranges seconds={seconds} onSelect={setSeconds} kind={kind} onToggle={() => setKind(kind === 'line' ? 'candle' : 'line')} />
     </>
   )
 }
@@ -385,12 +395,13 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const round = open ? undefined : sealed
   const market = useRoundMarket(pair, open)
   const { selected, data } = market
-  const tone = trendTone[getTrend(data?.change ?? null)]
   const { closesIn, roundStart } = useCloseCountdown(open)
   const sampleLiveTarget = useSampleTarget(open ? selected?.code : undefined, roundStart)
   const targetText = sampleLiveTarget ? formatUsd(sampleLiveTarget) : '未知'
-  /** 指针或手指在走势图上时，当前价格显示竖线处的价格，涨跌后显示那一刻的时间。 */
+  /** 指针或手指在走势图上时，当前价格、涨跌幅和涨跌额改为竖线处的值（参考价不变），涨跌后显示那一刻的时间。 */
   const [point, setPoint] = useState<ChartPoint>()
+  const pointChange = point && getChangeAt(point.price, data)
+  const tone = trendTone[getTrend((pointChange ?? data)?.change ?? null)]
   const base = open ? selected?.base ?? '--' : 'SOL'
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
@@ -458,7 +469,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
         <section className="price">
           <p className="price-label">当前价格</p>
           <p className="price-row">
-            <span className="price-now">{open ? point?.price ?? <Ticker text={formatUsd(data?.price)} /> : sealed.price}</span>
+            <span className="price-now">{open ? (point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />) : sealed.price}</span>
             {open && (
               <span className="countdown">
                 <Icon src={assets.iconHourglass} size={16} />
@@ -473,9 +484,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               <>
                 <span className={{ up: 'pill', down: 'pill down', muted: 'pill tone-muted' }[tone]}>
                   {tone !== 'muted' && <Icon src={tone === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={12} />}
-                  {data ? <Change pair={data} mark={noMark} /> : '--'}
+                  {pointChange ? formatPercent(pointChange.changePercent) : data ? <Change pair={data} mark={noMark} /> : '--'}
                 </span>
-                <span className={`tone-${tone}`}><Ticker text={formatDelta(data?.change)} /></span>
+                <span className={`tone-${tone}`}>
+                  {pointChange ? formatDelta(pointChange.change) : <Ticker text={formatDelta(data?.change)} />}
+                </span>
               </>
             ) : (
               <>
