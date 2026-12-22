@@ -1197,15 +1197,18 @@ button.market-row:active,
 .chart {
   /* 图线、网格和标记沿 350px 设计稿的横坐标一起缩放，文字和圆点大小保持不变。 */
   --chart-unit: calc(100% / 350);
+  /* 网格线、目标价虚线和行情图的绘图区同宽，最新的点落在网格线末端，价格刻度在其后 7 个单位处左对齐（设计稿 302）。
+     刻度比刻度栏宽时（--label-width，行情图由 RoundChart 测量）网格线相应缩短，刻度不超出图表右边。 */
+  --grid-width: min(291 * var(--chart-unit), 100% - 11 * var(--chart-unit) - var(--label-width, 0px));
   position: relative;
   height: 210px;
   margin-top: 15px;
 }
 
+/* 示例图的刻度固定为 $107.00 这样的 7 个字符，约 44px 宽。 */
+.chart:not(.live) { --label-width: 46px; }
+
 .chart.live {
-  /* 绘图区在网格线末端、或比刻度栏宽的价格刻度（--label-width，RoundChart 测量）左侧 4px 处之前再缩进 8px（圆点呼吸时的半径），
-     最新的点不超出网格线，也不压住价格刻度。 */
-  --plot-width: calc(min(291 * var(--chart-unit), 100% - 4 * var(--chart-unit) - var(--label-width, 0px) - 4px) - 8px);
   height: 194px;
   margin-top: -5px;
 }
@@ -1215,9 +1218,10 @@ button.market-row:active,
 .chart-y {
   left: 0;
   right: 0;
+  padding-left: calc(11 * var(--chart-unit) + var(--grid-width));
   color: var(--hint);
   font: 400 12px/16px var(--manrope);
-  text-align: right;
+  white-space: nowrap;
 }
 
 .chart-y:nth-child(1) { top: 7px; }
@@ -1230,7 +1234,7 @@ button.market-row:active,
   position: absolute;
   top: 8px;
   left: calc(4 * var(--chart-unit));
-  width: calc(291 * var(--chart-unit));
+  width: var(--grid-width);
   height: 1px;
   background: var(--line);
 }
@@ -1248,7 +1252,7 @@ button.market-row:active,
 .chart-plot {
   top: 15px;
   left: calc(4 * var(--chart-unit));
-  width: var(--plot-width);
+  width: var(--grid-width);
   height: 145.2px;
   touch-action: pan-y;
 }
@@ -1258,13 +1262,13 @@ button.market-row:active,
   pointer-events: none;
 }
 
-/* 折线按绘图区裁切，四周留出线宽。 */
+/* 折线按绘图区裁切，上下和左侧留出线宽；右侧裁在当前点的圆心，最新的一段线不会跑到圆点前面。 */
 .chart-line {
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
-  clip-path: inset(-2px);
+  clip-path: inset(-2px 0 -2px -2px);
   animation: fade-in 200ms ease-out;
   fill: none;
   stroke: var(--chart-line);
@@ -1316,16 +1320,16 @@ button.market-row:active,
   background: var(--brand);
 }
 
-/* 行情图的当前点比设计稿小：12 px 光晕加 6 px 圆点，与十字线上的点同大。 */
+/* 行情图的当前点比设计稿小：8 px 光晕加 4 px 圆点。 */
 .chart-plot .chart-dot {
-  left: calc(100% - 6px);
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
+  left: calc(100% - 4px);
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
   animation: fade-in 200ms ease-out, halo 1.8s ease-in-out infinite;
 }
 
-.chart-plot .chart-dot::after { inset: 3px; }
+.chart-plot .chart-dot::after { inset: 2px; }
 
 /* 折线下方的渐变自上而下淡出。不低于目标价时为主色；低于时折线、渐变和圆点都为红色。 */
 .chart-fill {
@@ -1349,8 +1353,8 @@ button.market-row:active,
 
 .chart-tag {
   top: 130px;
+  left: calc(4 * var(--chart-unit) + var(--grid-width));
   right: 0;
-  width: calc(55 * var(--chart-unit));
   height: 24px;
   display: grid;
   place-items: center;
@@ -1360,8 +1364,19 @@ button.market-row:active,
   line-height: 19px;
 }
 
+/* 行情图的目标价标签居中压在目标价虚线上，纵向位置由 RoundChart 逐帧给出。 */
 .chart.live .chart-tag {
+  top: 3px;
   border-radius: 6px;
+}
+
+/* 目标价虚线 02 `75:13374`：1.1px 粗，线段和间隔各约 4px，与网格线同宽。 */
+.chart-target {
+  top: 14.45px;
+  left: calc(4 * var(--chart-unit));
+  width: var(--grid-width);
+  height: 1.1px;
+  background: repeating-linear-gradient(to right, var(--chart-target) 0 4px, transparent 4px 8px);
 }
 
 .chart-x {

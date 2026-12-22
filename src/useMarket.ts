@@ -66,7 +66,7 @@ export function useCandles(code: string, updatedAt: number | null, seconds: numb
 }
 
 /**
- * 本轮的模拟目标价（getSampleTarget）：上一轮最后 10 分钟内最后一根 K 线的收盘价，双数轮上浮、单数轮下浮 3%。
+ * 本轮的模拟目标价（getSampleTarget）：上一轮最后 10 分钟内最后一根 K 线的收盘价，双数轮上浮、单数轮下浮 0.1%。
  * roundStart 为本轮开始的 Unix 秒；code 缺省时不请求。请求失败 5 秒后重试，上一轮没有成交时本轮没有目标价。
  */
 export function useSampleTarget(code: string | undefined, roundStart: number) {

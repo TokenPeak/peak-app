@@ -46,7 +46,9 @@ type LiveChartProps = {
 }
 
 function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
-  const target = useMemo(() => getChartTarget(candles, seconds), [candles, seconds])
+  // 纵轴包含目标价，目标价线总在图内。
+  const target = useMemo(() => getChartTarget(candles, seconds, targetPrice === null ? undefined : Number(targetPrice)),
+    [candles, seconds, targetPrice])
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1。 */
   const [hover, setHover] = useState<number | null>(null)
@@ -85,7 +87,7 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   const [plotTop, plotBottom] = [toLineY(0), toLineY(100)]
   const fill = `${body ? body.path + tail.replace('M', 'L') : tail}L0,${plotBottom}L${body?.start ?? tailPoints[0][0]},${plotBottom}Z`
 
-  // 价格刻度文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --plot-width）。
+  // 价格刻度文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --grid-width）。
   const plotRef = useRef<HTMLDivElement>(null)
   const labels = frame.yTicks.map(({ label }) => label).join()
   useLayoutEffect(() => {
@@ -115,6 +117,11 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   }, [pointPrice, pointTime, onPoint])
   const lastTick = Math.max(...frame.xTicks.map(({ value }) => value))
 
+  // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。
+  const targetY = targetPrice === null ? null : toY(Number(targetPrice))
+  const targetStyle = targetY === null ? undefined
+    : { opacity: clamp(1 - 10 * Math.max(-targetY, targetY - 1)), transform: `translateY(${targetY * 145.2}px)` }
+
   function followPointer(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width
@@ -134,6 +141,12 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
           </span>
         )
       })}
+      {targetStyle && (
+        <>
+          <span className="chart-target" style={targetStyle} />
+          <span className="chart-tag" style={targetStyle}>目标价</span>
+        </>
+      )}
       <div ref={plotRef} className={isBelow ? 'chart-plot below' : 'chart-plot'} onPointerEnter={followPointer} onPointerMove={followPointer}
         onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
         <svg className="chart-line" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
@@ -158,7 +171,7 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
         const x = toX(value)
         return (
           <span key={`${value} ${label}`} className={value === lastTick ? 'chart-time tone-brand' : 'chart-time'}
-            style={{ opacity: opacity * clamp(x * 12), left: `calc(4 * var(--chart-unit) + ${x} * var(--plot-width))` }}>
+            style={{ opacity: opacity * clamp(x * 12), left: `calc(4 * var(--chart-unit) + ${x} * var(--grid-width))` }}>
             {label}
           </span>
         )
@@ -168,7 +181,8 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
 }
 
 /**
- * 可下单阶段的走势图：横轴为最近 seconds 秒，用平滑曲线连接每根 K 线的收盘价；当前价低于 targetPrice 时折线和下方渐变为红色。
+ * 可下单阶段的走势图：横轴为最近 seconds 秒，用平滑曲线连接每根 K 线的收盘价；有 targetPrice 时画出目标价虚线和标签，
+ * 当前价低于它时折线和下方渐变为红色。
  * 指针或手指在图上时通过 onPoint 给出竖线处的价格和时间，离开后为 undefined。没有数据或 seconds 为 null 时保留网格和坐标位置。
  */
 export function RoundChart({ candles, seconds, ...props }: Omit<LiveChartProps, 'seconds'> & { seconds: number | null }) {
