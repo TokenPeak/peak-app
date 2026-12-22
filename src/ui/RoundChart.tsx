@@ -116,6 +116,16 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
     onPoint({ price: pointPrice, time: pointTime })
     return () => onPoint(undefined)
   }, [pointPrice, pointTime, onPoint])
+  // 竖线出现或随手指、鼠标移到新的价格和时间时轻触，与按钮相同。最多每 50ms 一次，快速滑动不连成一片；
+  // 手指不动时行情前进带来的变化不触发。
+  const tapRef = useRef({ hasMoved: false, time: 0 })
+  useEffect(() => {
+    const tap = tapRef.current
+    if (pointTime === null || !tap.hasMoved || performance.now() - tap.time < 50) return
+    tap.hasMoved = false
+    tap.time = performance.now()
+    playTap()
+  }, [pointPrice, pointTime])
   const lastTick = Math.max(...frame.xTicks.map(({ value }) => value))
 
   // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。
@@ -127,8 +137,7 @@ function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
     const box = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - box.left) / box.width
     const isInside = x >= 0 && x <= 1
-    // 竖线出现时轻触一次，与按钮相同。
-    if (isInside && hover === null) playTap()
+    tapRef.current.hasMoved = isInside
     setHover(isInside ? x : null)
   }
 
