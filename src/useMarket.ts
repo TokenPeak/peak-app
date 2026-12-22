@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { marketOrigin } from './api/apiConfig.ts'
-import { getCandleWindow } from './market.ts'
+import { getCandleWindow, getSampleTarget } from './market.ts'
 import { loadCandles, loadPair, loadPairs } from './api/marketApi.ts'
 import type { MarketResult } from './api/marketApi.ts'
 import { emptyRound, makeRoundFeed } from './roundFeed.ts'
@@ -63,6 +63,24 @@ export function useCandles(code: string, updatedAt: number | null, seconds: numb
   const load = useMemo(() => updatedAt === null ? null : (signal: AbortSignal) =>
     loadCandles(marketOrigin, code, getCandleWindow(updatedAt, seconds), signal), [code, updatedAt, seconds])
   return useMarketQuery(load)
+}
+
+/**
+ * 本轮的模拟目标价（getSampleTarget）：上一轮最后 10 分钟内最后一根 K 线的收盘价，双数轮上浮、单数轮下浮 3%。
+ * roundStart 为本轮开始的 Unix 秒；code 缺省时不请求。请求失败 5 秒后重试，上一轮没有成交时本轮没有目标价。
+ */
+export function useSampleTarget(code: string | undefined, roundStart: number) {
+  const load = useMemo(() => code ? (signal: AbortSignal) =>
+    loadCandles(marketOrigin, code, { from: roundStart - 600, to: roundStart - 1 }, signal) : null, [code, roundStart])
+  const { result, isLoading, reload } = useMarketQuery(load)
+  const isFailed = result?.status === 'error'
+  useEffect(() => {
+    if (!isFailed || isLoading) return
+    const timer = setTimeout(reload, 5000)
+    return () => clearTimeout(timer)
+  }, [isFailed, isLoading, reload])
+  const close = result?.status === 'ready' ? result.data.at(-1)?.close : undefined
+  return close ? getSampleTarget(close, roundStart % 600 === 0) : null
 }
 
 const stayIdle = () => () => {}

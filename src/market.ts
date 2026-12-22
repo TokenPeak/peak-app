@@ -104,6 +104,18 @@ function divideRounded(value: bigint, divisor: bigint) {
   return value < 0n ? -((-value + half) / divisor) : (value + half) / divisor
 }
 
+/**
+ * 模拟的目标价：close 上浮或下浮 3%，保留与 close 相同的小数位（至少两位）并四舍五入。
+ * ponytail: 接口没有目标价，按项目负责人 2026-12-22 的决定在前端模拟、不加示例标识；接口提供目标价后删除。只用于展示。
+ */
+export function getSampleTarget(close: string, isAbove: boolean) {
+  const [whole, fraction = ''] = close.split('.')
+  const decimals = Math.max(fraction.length, 2)
+  const digits = divideRounded(BigInt(whole + fraction.padEnd(decimals, '0')) * (isAbove ? 103n : 97n), 100n)
+    .toString().padStart(decimals + 1, '0')
+  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`
+}
+
 /** 有符号的“分”转为两位小数，例如 -3050n → "-30.50"。 */
 function toCentsText(cents: bigint) {
   return cents < 0n ? `-${formatCents(-cents)}` : formatCents(cents)

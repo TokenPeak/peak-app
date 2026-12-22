@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Candle } from '../api/marketApi.ts'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../chartMotion.ts'
-import { chartRanges, getChartTarget, getLineCandles, toSmoothPath } from '../market.ts'
+import { chartRanges, formatTime, formatUsd, getChartTarget, getLineCandles, toSmoothPath } from '../market.ts'
 import type { ChartTarget, Point } from '../market.ts'
 
 /** 可能被服务端修正的末尾几根单独绘制，其余折线只在数据更新时重算，动画逐帧只改变换矩阵。 */
@@ -35,7 +35,17 @@ function useChartFrame(target: ChartTarget) {
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
 
-function LiveChart({ candles, seconds }: { candles: Candle[]; seconds: number }) {
+/** 竖线所在处的价格和时间，已格式化；竖线处还没有数据时价格为 --。 */
+export type ChartPoint = { price: string; time: string }
+
+type LiveChartProps = {
+  candles: Candle[]
+  seconds: number
+  targetPrice: string | null
+  onPoint: (point: ChartPoint | undefined) => void
+}
+
+function LiveChart({ candles, seconds, targetPrice, onPoint }: LiveChartProps) {
   const target = useMemo(() => getChartTarget(candles, seconds), [candles, seconds])
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1。 */
@@ -59,15 +69,50 @@ function LiveChart({ candles, seconds }: { candles: Candle[]; seconds: number })
     const older = candles.slice(0, 1 - tailCount)
     if (older.length < 2) return null
     const points = getLineCandles(older, drawnSeconds).map((candle) => toPoint(candle))
-    return { path: toSmoothPath(points, undefined, toPoint(candles[candles.length - tailCount + 1])), before: points.at(-2) }
+    return {
+      path: toSmoothPath(points, undefined, toPoint(candles[candles.length - tailCount + 1])),
+      before: points.at(-2),
+      start: points[0][0],
+    }
     // toPoint 只取决于 target，而 target 随 candles 和 seconds 变化。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candles, drawnSeconds, target])
-  const tail = toSmoothPath(candles.slice(-tailCount)
-    .map((candle) => toPoint(candle, candle.time === frame.shift.time ? frame.shift.value : 0)), body?.before)
+  const tailPoints = candles.slice(-tailCount)
+    .map((candle) => toPoint(candle, candle.time === frame.shift.time ? frame.shift.value : 0))
+  const tail = toSmoothPath(tailPoints, body?.before)
+  // 绘图区上下边在折线坐标中的位置：渐变从上边到下边，填充区域沿曲线向下到下边为止。
+  const toLineY = (y: number) => (y - 100 * toY(origin)) * height / target.height
+  const [plotTop, plotBottom] = [toLineY(0), toLineY(100)]
+  const fill = `${body ? body.path + tail.replace('M', 'L') : tail}L0,${plotBottom}L${body?.start ?? tailPoints[0][0]},${plotBottom}Z`
+
+  // 价格刻度文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --plot-width）。
+  const plotRef = useRef<HTMLDivElement>(null)
+  const labels = frame.yTicks.map(({ label }) => label).join()
+  useLayoutEffect(() => {
+    const chart = plotRef.current?.parentElement
+    if (!chart) return
+    const range = document.createRange()
+    let width = 0
+    for (const tick of chart.querySelectorAll('.chart-tick')) {
+      if (!tick.lastChild) continue
+      range.selectNodeContents(tick.lastChild)
+      width = Math.max(width, range.getBoundingClientRect().width)
+    }
+    chart.style.setProperty('--label-width', `${width}px`)
+  }, [labels])
 
   const price = getPriceAt(candles, to, frame.shift)
-  const hoverPrice = hover === null ? null : getPriceAt(candles, to - span + hover * span, frame.shift)
+  const isBelow = price !== null && targetPrice !== null && price < Number(targetPrice)
+  const hoverTime = hover === null ? null : to - span + hover * span
+  const hoverPrice = hoverTime === null ? null : getPriceAt(candles, hoverTime, frame.shift)
+  // 竖线处的价格保留与最新收盘价相同的小数位；1 天的范围跨日，时间带日期。文字变化时才通知，不随每一帧更新。
+  const pointPrice = hoverPrice === null ? '--' : formatUsd(hoverPrice.toFixed(last.close.split('.')[1]?.length ?? 0))
+  const pointTime = hoverTime === null ? null : formatTime(Math.round(hoverTime), span > 43200)
+  useEffect(() => {
+    if (pointTime === null) return
+    onPoint({ price: pointPrice, time: pointTime })
+    return () => onPoint(undefined)
+  }, [pointPrice, pointTime, onPoint])
   const lastTick = Math.max(...frame.xTicks.map(({ value }) => value))
 
   function followPointer(event: PointerEvent<HTMLDivElement>) {
@@ -89,10 +134,15 @@ function LiveChart({ candles, seconds }: { candles: Candle[]; seconds: number })
           </span>
         )
       })}
-      <div className="chart-plot" onPointerEnter={followPointer} onPointerMove={followPointer}
+      <div ref={plotRef} className={isBelow ? 'chart-plot below' : 'chart-plot'} onPointerEnter={followPointer} onPointerMove={followPointer}
         onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
         <svg className="chart-line" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
           <g transform={`matrix(${300 / span} 0 0 ${target.height / height} ${300 * toX(last.time)} ${100 * toY(origin)})`}>
+            <linearGradient id="chart-fill" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={plotTop} y2={plotBottom}>
+              <stop offset="0" />
+              <stop offset="1" />
+            </linearGradient>
+            <path className="chart-fill" d={fill} />
             {body && <path d={body.path} vectorEffect="non-scaling-stroke" />}
             <path d={tail} vectorEffect="non-scaling-stroke" />
           </g>
@@ -108,7 +158,7 @@ function LiveChart({ candles, seconds }: { candles: Candle[]; seconds: number })
         const x = toX(value)
         return (
           <span key={`${value} ${label}`} className={value === lastTick ? 'chart-time tone-brand' : 'chart-time'}
-            style={{ opacity: opacity * clamp(x * 12), left: `calc(${4 + 291 * x} * var(--chart-unit))` }}>
+            style={{ opacity: opacity * clamp(x * 12), left: `calc(4 * var(--chart-unit) + ${x} * var(--plot-width))` }}>
             {label}
           </span>
         )
@@ -117,11 +167,14 @@ function LiveChart({ candles, seconds }: { candles: Candle[]; seconds: number })
   )
 }
 
-/** 可下单阶段的走势图：横轴为最近 seconds 秒，用平滑曲线连接每根 K 线的收盘价；没有数据或 seconds 为 null 时保留网格和坐标位置。 */
-export function RoundChart({ candles, seconds }: { candles: Candle[]; seconds: number | null }) {
+/**
+ * 可下单阶段的走势图：横轴为最近 seconds 秒，用平滑曲线连接每根 K 线的收盘价；当前价低于 targetPrice 时折线和下方渐变为红色。
+ * 指针或手指在图上时通过 onPoint 给出竖线处的价格和时间，离开后为 undefined。没有数据或 seconds 为 null 时保留网格和坐标位置。
+ */
+export function RoundChart({ candles, seconds, ...props }: Omit<LiveChartProps, 'seconds'> & { seconds: number | null }) {
   return (
     <div className="chart live" role="img" aria-label="本轮价格走势示意图">
-      {candles.length && seconds ? <LiveChart candles={candles} seconds={seconds} /> : (
+      {candles.length && seconds ? <LiveChart candles={candles} seconds={seconds} {...props} /> : (
         <>
           {[0, 1, 2, 3, 4].map((line) => (
             <span key={line} className="chart-y">
