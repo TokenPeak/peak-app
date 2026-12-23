@@ -4,8 +4,9 @@ This guide applies to Peak App. Engineering conventions are in [AGENTS.md](AGENT
 
 ## Branch workflow
 
-- Keep `main` and `dev` as the long-lived remote branches.
+- Keep `main`, `dev` and `test` as the long-lived remote branches.
 - For each development change, create a new branch, commit on it, and merge it into `dev`.
+- Merge `dev` into `test` to run the [test branch CI/CD](README.md#test-branch-cicd) workflow and deploy to the test site. Acceptance there precedes a pull request from `dev` to `main`.
 - Update `main` only through a GitHub pull request from `dev`. See the [activation block](#release-review) before relying on the review gate.
 
 ## Commit messages

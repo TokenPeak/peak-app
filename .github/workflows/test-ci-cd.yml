@@ -1,0 +1,136 @@
+# test branch only: install dependencies, run the full check and build gate, then
+# stream dist/ over SSH to TEST_DEPLOY_PATH (default
+# /opt/1panel/www/sites/app.tokenpeak.online/index). The current directory is
+# replaced through next/prev staging so a failed upload keeps the live files.
+name: test CI/CD
+
+on:
+  push:
+    branches: [test]
+  pull_request:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: peak-app-test-${{ github.ref }}
+  # Canceling during a deploy could leave a partial update, so never cancel in progress.
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: 检查、测试并构建
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 拉取源码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: 安装 Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci --no-audit --no-fund
+
+      - name: 检查、测试并构建
+        env:
+          # Public build-time configuration for the test site. Repository Actions
+          # variables override these defaults; never store credentials or tokens here.
+          VITE_APP_URL: ${{ vars.VITE_APP_URL || 'https://app.tokenpeak.online' }}
+          VITE_TON_NETWORK: ${{ vars.VITE_TON_NETWORK || 'testnet' }}
+          VITE_PEAK_ENV: ${{ vars.VITE_PEAK_ENV || 'test' }}
+          VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN || 'https://api.tokenpeak.online' }}
+          # Optional member-login contract fields stay empty until the service confirms them.
+          VITE_PEAK_EXPIRY_FORMAT: ${{ vars.VITE_PEAK_EXPIRY_FORMAT }}
+          VITE_PEAK_PROFILE_FIELDS: ${{ vars.VITE_PEAK_PROFILE_FIELDS }}
+          VITE_TON_PROOF_DOMAIN: ${{ vars.VITE_TON_PROOF_DOMAIN }}
+          VITE_PEAK_PAYLOAD_FIELD: ${{ vars.VITE_PEAK_PAYLOAD_FIELD }}
+          VITE_TON_PUBLIC_CHALLENGE: ${{ vars.VITE_TON_PUBLIC_CHALLENGE }}
+        run: npm run check
+
+      - name: 上传 dist
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: peak-app-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    name: 部署测试环境
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Repository Settings -> Environments can add approval protection to test.
+    environment: test
+    steps:
+      - name: 下载构建产物
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: peak-app-dist
+          path: dist
+
+      - name: 检查部署配置
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.TEST_HOST }}
+          SSH_USER: ${{ secrets.TEST_USER }}
+          SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "$SSH_HOST" ]] || missing+=(TEST_HOST)
+          [[ -n "$SSH_USER" ]] || missing+=(TEST_USER)
+          [[ -n "$SSH_KEY" ]] || missing+=(TEST_SSH_KEY)
+          if [[ ${#missing[@]} -gt 0 ]]; then
+            echo "缺少测试环境 secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+          [[ -f dist/index.html ]] || { echo "dist/index.html 不存在，构建产物不完整" >&2; exit 1; }
+          [[ -f dist/tonconnect-manifest.json ]] || { echo "dist/tonconnect-manifest.json 不存在，构建产物不完整" >&2; exit 1; }
+
+      - name: 准备 SSH
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.TEST_HOST }}
+          SSH_PORT: ${{ secrets.TEST_PORT }}
+          SSH_KEY: ${{ secrets.TEST_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "${SSH_HOST}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: 上传静态文件
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.TEST_HOST }}
+          SSH_USER: ${{ secrets.TEST_USER }}
+          SSH_PORT: ${{ secrets.TEST_PORT }}
+          DEPLOY_PATH: ${{ secrets.TEST_DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          port="${SSH_PORT:-22}"
+          path="${DEPLOY_PATH:-/opt/1panel/www/sites/app.tokenpeak.online/index}"
+          # Stream dist as a tar archive over SSH, unpack into .next, then swap directories.
+          tar -C dist -czf - . | ssh -i ~/.ssh/id_deploy -p "$port" "$SSH_USER@$SSH_HOST" \
+            "set -euo pipefail
+             deploy_path='$path'
+             mkdir -p \"\$(dirname \"\$deploy_path\")\"
+             rm -rf \"\$deploy_path.next\"
+             mkdir -p \"\$deploy_path.next\"
+             tar -xzf - -C \"\$deploy_path.next\"
+             rm -rf \"\$deploy_path.prev\"
+             if [ -d \"\$deploy_path\" ]; then mv \"\$deploy_path\" \"\$deploy_path.prev\"; fi
+             mv \"\$deploy_path.next\" \"\$deploy_path\"
+             rm -rf \"\$deploy_path.prev\""
