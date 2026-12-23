@@ -6,6 +6,7 @@ import type { MemberSession, MemberState } from '../memberSession.ts'
 import type { Challenge } from '../tonProof.ts'
 import { getTonLogin } from '../tonProof.ts'
 import { getTelegramApp } from '../telegram.ts'
+import { getLoginMethodOrder, isWalletBrowser } from '../loginMethods.ts'
 import { assets } from '../ui/assets.ts'
 import { Loading, Lockup, Phone } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
@@ -61,10 +62,12 @@ function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof') {
 }
 
 /** 会员服务接入后的登录页：Email、Telegram 和 TON Connect 各自登录并创建或进入会员。 */
-export function MemberLoginScreen({ status, session, config }: {
+export function MemberLoginScreen({ status, session, config, onStart, onAuthenticated }: {
   status: LoginStatus
   session: MemberSession
   config: ApiConfig | null
+  onStart: () => void
+  onAuthenticated: () => void
 }) {
   const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
@@ -76,7 +79,9 @@ export function MemberLoginScreen({ status, session, config }: {
   const challengeRef = useRef<Challenge | null>(null)
   const handledRef = useRef(false)
   const ui = useContext(TonConnectUIContext)
+  const authenticatedRef = useRef(onAuthenticated)
   const isTelegram = typeof window !== 'undefined' && !!getTelegramApp()
+  const methodOrder = getLoginMethodOrder({ isTelegram, inWalletBrowser: isWalletBrowser() })
   const isTonConfigured = !!config?.domain && !!config.payloadField
   const isBusy = status === 'loading' || busy !== null || tonPhase !== 'idle'
 
@@ -102,6 +107,7 @@ export function MemberLoginScreen({ status, session, config }: {
     if (result?.status === 'ready') {
       challengeRef.current = null
       ui?.setConnectRequestParameters(null)
+      authenticatedRef.current()
       return
     }
     handledRef.current = false
@@ -124,6 +130,10 @@ export function MemberLoginScreen({ status, session, config }: {
     })
   }, [ui, submitTon])
 
+  useEffect(() => {
+    authenticatedRef.current = onAuthenticated
+  }, [onAuthenticated])
+
   useEffect(() => () => {
     challengeRef.current = null
     ui?.setConnectRequestParameters(null)
@@ -131,7 +141,8 @@ export function MemberLoginScreen({ status, session, config }: {
 
   async function startTelegram() {
     setMessage('')
-    await session.loginTelegram()
+    const result = await session.loginTelegram()
+    if (result?.status === 'ready') authenticatedRef.current()
   }
 
   async function sendCode() {
@@ -167,7 +178,10 @@ export function MemberLoginScreen({ status, session, config }: {
     setBusy('email')
     const result = await session.loginEmail(email.trim(), code.trim())
     setBusy(null)
-    if (result?.status === 'ready') return
+    if (result?.status === 'ready') {
+      authenticatedRef.current()
+      return
+    }
     const failure = result ? result.status : 'error'
     setMessage(loginNotice(failure) || '登录失败，请重试')
   }
@@ -211,6 +225,92 @@ export function MemberLoginScreen({ status, session, config }: {
   }
 
   const notice = message || loginNotice(status)
+  const loginMethods = {
+    telegram: (
+      <button
+        key="telegram"
+        type="button"
+        className="primary brand"
+        disabled={isBusy || !isTelegram}
+        aria-label="使用 Telegram 登录"
+        aria-busy={status === 'loading'}
+        onClick={() => void startTelegram()}
+      >
+        {status !== 'loading' && <Icon src={assets.iconTelegramWhite} size={14.118} height={11.7} />}
+        {status === 'loading' ? loadingLabel : 'Telegram 登录'}
+      </button>
+    ),
+    ton: (
+      <button
+        key="ton"
+        type="button"
+        className="primary tint"
+        disabled={isBusy || !isTonConfigured}
+        aria-label="使用 TON 钱包登录"
+        aria-busy={tonPhase !== 'idle'}
+        onClick={() => void startTonLogin()}
+      >
+        {tonPhase === 'preparing' ? '准备钱包验证…' : tonPhase === 'connecting' ? '请在钱包中确认…'
+          : tonPhase === 'verifying' ? '正在验证钱包…' : 'TON 钱包登录'}
+      </button>
+    ),
+    email: (
+      <form key="email" className="login-email" onSubmit={(event) => void submitEmail(event)}>
+        <label htmlFor="login-email">邮箱</label>
+        <div className="login-email-row">
+          <input
+            id="login-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            placeholder="you@example.com"
+            disabled={isBusy}
+            onChange={(event) => {
+              setEmail(event.target.value)
+              setCodeSent(false)
+              setCode('')
+            }}
+          />
+          <button
+            type="button"
+            className="login-code-button"
+            disabled={isBusy || busy === 'code'}
+            aria-label="向邮箱发送验证码"
+            onClick={() => void sendCode()}
+          >
+            {busy === 'code' ? '发送中…' : codeSent ? '重新发送' : '获取验证码'}
+          </button>
+        </div>
+        {codeSent && (
+          <>
+            <label htmlFor="login-code">验证码</label>
+            <input
+              id="login-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="\d{6}"
+              maxLength={6}
+              value={code}
+              placeholder="6 位验证码"
+              disabled={isBusy}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+            />
+            <button
+              type="submit"
+              className="primary brand"
+              disabled={isBusy || !code}
+              aria-label="验证邮箱并登录"
+              aria-busy={busy === 'email' || status === 'loading'}
+            >
+              {busy === 'email' || status === 'loading' ? loadingLabel : '邮箱登录'}
+            </button>
+          </>
+        )}
+      </form>
+    ),
+  }
 
   return (
     <Phone>
@@ -221,86 +321,21 @@ export function MemberLoginScreen({ status, session, config }: {
         </div>
         <Lockup />
         <h1>欢迎来到 Peak</h1>
+        <p className="login-tagline">——使用你喜欢的登录方式</p>
         <p className="login-notice" role="status" aria-atomic="true">{notice}</p>
         <span className="sr-only"><Loading>{isBusy ? loadingLabel : ''}</Loading></span>
         <div className="login-methods">
-          <button
-            type="button"
-            className="primary brand"
-            disabled={isBusy || !isTelegram}
-            aria-label="使用 Telegram 登录"
-            aria-busy={status === 'loading'}
-            onClick={() => void startTelegram()}
-          >
-            {status !== 'loading' && <Icon src={assets.iconTelegramWhite} size={14.118} height={11.7} />}
-            {status === 'loading' ? loadingLabel : 'Telegram 登录'}
-          </button>
-          <button
-            type="button"
-            className="primary tint"
-            disabled={isBusy || !isTonConfigured}
-            aria-label="使用 TON 钱包登录"
-            aria-busy={tonPhase !== 'idle'}
-            onClick={() => void startTonLogin()}
-          >
-            {tonPhase === 'preparing' ? '准备钱包验证…' : tonPhase === 'connecting' ? '请在钱包中确认…'
-              : tonPhase === 'verifying' ? '正在验证钱包…' : 'TON 钱包登录'}
-          </button>
-          <form className="login-email" onSubmit={(event) => void submitEmail(event)}>
-            <label htmlFor="login-email">邮箱</label>
-            <div className="login-email-row">
-              <input
-                id="login-email"
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                placeholder="you@example.com"
-                disabled={isBusy}
-                onChange={(event) => {
-                  setEmail(event.target.value)
-                  setCodeSent(false)
-                  setCode('')
-                }}
-              />
-              <button
-                type="button"
-                className="login-code-button"
-                disabled={isBusy || busy === 'code'}
-                aria-label="向邮箱发送验证码"
-                onClick={() => void sendCode()}
-              >
-                {busy === 'code' ? '发送中…' : codeSent ? '重新发送' : '获取验证码'}
-              </button>
-            </div>
-            {codeSent && (
-              <>
-                <label htmlFor="login-code">验证码</label>
-                <input
-                  id="login-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="\d{6}"
-                  maxLength={6}
-                  value={code}
-                  placeholder="6 位验证码"
-                  disabled={isBusy}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
-                />
-                <button
-                  type="submit"
-                  className="primary brand"
-                  disabled={isBusy || !code}
-                  aria-label="验证邮箱并登录"
-                  aria-busy={busy === 'email' || status === 'loading'}
-                >
-                  {busy === 'email' || status === 'loading' ? loadingLabel : '邮箱登录'}
-                </button>
-              </>
-            )}
-          </form>
+          {methodOrder.map((method) => loginMethods[method])}
         </div>
+        <button
+          type="button"
+          className="login-skip"
+          disabled={isBusy}
+          aria-describedby="login-terms"
+          onClick={onStart}
+        >
+          立即开始
+        </button>
         <p className="login-terms" id="login-terms">
           继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
         </p>

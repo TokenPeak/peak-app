@@ -174,6 +174,13 @@
   text-align: center;
 }
 
+.member-login .login-tagline {
+  margin: 0 24px;
+  color: var(--login-caption);
+  font: 500 14px/20px var(--sans);
+  text-align: center;
+}
+
 .member-login .login-methods {
   width: calc(100% - 32px);
   display: flex;
@@ -195,6 +202,23 @@
 .member-login .login-terms {
   margin-top: auto;
   padding-top: 8px;
+}
+
+.member-login .login-skip {
+  min-height: 44px;
+  margin: 0 16px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: 600 14px/20px var(--sans);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.member-login .login-skip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .login-email {
@@ -223,7 +247,8 @@
 }
 
 .login-email input:focus-visible,
-.login-code-button:focus-visible {
+.login-code-button:focus-visible,
+.login-skip:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }

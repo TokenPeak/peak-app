@@ -95,7 +95,7 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 
 ### Member login
 
-1. Confirm the environment first. Without a complete configuration the app uses the static sample pages from the welcome screen, as described in [Welcome, login and wallet request](#welcome-login-and-wallet-request). With one, every route stays behind `MemberLoginScreen` until the service accepts a login. The screen offers Email, Telegram and TON wallet login as separate methods; signing in with one does not bind the others to the same member. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser the Telegram method is unavailable and sends no login request.
+1. Confirm the environment first. Without a complete configuration the app uses the static sample pages from the welcome screen, as described in [Welcome, login and wallet request](#welcome-login-and-wallet-request). With one, the app opens on `MemberLoginScreen` and shows it again on member pages until the service accepts a login; 立即开始 starts guest browsing of the public pages. A successful login opens the market home. The screen offers Email, Telegram and TON wallet login as separate methods, ordered with Telegram first inside the Telegram Mini App and TON Connect first inside a wallet browser; signing in with one does not bind the others to the same member. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser the Telegram method is unavailable and sends no login request.
 2. Telegram sends the raw launch string only in the JSON body of `POST /api/auth/telegram`. The server validates its signature and freshness and can create or find a member. Email requests a six-digit code with `POST /api/auth/email/code` and signs in with `POST /api/auth/email/verify`; the code is single-use. TON wallet login requests a challenge with `POST /api/auth/ton/challenge`, asks the wallet for an ownership proof and submits it with `POST /api/auth/ton/verify`; the proof must match the configured network and proof domain. Only HTTP 200 with numeric code 0 can succeed, and the UI never displays raw server errors.
 3. A valid login returns an in-memory Bearer token and expiry. It allows `GET /api/me`; the profile name is the member nickname and the profile can log out with `POST /api/auth/logout`. A 401, expiry, page exit, logout or reset clears the session. Logout also invalidates the token on the server. Inside Telegram the avatar is the `https` `photo_url` of the launch data's `user`, read without verification for display only and loaded from Telegram without a referrer; outside Telegram, without a photo, or when it fails to load, the local avatar is shown. The optional 检查服务连接 action only accepts `GET /api/ping` with data equal to `ok`. It proves neither login nor database access.
 4. A member is not bound to a payment or receiving wallet. When an order or wallet feature needs one, the app asks through [src/walletPrompt.ts](src/walletPrompt.ts) instead.
@@ -104,7 +104,8 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 
 ### Welcome, login and wallet request
 
-- Every route starts on a welcome page. Without the member service it is [LoginScreen.tsx](src/screens/LoginScreen.tsx): “立即开始” (start now) opens the requested screen with the static sample data, without a Telegram launch. With the member service it is [MemberLoginScreen.tsx](src/screens/MemberLoginScreen.tsx) with Email, Telegram and TON wallet methods; every route stays behind it until the service accepts a login. The login lasts until the page is reloaded or the member logs out.
+- Every fresh visit starts on a welcome page. Without the member service it is [LoginScreen.tsx](src/screens/LoginScreen.tsx): “立即开始” (start now) opens the requested screen with the static sample data, without a Telegram launch. With the member service it is [MemberLoginScreen.tsx](src/screens/MemberLoginScreen.tsx) with Email, Telegram and TON wallet methods; it appears on first entry and on member pages until the service accepts a login. A successful login opens the market home. The login lasts until the page is reloaded or the member logs out.
+- On the member welcome page the methods follow the host: Telegram first inside the Telegram Mini App, TON Connect first inside a wallet browser, TON Connect first otherwise. 立即开始 starts guest browsing of the public pages without a login. A guest who requests a member page sees the welcome page again; 立即开始 there goes to the market home.
 - Without the member service the button sends nothing, reads no launch data and proves no identity; ordinary browsers and Telegram both enter the static sample pages. The requested route is kept until the button is pressed; an empty or invalid hash opens the market home.
 - No wallet is needed to sign in, except when the user chooses the TON wallet login method. “看涨” / “看跌” on the open round and the wallet chip on the my-wallet page ask for one first ([walletPrompt.ts](src/walletPrompt.ts)): a native Telegram popup (Bot API 6.2+; the browser's own confirm dialog in older clients), then the TON Connect modal over the connect page. Once connected, the connect page returns to the page before it, where the user presses the button again. Cancelling the popup changes nothing.
 
@@ -214,7 +215,7 @@ At PR-gate integration, compare workflow identity and branch triggers, job permi
 
 ## Screens and routes
 
-Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen. The [login page](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) has no separate URL: it covers the requested route until 立即开始 is pressed without the member service, or until the member login succeeds when that service is configured. The requested route opens after that.
+Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen. The [login page](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) has no separate URL: without the member service it covers the requested route until 立即开始 is pressed. With the member service it covers the first entry and member pages until the member login succeeds; 立即开始 opens the requested public route, or the market home when the requested route is a member page, for guest browsing. A successful member login opens the market home.
 
 | Hash | Screen |
 | --- | --- |
@@ -267,6 +268,7 @@ src/
   useMarket.ts        Market loading, refresh and cancellation hooks
   memberApi.ts        HTTPS member and TON endpoints
   memberSession.ts    In-memory session, cancellation and expiry
+  loginMethods.ts     Welcome-page gating and login method order
   tonProof.ts         TON Connect response validation
   walletPrompt.ts     Native popup that asks for a wallet before orders and wallet features
   index.css           Design tokens and global reset

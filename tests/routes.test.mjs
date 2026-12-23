@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { orderIds, pageNames, roundPhases, screenFromHash, screenId, tabNames } from '../src/routes.ts'
+import { isMemberScreen, orderIds, pageNames, roundPhases, screenFromHash, screenId, tabNames } from '../src/routes.ts'
 
 test('all registered screens map to distinct hashes and back', () => {
   const screens = [
@@ -32,4 +32,26 @@ test('unknown, incomplete and malformed hashes fall back to market', () => {
   ]) {
     assert.deepEqual(screenFromHash(hash), { kind: 'tab', tab: 'market' }, hash)
   }
+})
+
+test('member account screens are gated while market and wallet pages stay public', () => {
+  const memberScreens = [
+    { kind: 'tab', tab: 'orders' },
+    { kind: 'tab', tab: 'me' },
+    { kind: 'settings' },
+    { kind: 'draft' },
+    { kind: 'order', id: 'accepted' },
+  ]
+  const publicScreens = [
+    { kind: 'tab', tab: 'market' },
+    { kind: 'tab', tab: 'explore' },
+    { kind: 'connect' },
+    { kind: 'rules' },
+    { kind: 'pairs' },
+    { kind: 'learn' },
+    { kind: 'guide' },
+    { kind: 'round', phase: 'open' },
+  ]
+  for (const screen of memberScreens) assert.equal(isMemberScreen(screen), true, screenId(screen))
+  for (const screen of publicScreens) assert.equal(isMemberScreen(screen), false, screenId(screen))
 })

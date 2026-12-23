@@ -8,8 +8,9 @@ import type { LogoutResult } from './api/memberApi.ts'
 import { initialMemberState, makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
-import { screenId } from './routes.ts'
+import { isMemberScreen, screenId } from './routes.ts'
 import { useNav } from './nav.tsx'
+import { shouldShowWelcome } from './loginMethods.ts'
 import { ArticleScreen } from './screens/ArticleScreen.tsx'
 import { ConnectScreen } from './screens/ConnectScreen.tsx'
 import { DraftScreen } from './screens/DraftScreen.tsx'
@@ -57,35 +58,60 @@ function Page({ member, onLogout }: {
   }
 }
 
-function MemberPages({ nickname, onLogout }: {
-  nickname: string
-  onLogout: () => Promise<LogoutResult>
-}) {
-  const id = screenId(useNav().screen)
-  return <Page key={id} member={{ nickname }} onLogout={onLogout} />
-}
-
-/** 接入会员接口后，登录成功前只显示登录页，目标页面保留到登录之后。 */
+/** 接入会员接口后，未登录时先显示欢迎页；游客可进入公开页面，会员页面继续要求登录。 */
 export function MemberShell({ config }: { config: ApiConfig | null }) {
   const [member, setMember] = useState(() => initialMemberState(config))
   const [session] = useState(() => makeMemberSession(config))
+  const [isBrowsing, setIsBrowsing] = useState(false)
+  const { screen, tab } = useNav()
+  const isLoggedIn = member.status === 'ready'
+  const requiresMember = isMemberScreen(screen)
 
   useEffect(() => session.mount(setMember), [session])
 
-  if (member.status !== 'ready') {
-    return <MemberLoginScreen status={member.status} session={session} config={config} />
+  if (shouldShowWelcome(isLoggedIn, isBrowsing, requiresMember)) {
+    return (
+      <MemberLoginScreen
+        status={member.status === 'ready' ? 'signedOut' : member.status}
+        session={session}
+        config={config}
+        onStart={() => {
+          if (requiresMember) tab('market')
+          setIsBrowsing(true)
+        }}
+        onAuthenticated={() => tab('market')}
+      />
+    )
   }
-  return <MemberPages nickname={member.nickname} onLogout={session.logout} />
+  const id = screenId(screen)
+  return (
+    <Page
+      key={id}
+      member={member.status === 'ready' ? { nickname: member.nickname } : undefined}
+      onLogout={member.status === 'ready' ? session.logout : undefined}
+    />
+  )
 }
 
 /**
  * 未接入会员接口时只展示静态示例页面。欢迎页不依赖 Telegram 启动数据，目标页面保留到按下立即开始之后。
  * 钱包不在这里连接，下单和钱包功能需要时再提示（walletPrompt.ts）。
  */
-function PreviewShell({ id }: { id: string }) {
+function PreviewShell() {
+  const { screen, tab } = useNav()
   const [started, setStarted] = useState(false)
-  if (!started) return <LoginScreen onStart={() => setStarted(true)} />
-  return <Page key={id} />
+  const requiresMember = isMemberScreen(screen)
+  if (shouldShowWelcome(false, started, requiresMember)) {
+    return (
+      <LoginScreen
+        onStart={() => {
+          if (requiresMember) tab('market')
+          setStarted(true)
+        }}
+      />
+    )
+  }
+  return <Page key={screenId(screen)} />
 }
 
 function Shell() {
@@ -96,7 +122,7 @@ function Shell() {
   }, [id])
   return (
     <>
-      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <PreviewShell id={id} />}
+      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <PreviewShell />}
       {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
       {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
     </>
