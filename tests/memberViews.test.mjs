@@ -229,6 +229,7 @@ test('TON login starts a challenge, prepares the proof and opens the wallet moda
   const ui = {
     connector: { wallet: null }, account: null,
     onStatusChange: () => () => {},
+    onModalStateChange: () => () => {},
     setConnectRequestParameters: (value) => calls.push(['parameters', value]),
     openModal: async () => calls.push(['modal']),
     closeModal: async () => {},
@@ -254,6 +255,7 @@ test('TON login starts a challenge, prepares the proof and opens the wallet moda
   assert.deepEqual(calls[0], ['challenge'])
   assert.deepEqual(calls[1], ['parameters', { state: 'ready', value: { tonProof: 'synthetic-nonce' } }])
   assert.deepEqual(calls[2], ['modal'])
+  assert.equal(calls.length, 3, 'opening the modal must not cancel the proof request')
 })
 
 test('profile shows a verified member and logout, or a guest prompt without sample data', async () => {
