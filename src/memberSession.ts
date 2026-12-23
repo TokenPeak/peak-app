@@ -1,9 +1,61 @@
-import { loginEmail, loginTelegram, loginTon, logout, requestTonChallenge, sendEmailCode } from './api/memberApi.ts'
+import { getMe, loginEmail, loginTelegram, loginTon, logout, requestTonChallenge, sendEmailCode } from './api/memberApi.ts'
 import type { ChallengeResult, CodeResult, LoginResult, LogoutResult } from './api/memberApi.ts'
 import { hasMemberContract } from './api/memberApi.ts'
 import type { ApiConfig } from './api/apiConfig.ts'
 import { getTelegramApp } from './telegram.ts'
 import type { TonLoginBinding } from './tonProof.ts'
+
+const storageKey = 'peak.member'
+
+type StoredMember = { origin: string; token: string; nickname: string; expiresAt: number }
+
+function browserStorage(): Storage | undefined {
+  try {
+    if (typeof window === 'undefined') return undefined
+    return window.localStorage ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+function readStoredMember(contract: ApiConfig): StoredMember | null {
+  const store = browserStorage()
+  if (!store) return null
+  try {
+    const raw = store.getItem(storageKey)
+    if (!raw) return null
+    const value: unknown = JSON.parse(raw)
+    if (!value || typeof value !== 'object') return null
+    const { origin, token, nickname, expiresAt } = value as Record<string, unknown>
+    if (origin !== contract.origin) return null
+    if (typeof token !== 'string' || !token || /[^\x21-\x7e]/.test(token)) return null
+    if (typeof nickname !== 'string' || !nickname.trim() || nickname.includes(token)) return null
+    if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null
+    return { origin, token, nickname: nickname.trim(), expiresAt }
+  } catch {
+    return null
+  }
+}
+
+function writeStoredMember(contract: ApiConfig, member: Omit<StoredMember, 'origin'>) {
+  const store = browserStorage()
+  if (!store) return
+  try {
+    store.setItem(storageKey, JSON.stringify({ origin: contract.origin, ...member }))
+  } catch {
+    // WebView 禁用存储时只在当前页面保持登录。
+  }
+}
+
+function clearStoredMember() {
+  const store = browserStorage()
+  if (!store) return
+  try {
+    store.removeItem(storageKey)
+  } catch {
+    // 存储不可用时没有可清除的内容。
+  }
+}
 
 export type MemberStatus =
   | 'signedOut' | 'loading' | 'expired' | 'unauthorized' | 'incomplete' | 'launchRejected'
@@ -25,6 +77,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
       loginEmail: async () => null, requestTonChallenge: async () => ({ status: 'error' }) as ChallengeResult,
       loginTon: async () => null, logout: async () => 'error' as LogoutResult,
       reset() {}, checkExpiry() {}, dispose() {},
+      getState: () => initialMemberState(contract),
       mount(listener: (state: MemberState) => void) {
         listener(initialMemberState(contract))
         return () => {}
@@ -33,10 +86,14 @@ export function makeMemberSession(contract: ApiConfig | null) {
   }
   const memberContract = contract
 
+  const storedMember = readStoredMember(memberContract)
   const listeners: Array<(state: MemberState) => void> = []
-  let state: MemberState = initialMemberState(contract)
-  let token: string | undefined
-  let expiresAt: number | undefined
+  let state: MemberState = storedMember
+    ? { status: 'ready', nickname: storedMember.nickname, expiresAt: storedMember.expiresAt }
+    : initialMemberState(contract)
+  let token: string | undefined = storedMember?.token
+  let expiresAt: number | undefined = storedMember?.expiresAt
+  let needsValidation = storedMember !== null
   let active: AbortController | undefined
   let loginTimer: ReturnType<typeof setTimeout> | undefined
   let expiryTimer: ReturnType<typeof setTimeout> | undefined
@@ -69,6 +126,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
     clearExpiry()
     token = undefined
     expiresAt = undefined
+    clearStoredMember()
   }
 
   function checkExpiry() {
@@ -94,6 +152,9 @@ export function makeMemberSession(contract: ApiConfig | null) {
       if (result.status === 'ready') {
         token = result.token
         expiresAt = result.expiresAt
+        writeStoredMember(memberContract, {
+          token: result.token, nickname: result.nickname, expiresAt: result.expiresAt,
+        })
         scheduleExpiry()
         update({ status: 'ready', nickname: result.nickname, expiresAt: result.expiresAt })
       } else {
@@ -103,6 +164,32 @@ export function makeMemberSession(contract: ApiConfig | null) {
     } catch {
       if (active === controller) update({ status: 'error' })
       return { status: 'error' } as LoginResult
+    } finally {
+      if (active === controller) clearLogin()
+    }
+  }
+
+  async function validateStored() {
+    if (!token || expiresAt === undefined || active) return
+    const currentToken = token
+    const currentExpiresAt = expiresAt
+    const controller = new AbortController()
+    active = controller
+    loginTimer = setTimeout(() => controller.abort(), 10_000)
+    try {
+      const result = await getMe(memberContract, currentToken, controller.signal)
+      if (active !== controller || token !== currentToken) return
+      if (result.status === 'ready') {
+        writeStoredMember(memberContract, {
+          token: currentToken, nickname: result.nickname, expiresAt: currentExpiresAt,
+        })
+        update({ status: 'ready', nickname: result.nickname, expiresAt: currentExpiresAt })
+      } else if (result.status === 'unauthorized') {
+        dispose()
+        update({ status: 'unauthorized' })
+      }
+    } catch {
+      // 网络失败时继续使用尚未过期的已保存会话，下次打开再验证。
     } finally {
       if (active === controller) clearLogin()
     }
@@ -179,23 +266,25 @@ export function makeMemberSession(contract: ApiConfig | null) {
     reset,
     checkExpiry,
     dispose,
+    getState: () => state,
     mount(listener: (state: MemberState) => void) {
       listeners.push(listener)
       listener(state)
+      if (expiresAt !== undefined) scheduleExpiry()
+      if (needsValidation) {
+        needsValidation = false
+        void validateStored()
+      }
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', checkExpiry)
-        document.addEventListener('freeze', dispose)
       }
-      if (typeof window !== 'undefined') window.addEventListener('pagehide', dispose)
       return () => {
         const index = listeners.indexOf(listener)
         if (index >= 0) listeners.splice(index, 1)
         if (typeof document !== 'undefined') {
           document.removeEventListener('visibilitychange', checkExpiry)
-          document.removeEventListener('freeze', dispose)
         }
-        if (typeof window !== 'undefined') window.removeEventListener('pagehide', dispose)
-        if (listeners.length === 0) dispose()
+        if (listeners.length === 0) clearExpiry()
       }
     },
   }

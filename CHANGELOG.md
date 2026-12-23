@@ -8,6 +8,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 ### Added
 
+- Member login now persists in this browser under `peak.member` until expiry, logout or reset, scoped to the API origin. A reload restores an unexpired session, checks it with `GET /api/me`, and opens the market home.
 - Live quotes on the market home, the trading pair list and the open round. The open round updates its price and price line every second, with time ranges from 1 minute to 1 day and a vertical line that follows the pointer. A range without complete data is shown as unavailable. The market home and pair list refresh every 3 seconds, only the digits that change roll in, the price line is a smooth curve that moves forward at a steady pace, and the open round counts down to the next whole 5 minutes. The lists and the open round show each pair's 24-hour change where the design shows the change of the round, and list the TON network's coin as GRAM. Quotes are for display only and stay off until the API origin is configured.
 - Round, orders, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
 - Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network. A wallet is asked for only when it is needed: placing an order or opening a wallet feature first shows a native Telegram popup, then the wallet list.

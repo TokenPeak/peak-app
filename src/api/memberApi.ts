@@ -15,6 +15,7 @@ type Operation =
   | { path: '/api/auth/ton/challenge'; network: 'mainnet' | 'testnet' }
   | { path: '/api/auth/ton/verify'; binding: TonLoginBinding; network: 'mainnet' | 'testnet' }
   | { path: '/api/auth/logout'; token: string }
+  | { path: '/api/me'; token: string }
   | { path: '/api/ping' }
 
 type Failure = { status: FailureStatus }
@@ -22,6 +23,7 @@ export type LoginResult = { status: 'ready'; nickname: string; token: string; ex
 export type CodeResult = { status: 'ok' } | Failure
 export type ChallengeResult = { status: 'ok'; challenge: Challenge } | Failure
 export type LogoutResult = 'ok' | 'unauthorized' | 'error'
+export type MeResult = { status: 'ready'; nickname: string } | Failure
 
 const unsafeError = /[^\x21-\x7e]/
 
@@ -52,7 +54,7 @@ async function request(
     ? { email: operation.email, code: operation.code } : { email: operation.email })
   else if ('network' in operation) body = JSON.stringify('binding' in operation
     ? { ...operation.binding, network: operation.network } : { network: operation.network })
-  else if (operation.path === '/api/ping') method = 'GET'
+  else if (operation.path === '/api/ping' || operation.path === '/api/me') method = 'GET'
   if (body) headers.set('Content-Type', 'application/json')
   const result = await fetchEnvelope(config.origin + operation.path, signal, { method, headers, body })
   if (result.status === 'unauthorized') return { status: 'unauthorized' }
@@ -162,6 +164,20 @@ export async function logout(config: ApiConfig, token: string, signal: AbortSign
   if (result.status === 'ok') return 'ok'
   if (result.status === 'unauthorized') return 'unauthorized'
   return 'error'
+}
+
+/** 验证保存的令牌并读取当前昵称；无网络请求的失败不会清除已保存的会话。 */
+export async function getMe(
+  config: ApiConfig, token: string, signal: AbortSignal,
+): Promise<MeResult> {
+  if (!isCurrentEnvironment(config) || !hasSafeToken(token)) return { status: 'error' }
+  const result = await request(config, { path: '/api/me', token }, signal)
+  if (result.status !== 'ok') return result
+  const data = result.data
+  if (!config.profileFields || !isObject(data)) return { status: 'incomplete' }
+  const nickname = data[config.profileFields[1]]
+  if (!hasText(nickname) || nickname.includes(token)) return { status: 'incomplete' }
+  return { status: 'ready', nickname: nickname.trim() }
 }
 
 /** 手动诊断 HTTP 服务，不检查数据库或登录状态。 */

@@ -26,14 +26,27 @@ function reply(data, code = 0) {
   return Response.json({ code, message: 'synthetic response', data })
 }
 
+function makeStorage() {
+  const entries = new Map()
+  return {
+    getItem(key) { return entries.get(key) ?? null },
+    setItem(key, value) { entries.set(key, String(value)) },
+    removeItem(key) { entries.delete(key) },
+  }
+}
+
+const settle = () => new Promise(setImmediate)
+
 const originalFetch = globalThis.fetch
 let calls
+let localStore
 let sendTelegram
 let sendEmailCode
 let sendEmailLogin
 let sendTonChallenge
 let sendTonLogin
 let sendLogout
+let sendMe
 let sendPing
 
 function telegramWindow(initData, platform) {
@@ -48,16 +61,19 @@ function telegramWindow(initData, platform) {
         get initData() { return initData },
       },
     },
+    localStorage: localStore,
   }
 }
 
 beforeEach((t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now })
   calls = []
+  localStore = makeStorage()
   globalThis.document = { addEventListener() {}, removeEventListener() {} }
   globalThis.window = {
     location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' },
     addEventListener() {}, removeEventListener() {},
+    localStorage: localStore,
   }
   sendTelegram = () => reply(sampleLogin)
   sendEmailCode = () => reply(null)
@@ -65,6 +81,7 @@ beforeEach((t) => {
   sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec + 900 })
   sendTonLogin = () => reply(sampleLogin)
   sendLogout = () => reply(null)
+  sendMe = () => reply({ memberId: 100000, nickname: sampleLogin.nickname, avatar: null, token: null, expiresAt: 0 })
   sendPing = () => reply(null)
   globalThis.fetch = async (request) => {
     calls.push(request)
@@ -75,6 +92,7 @@ beforeEach((t) => {
     if (path === '/api/auth/ton/challenge') return sendTonChallenge(request)
     if (path === '/api/auth/ton/verify') return sendTonLogin(request)
     if (path === '/api/auth/logout') return sendLogout(request)
+    if (path === '/api/me') return sendMe(request)
     if (path === '/api/ping') return sendPing(request)
     return reply(null)
   }
@@ -173,6 +191,7 @@ test('missing or unreadable launch data cannot authenticate', async () => {
   globalThis.window = {
     location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' },
     addEventListener() {}, removeEventListener() {},
+    localStorage: localStore,
     Telegram: { WebApp: { platform: 'synthetic', isVersionAtLeast: () => true,
       get initData() { throw new Error(launch) } } },
   }
@@ -278,14 +297,17 @@ test('logout uses the Bearer token and clears local state on success or unauthor
   assert.equal(await session.logout(), 'ok')
   assert.equal(calls.at(-1).headers.get('Authorization'), 'Bearer ' + credential)
   assert.equal(session.current().status, 'signedOut')
+  assert.equal(localStore.getItem('peak.member'), null)
   await session.loginTelegram()
   sendLogout = () => new Response(null, { status: 401 })
   assert.equal(await session.logout(), 'unauthorized')
   assert.equal(session.current().status, 'signedOut')
+  assert.equal(localStore.getItem('peak.member'), null)
   await session.loginTelegram()
   sendLogout = () => reply(null, 99)
   assert.equal(await session.logout(), 'error')
   assert.equal(session.current().status, 'ready')
+  assert.ok(localStore.getItem('peak.member'))
 })
 
 test('duplicate logins send once and reset cancels the in-flight request', async () => {
@@ -299,6 +321,7 @@ test('duplicate logins send once and reset cancels the in-flight request', async
   session.reset()
   assert.equal(calls[0].signal.aborted, true)
   assert.equal(session.current().status, 'signedOut')
+  assert.equal(localStore.getItem('peak.member'), null)
   first.resolve(reply(sampleLogin))
   await pending
   assert.equal(session.current().status, 'signedOut')
@@ -313,7 +336,55 @@ test('expired sessions clear the token and cannot reach ready without a new logi
   assert.equal(session.current().status, 'ready')
   t.mock.timers.tick(90_000)
   assert.deepEqual(session.current(), { status: 'expired' })
+  assert.equal(localStore.getItem('peak.member'), null)
   assert.equal(await session.logout(), 'unauthorized')
+})
+
+test('a saved session restores after reload and is validated through /api/me', async () => {
+  telegramWindow()
+  const first = setup()
+  await first.loginTelegram()
+  assert.ok(localStore.getItem('peak.member'))
+  first.unmount()
+  sendMe = () => reply({ memberId: 100000, nickname: '刷新后昵称', avatar: null, token: null, expiresAt: 0 })
+  const second = setup()
+  assert.deepEqual(second.current(), {
+    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000,
+  })
+  await settle()
+  assert.deepEqual(second.current(), {
+    status: 'ready', nickname: '刷新后昵称', expiresAt: now + 90_000,
+  })
+  assert.equal(calls.length, 2)
+  checkRequest(calls[1], '/api/me', 'GET')
+  assert.equal(calls[1].headers.get('Authorization'), 'Bearer ' + credential)
+  assert.match(localStore.getItem('peak.member'), /刷新后昵称/)
+})
+
+test('expired, malformed and other-origin saved sessions are ignored', () => {
+  localStore.setItem('peak.member', JSON.stringify({
+    origin, token: credential, nickname: '旧昵称', expiresAt: now - 1,
+  }))
+  assert.equal(setup().current().status, 'signedOut')
+  localStore.setItem('peak.member', JSON.stringify({
+    origin: 'https://api.invalid', token: credential, nickname: '旧昵称', expiresAt: now + 99_000,
+  }))
+  assert.equal(setup().current().status, 'signedOut')
+  localStore.setItem('peak.member', 'not json')
+  assert.equal(setup().current().status, 'signedOut')
+  assert.equal(calls.length, 0)
+})
+
+test('a session invalidated on the server is cleared when restored', async () => {
+  telegramWindow()
+  const first = setup()
+  await first.loginTelegram()
+  first.unmount()
+  sendMe = () => reply(null, 40103)
+  const second = setup()
+  await settle()
+  assert.equal(second.current().status, 'unauthorized')
+  assert.equal(localStore.getItem('peak.member'), null)
 })
 
 test('dispose cancels in-flight requests and suppresses late failures', async () => {

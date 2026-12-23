@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
 import type { ApiConfig } from './api/apiConfig.ts'
 import { hasMemberContract } from './api/memberApi.ts'
 import type { LogoutResult } from './api/memberApi.ts'
-import { initialMemberState, makeMemberSession } from './memberSession.ts'
+import { makeMemberSession } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { isMemberScreen, screenId } from './routes.ts'
@@ -60,14 +60,23 @@ function Page({ member, onLogout }: {
 
 /** 接入会员接口后，未登录时先显示欢迎页；游客可进入公开页面，会员页面继续要求登录。 */
 export function MemberShell({ config }: { config: ApiConfig | null }) {
-  const [member, setMember] = useState(() => initialMemberState(config))
   const [session] = useState(() => makeMemberSession(config))
+  const [member, setMember] = useState(() => session.getState())
   const [isBrowsing, setIsBrowsing] = useState(false)
   const { screen, tab } = useNav()
   const isLoggedIn = member.status === 'ready'
   const requiresMember = isMemberScreen(screen)
+  const tabRef = useRef(tab)
+
+  useEffect(() => {
+    tabRef.current = tab
+  }, [tab])
 
   useEffect(() => session.mount(setMember), [session])
+
+  useEffect(() => {
+    if (member.status === 'ready') tabRef.current('market')
+  }, [member.status])
 
   if (shouldShowWelcome(isLoggedIn, isBrowsing, requiresMember)) {
     return (
