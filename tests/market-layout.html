@@ -212,7 +212,9 @@
     const guestSession = makeMemberSession(null)
     const memberScreens = [
       h(LoginScreen, { onStart() {} }),
-      h(MemberLoginScreen, { status: 'signedOut', session: guestSession, config: null, onStart() {} }),
+      h(MemberLoginScreen, {
+        status: 'signedOut', session: guestSession, config: null, onStart() {}, onAuthenticated() {},
+      }),
       h(MeScreen, {}),
     ]
     for (const screen of memberScreens) {

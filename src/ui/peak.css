@@ -142,83 +142,144 @@
   text-decoration: underline;
 }
 
-/* 会员服务登录页：三种登录方式纵向排列，内容超出一屏时页面自身滚动。 */
-.member-login {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-height: 100svh;
-  padding: 8px 0 24px;
-  overflow-y: auto;
+/* 会员服务欢迎页：沿用原欢迎页的大插画与字号，只插入三种登录入口。 */
+.member-welcome {
+  grid-template:
+    auto minmax(8px, 28fr) auto minmax(8px, 29fr) auto minmax(36px, 45fr)
+    auto minmax(8px, 16fr) auto minmax(12px, 32fr) auto / minmax(0, 1fr);
 }
 
-.member-login .login-visual {
-  width: clamp(120px, 26svh, 190px);
+.member-welcome .login-visual {
+  width: clamp(160px, 100svh - 470px, 100%);
 }
 
-.member-login .lockup {
-  margin-left: 0;
-}
-
-.member-login h1 {
-  width: auto;
-  margin: 0 24px;
-  font: 700 32px/40px var(--sans);
-  text-align: center;
-}
-
-.member-login .login-notice {
-  min-height: 20px;
-  margin: 0 24px;
-  text-align: center;
-}
-
-.member-login .login-tagline {
-  margin: 0 24px;
-  color: var(--login-caption);
-  font: 500 14px/20px var(--sans);
-  text-align: center;
-}
-
-.member-login .login-methods {
+.member-welcome .login-entries {
+  grid-row: 7;
+  justify-self: center;
   width: calc(100% - 32px);
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
-.member-login .login-methods .primary {
-  grid-row: auto;
-  justify-self: auto;
-  width: 100%;
-}
-
-.member-login .primary.tint {
+.login-entry {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 999px;
   background: var(--white);
   color: var(--brand);
-}
-
-.member-login .login-terms {
-  margin-top: auto;
-  padding-top: 8px;
-}
-
-.member-login .login-skip {
-  min-height: 44px;
-  margin: 0 16px;
-  padding: 0 12px;
-  border: 0;
-  background: none;
-  color: var(--brand);
-  font: 600 14px/20px var(--sans);
-  text-decoration: underline;
+  font: 600 13px/16px var(--sans);
   cursor: pointer;
 }
 
-.member-login .login-skip:disabled {
+.login-entry:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: wait;
+}
+
+.member-welcome .primary {
+  grid-row: 9;
+}
+
+.member-welcome .login-terms {
+  grid-row: 11;
+}
+
+/* 注册 / 登录页：按所选登录方式显示对应表单。 */
+.auth {
+  --ink: var(--action);
+  --brand: var(--action);
+  box-sizing: border-box;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: var(--login-background);
+  color: var(--login-title);
+  color-scheme: light;
+}
+
+.auth .screen-title { color: var(--login-title); }
+.auth .icon-button span { background: var(--white); }
+
+.auth-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 16px 24px;
+  box-sizing: border-box;
+}
+
+.auth-methods {
+  display: flex;
+  gap: 8px;
+}
+
+.auth-method {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--white);
+  color: var(--login-caption);
+  font: 600 13px/16px var(--sans);
+  cursor: pointer;
+}
+
+.auth-method[aria-pressed='true'] {
+  background: var(--brand);
+  color: var(--white);
+}
+
+.auth-method:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.auth-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 16px;
+  border-radius: 24px;
+  background: var(--white);
+  box-sizing: border-box;
+}
+
+.auth-title {
+  margin: 0;
+  font: 700 22px/28px var(--sans);
+}
+
+.auth-copy {
+  margin: 0;
+  color: var(--login-caption);
+  font: 500 14px/20px var(--sans);
+}
+
+.auth-notice {
+  min-height: 20px;
+  margin: 0;
+  color: var(--login-caption);
+  font: 500 13px/18px var(--sans);
+}
+
+.auth-panel .primary {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+}
+
+.auth .login-terms {
+  margin: auto 0 0;
+  padding: 16px 24px calc(24px + env(safe-area-inset-bottom));
+  text-align: center;
 }
 
 .login-email {
@@ -248,7 +309,8 @@
 
 .login-email input:focus-visible,
 .login-code-button:focus-visible,
-.login-skip:focus-visible {
+.login-entry:focus-visible,
+.auth-method:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }

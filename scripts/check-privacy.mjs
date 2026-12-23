@@ -3,7 +3,7 @@ import ts from 'typescript'
 
 const walletActions = new Set(['sendTransaction', 'sendTransfer', 'signTransaction', 'signData', 'signMessage', 'tonProof'])
 // A TON wallet ownership proof belongs only to the member login flow. It cannot move funds.
-const proofFiles = new Set(['src/tonProof.ts', 'src/screens/MemberLoginScreen.tsx'])
+const proofFiles = new Set(['src/tonProof.ts', 'src/screens/MemberAuthScreen.tsx'])
 const secretKey = /^VITE_.*(?:SECRET|PRIVATE_KEY|PASSWORD|PASSWD|TOKEN|API_?KEY|MNEMONIC|SEED|CREDENTIAL|SIGNING|ACCESS_?KEY)/i
 const monitoringComponents = new Map([
   ['@vercel/analytics/react', 'Analytics'],
