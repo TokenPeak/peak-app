@@ -1,4 +1,46 @@
+import type { MemberState } from './memberSession.ts'
+
 export type LoginMethod = 'ton' | 'telegram' | 'email'
+export type LoginStatus = Exclude<MemberState['status'], 'ready'>
+
+export const loginMethodLabels: Record<LoginMethod, string> = {
+  email: '电子邮箱',
+  telegram: 'Telegram',
+  ton: 'TON Connect',
+}
+
+export function loginNotice(status: LoginStatus) {
+  switch (status) {
+    case 'signedOut':
+    case 'loading':
+      return ''
+    case 'outside':
+      return '请在 Telegram 小程序内使用 Telegram 登录'
+    case 'missingLaunch':
+    case 'launchRejected':
+      return '登录信息无效或已过期，请重新打开小程序'
+    case 'expired':
+    case 'unauthorized':
+      return '登录已失效，请重新登录'
+    case 'incomplete':
+      return '无法确认登录结果，请重试'
+    case 'unavailable':
+      return '登录服务暂不可用，请稍后重试'
+    case 'invalidCode':
+      return '验证码错误或已失效，请重新获取'
+    case 'badEmail':
+      return '邮箱格式不正确'
+    case 'rateLimited':
+      return '操作过于频繁，请稍后再试'
+    case 'invalidProof':
+    case 'badAddress':
+    case 'domainRejected':
+    case 'challengeInvalid':
+      return '钱包验证未通过，请重新连接钱包'
+    default:
+      return '登录失败，请重试'
+  }
+}
 
 type WalletBridge = { tonconnect?: { isWalletBrowser?: unknown } }
 
