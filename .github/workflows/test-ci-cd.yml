@@ -48,12 +48,13 @@ jobs:
           VITE_TON_NETWORK: ${{ vars.VITE_TON_NETWORK || 'testnet' }}
           VITE_PEAK_ENV: ${{ vars.VITE_PEAK_ENV || 'test' }}
           VITE_API_ORIGIN: ${{ vars.VITE_API_ORIGIN || 'https://api.tokenpeak.online' }}
-          # Optional member-login contract fields stay empty until the service confirms them.
-          VITE_PEAK_EXPIRY_FORMAT: ${{ vars.VITE_PEAK_EXPIRY_FORMAT }}
-          VITE_PEAK_PROFILE_FIELDS: ${{ vars.VITE_PEAK_PROFILE_FIELDS }}
-          VITE_TON_PROOF_DOMAIN: ${{ vars.VITE_TON_PROOF_DOMAIN }}
-          VITE_PEAK_PAYLOAD_FIELD: ${{ vars.VITE_PEAK_PAYLOAD_FIELD }}
-          VITE_TON_PUBLIC_CHALLENGE: ${{ vars.VITE_TON_PUBLIC_CHALLENGE }}
+          # Member-login contract for the test service. Repository Actions
+          # variables can override these defaults.
+          VITE_PEAK_EXPIRY_FORMAT: ${{ vars.VITE_PEAK_EXPIRY_FORMAT || 'unix-seconds' }}
+          VITE_PEAK_PROFILE_FIELDS: ${{ vars.VITE_PEAK_PROFILE_FIELDS || 'memberId,nickname' }}
+          VITE_TON_PROOF_DOMAIN: ${{ vars.VITE_TON_PROOF_DOMAIN || 'app.tokenpeak.online' }}
+          VITE_PEAK_PAYLOAD_FIELD: ${{ vars.VITE_PEAK_PAYLOAD_FIELD || 'payload' }}
+          VITE_TON_PUBLIC_CHALLENGE: ${{ vars.VITE_TON_PUBLIC_CHALLENGE || 'true' }}
         run: npm run check
 
       - name: 上传 dist
