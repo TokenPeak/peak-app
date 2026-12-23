@@ -55,65 +55,72 @@
   height: 36px;
 }
 
-/* 00 / 登录 · 方案 1。844px 高时三处弹性留白分别为 168、82、81px。 */
+/* 00 / 登录。390 × 844 时各处留白与设计一致；屏幕变矮时留白按比例收紧，再缩小插画。 */
 .login {
-  --ink: var(--login-word);
+  --ink: var(--action);
   --brand: var(--action);
   box-sizing: border-box;
   min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0 16px;
-  background: linear-gradient(var(--login-from), var(--login-to));
+  display: grid;
+  grid-template: auto 28fr auto 29fr auto minmax(36px, 65fr) auto 44fr auto 58fr / minmax(0, 1fr);
+  padding-top: 8px;
+  background: var(--login-background);
   color: var(--login-title);
-  text-align: center;
   color-scheme: light;
 }
 
-.login::before,
-.login::after { content: ''; }
-.login::before { flex: 168 0 0px; min-height: max(24px, env(safe-area-inset-top)); }
-.login::after { flex: 81 0 0px; min-height: max(24px, env(safe-area-inset-bottom)); }
-
-.login .lockup {
-  width: 112px;
-  margin-right: 8px;
-  box-sizing: border-box;
-  padding-left: 0.65px;
-}
-
+/* 355px 是其余内容和最紧留白的高度。 */
 .login-visual {
+  grid-row: 1;
+  justify-self: center;
   position: relative;
-  width: min(299px, 100%, 36svh);
-  margin-top: 36px;
+  width: clamp(160px, 100svh - 355px, 100%);
 }
 
 .login-visual img { width: 100%; height: auto; }
 
-/* 175:6992 的路径框 55 × 29.464 不含描边。以原始 SVG 的完整描边框定位。 */
+/* 241:3246 的标志：88 × 52.618（含描边），随插画等比缩放，所以行内尺寸要大于百分比上限。 */
 .login-coin {
   --brand: var(--white);
   position: absolute;
-  left: 47.1572%;
-  top: 54.7599%;
-  max-width: 21.2415%;
-  max-height: 12.7012%;
+  left: 42.9487%;
+  top: 48.0769%;
+  max-width: 22.5641%;
+  max-height: 13.4918%;
   transform: translate(-50%, -50%);
 }
 
+.login .lockup {
+  grid-row: 3;
+  margin-left: 24.65px;
+}
+
+/* 设计为两行：中文不在字间断开，只在空格处换行。 */
 .login h1 {
-  margin: 11px 0 0;
-  font: 500 24px/32px var(--sans);
+  grid-row: 5;
+  width: min-content;
+  margin: 0 24px;
+  font: 700 48px/58px var(--sans);
+  letter-spacing: -1.2px;
+  word-break: keep-all;
 }
 
 .login-notice {
-  flex: 82 0 0px;
-  min-height: 48px;
-  display: grid;
-  align-items: center;
-  margin: 0;
+  grid-row: 6;
+  align-self: center;
+  margin: 0 24px;
   font: 500 14px/20px var(--sans);
+}
+
+.login .primary {
+  grid-row: 7;
+  justify-self: center;
+  width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  padding-left: 5px;
 }
 
 .login .primary:disabled {
@@ -123,9 +130,16 @@
 }
 
 .login-terms {
-  margin: 29px 0 0;
+  grid-row: 9;
+  margin: 0 24px;
   color: var(--login-caption);
   font: 500 12px/18px var(--sans);
+  text-align: center;
+}
+
+.login-terms span {
+  color: var(--brand);
+  text-decoration: underline;
 }
 
 .icon-button {
@@ -2381,7 +2395,7 @@ button.ranges-k::after {
   overflow-wrap: anywhere;
 }
 
-/* 探索（Figma 04 探索与活动 V2 `209:3318`） */
+/* 探索（Figma `242:4984`） */
 .explore-top {
   height: 56px;
   align-items: flex-start;
@@ -2398,10 +2412,7 @@ button.ranges-k::after {
 .explore-carousel {
   position: relative;
   flex: none;
-  color: var(--white);
 }
-
-.explore-carousel.guide { color: var(--active); }
 
 .explore-track {
   display: flex;
@@ -2471,36 +2482,40 @@ button.ranges-k::after {
 
 .explore-note { font: 400 14px/21px var(--sans); }
 
-/* 分页点：44px 点击区，圆点按设计的位置画在区内；当前页为 16 × 5 的胶囊。 */
+/* 分页条：每格 22px，当前页为 16 × 5 的胶囊。点击区高 44px，两侧的点向外扩到 44px 宽，中间的点只有 24px。 */
 .explore-dots {
   position: absolute;
-  top: 100px;
-  left: 2px;
+  bottom: 0;
+  left: calc(50% - 67px);
   display: flex;
 }
 
 .explore-dots button {
+  --slot: 23px;
   position: relative;
   width: 44px;
   height: 44px;
 }
 
+.explore-dots button:nth-child(2) { --slot: 1px; width: 24px; }
+.explore-dots button:nth-child(3) { --slot: -1px; }
+
 .explore-dots button::before {
   content: '';
   position: absolute;
-  top: 20px;
+  top: 31px;
+  left: calc(var(--slot) + 8px);
   width: 5px;
   height: 5px;
   border-radius: 999px;
-  background: currentColor;
-  transform: translateX(-50%);
-  transition: width 200ms ease-out;
+  background: var(--white);
+  transition: left 220ms ease-out, width 220ms ease-out;
 }
 
-.explore-dots button:nth-child(1)::before { left: 33px; }
-.explore-dots button:nth-child(2)::before { left: 16px; }
-.explore-dots button:nth-child(3)::before { left: 6px; }
-.explore-dots button[aria-current]::before { width: 16px; }
+.explore-dots button[aria-current]::before {
+  left: calc(var(--slot) + 3px);
+  width: 16px;
+}
 
 .explore-heading {
   margin: 17px 0 2px;

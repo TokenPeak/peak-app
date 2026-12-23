@@ -15,7 +15,7 @@ type Topic = {
   caret: string
 }
 
-// Figma 04 探索与活动 V2：轮播横幅与活动列表共用三个主题。
+// Figma 探索（242:4984、242:5016、242:5047）：轮播横幅与活动列表共用三个主题。
 const topics: Topic[] = [
   {
     id: 'learn',
@@ -122,7 +122,7 @@ export function ExploreScreen() {
         <h1>探索</h1>
       </header>
       <div className="phone-body">
-        <section className={`explore-carousel ${topics[current]?.id ?? ''}`} aria-label="推荐">
+        <section className="explore-carousel" aria-label="推荐">
           <div className="explore-track" ref={track} onScroll={syncSlide}>
             {topics.map((topic) => (
               <Banner key={topic.id} topic={topic} onOpen={openTopic(topic)} />

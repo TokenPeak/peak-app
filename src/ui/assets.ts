@@ -1,6 +1,6 @@
 import logoMark from '../assets/peak/logo-mark.svg'
 import logoWord from '../assets/peak/logo-word.svg'
-import loginVisual from '../assets/peak/login-visual-1-blank.png'
+import loginVisual from '../assets/peak/login-visual-2-blank.png'
 import tokenTon from '../assets/peak/token-ton.png'
 import tokenUsdt from '../assets/peak/token-usdt.svg'
 import tokenSol from '../assets/peak/token-sol.svg'
@@ -125,6 +125,7 @@ import iconCaretRightActive from '../assets/peak/icon-caret-right-active.svg'
 import iconExternalInk from '../assets/peak/icon-external-ink.svg'
 import iconExternalWhite from '../assets/peak/icon-external-white.svg'
 import iconExternalBrand from '../assets/peak/icon-external-brand.svg'
+import iconTelegramWhite from '../assets/peak/icon-telegram-white.svg'
 
 export const assets = {
   logoMark,
@@ -217,6 +218,7 @@ export const assets = {
   iconExternalInk,
   iconExternalWhite,
   iconExternalBrand,
+  iconTelegramWhite,
 }
 
 // 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
