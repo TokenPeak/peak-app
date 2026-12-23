@@ -434,7 +434,7 @@
 .address-chip:focus-visible,
 .copy-address:focus-visible,
 .link:focus-visible,
-.explore-dots button:focus-visible,
+.explore-dots:focus-visible,
 .recent:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
@@ -2412,7 +2412,10 @@ button.ranges-k::after {
 .explore-carousel {
   position: relative;
   flex: none;
+  color: var(--white);
 }
+
+.explore-carousel.guide { color: var(--action); }
 
 .explore-track {
   display: flex;
@@ -2431,9 +2434,21 @@ button.ranges-k::after {
   height: 146px;
   overflow: hidden;
   scroll-snap-align: start;
+  scroll-snap-stop: always;
   color: var(--white);
   text-align: left;
   background: linear-gradient(135.96deg, var(--explore-learn-from) 6.78%, var(--explore-learn-to) 91.53%);
+}
+
+/* 山峰网格是白色，会盖住半透明的白色指示点；在圆点后面垫一层该处底色，向外渐隐。 */
+.explore-slide.learn::after {
+  content: '';
+  position: absolute;
+  bottom: -10px;
+  left: calc(50% - 56px);
+  width: 112px;
+  height: 48px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--explore-learn-to) 50%, var(--explore-learn-from)) 45%, transparent);
 }
 
 .explore-slide.guide {
@@ -2482,39 +2497,36 @@ button.ranges-k::after {
 
 .explore-note { font: 400 14px/21px var(--sans); }
 
-/* 分页条：每格 22px，当前页为 16 × 5 的胶囊。点击区高 44px，两侧的点向外扩到 44px 宽，中间的点只有 24px。 */
+/* 指示点：按项目方 2026-12-23 的参考图，不用 Figma 的分页条。整排是一个“下一张”按钮，点击区 62 × 44。 */
 .explore-dots {
   position: absolute;
+  right: 0;
   bottom: 0;
-  left: calc(50% - 67px);
-  display: flex;
-}
-
-.explore-dots button {
-  --slot: 23px;
-  position: relative;
-  width: 44px;
+  left: 0;
+  width: max-content;
   height: 44px;
+  margin: 0 auto;
+  padding: 0 12px 11px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  color: inherit;
 }
 
-.explore-dots button:nth-child(2) { --slot: 1px; width: 24px; }
-.explore-dots button:nth-child(3) { --slot: -1px; }
+.explore-dots:focus-visible { outline-color: currentColor; }
 
-.explore-dots button::before {
-  content: '';
-  position: absolute;
-  top: 31px;
-  left: calc(var(--slot) + 8px);
-  width: 5px;
-  height: 5px;
+.explore-dots span {
+  width: 6px;
+  height: 6px;
   border-radius: 999px;
-  background: var(--white);
-  transition: left 220ms ease-out, width 220ms ease-out;
+  background: currentColor;
+  opacity: 0.3;
+  transition: width 220ms ease-out, opacity 220ms ease-out;
 }
 
-.explore-dots button[aria-current]::before {
-  left: calc(var(--slot) + 3px);
-  width: 16px;
+.explore-dots .current {
+  width: 14px;
+  opacity: 0.5;
 }
 
 .explore-heading {

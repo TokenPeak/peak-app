@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { UIEvent } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -46,7 +46,11 @@ const topics: Topic[] = [
   },
 ]
 
-function Banner({ topic, onOpen }: { topic: Topic; onOpen?: () => void }) {
+// 轮播两端各多放一张副本，自动播放和滑动时首尾相接；副本只用于过渡，不可点也不被读屏读出。
+const slides = [topics[topics.length - 1], ...topics, topics[0]]
+const autoplayDelay = 8000
+
+function Banner({ topic, isCopy, onOpen }: { topic: Topic; isCopy: boolean; onOpen?: () => void }) {
   const body = (
     <>
       <img className="explore-visual" src={topic.visual} alt="" width={190} height={146} />
@@ -63,11 +67,11 @@ function Banner({ topic, onOpen }: { topic: Topic; onOpen?: () => void }) {
   )
   const className = `explore-slide ${topic.id}`
   return onOpen ? (
-    <button type="button" className={className} onClick={onOpen}>
+    <button type="button" className={className} inert={isCopy} onClick={onOpen}>
       {body}
     </button>
   ) : (
-    <div className={className}>{body}</div>
+    <div className={className} inert={isCopy}>{body}</div>
   )
 }
 
@@ -102,18 +106,39 @@ export function ExploreScreen() {
   }
   const track = useRef<HTMLDivElement>(null)
   const [current, setCurrent] = useState(0)
+  const [isTouched, setIsTouched] = useState(false)
 
-  function showSlide(index: number) {
+  // position 是 slides 中的位置，第一张真实横幅在 1。
+  function showSlide(position: number) {
     const element = track.current
     if (!element) return
     const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    element.scrollTo({ left: index * element.clientWidth, behavior })
+    element.scrollTo({ left: position * element.clientWidth, behavior })
   }
 
-  // 横幅可左右滑动（原型为拖动切换），分页点随滚动位置更新。
-  function syncSlide(event: UIEvent<HTMLDivElement>) {
-    const element = event.currentTarget
-    setCurrent(Math.round(element.scrollLeft / element.clientWidth))
+  useLayoutEffect(() => {
+    if (track.current) track.current.scrollLeft = track.current.clientWidth
+  }, [])
+
+  // 每次换页或松手后重新计时；手指按住、鼠标悬停、键盘聚焦或系统要求减少动态效果时不自动播放。
+  useEffect(() => {
+    if (isTouched || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const canHover = window.matchMedia('(hover: hover)').matches
+    const timer = setInterval(() => {
+      const carousel = track.current?.parentElement
+      if (!carousel || carousel.querySelector(':focus-visible') || (canHover && carousel.matches(':hover'))) return
+      showSlide(current + 2)
+    }, autoplayDelay)
+    return () => clearInterval(timer)
+  }, [current, isTouched])
+
+  // 指示点随滚动位置更新；停到副本上时，不带动画地换到对应的真实横幅。
+  function syncSlide({ currentTarget: element }: UIEvent<HTMLDivElement>) {
+    const { width } = element.getBoundingClientRect()
+    const position = element.scrollLeft / width
+    setCurrent((Math.round(position) - 1 + topics.length) % topics.length)
+    if (element.scrollLeft <= 1) element.scrollLeft = topics.length * width
+    else if (element.scrollLeft >= (topics.length + 1) * width - 1) element.scrollLeft = width
   }
 
   return (
@@ -122,23 +147,33 @@ export function ExploreScreen() {
         <h1>探索</h1>
       </header>
       <div className="phone-body">
-        <section className="explore-carousel" aria-label="推荐">
+        <section
+          className={`explore-carousel ${topics[current].id}`}
+          aria-label="推荐"
+          onTouchStart={() => setIsTouched(true)}
+          onTouchEnd={() => setIsTouched(false)}
+          onTouchCancel={() => setIsTouched(false)}
+        >
           <div className="explore-track" ref={track} onScroll={syncSlide}>
-            {topics.map((topic) => (
-              <Banner key={topic.id} topic={topic} onOpen={openTopic(topic)} />
-            ))}
-          </div>
-          <div className="explore-dots">
-            {topics.map((topic, index) => (
-              <button
-                key={topic.id}
-                type="button"
-                aria-label={`切换到 ${topic.title}`}
-                aria-current={index === current ? 'true' : undefined}
-                onClick={() => showSlide(index)}
+            {slides.map((topic, position) => (
+              <Banner
+                key={position}
+                topic={topic}
+                isCopy={position === 0 || position > topics.length}
+                onOpen={openTopic(topic)}
               />
             ))}
           </div>
+          <button
+            type="button"
+            className="explore-dots"
+            aria-label={`切换到下一张横幅，当前第 ${current + 1} 张，共 ${topics.length} 张`}
+            onClick={() => showSlide(current + 2)}
+          >
+            {topics.map((topic, index) => (
+              <span key={topic.id} className={index === current ? 'current' : undefined} />
+            ))}
+          </button>
         </section>
         <h2 className="explore-heading">活动</h2>
         <section className="activity-list" aria-label="活动">
