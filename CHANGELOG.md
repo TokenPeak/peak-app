@@ -33,6 +33,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 ### Fixed
 
+- TON Connect login no longer cancels its proof request as soon as the wallet window opens. It waits for the wallet's answer, and a cancelled, wrong-network or failed connection resets the login form with a message.
 - The market home screen fills the width of screens from 391 to 600 pixels wide instead of leaving gaps at the sides.
 - All other screens and the trade sheet also fill the width of screens up to 600 pixels wide, and the price chart scales to fit. Round screen controls no longer wrap or overflow on phones narrower than 375 pixels.
 - Unknown or malformed links are checked before a screen opens.

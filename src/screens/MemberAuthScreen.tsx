@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { TonConnectUIContext } from '@tonconnect/ui-react'
+import { TonConnectUIContext, UserRejectsError, WalletWrongNetworkError } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
 import type { MemberSession } from '../memberSession.ts'
 import type { Challenge } from '../tonProof.ts'
@@ -127,8 +127,31 @@ export function MemberAuthScreen({ status, session, config, method, onMethodChan
       const challenge = challengeRef.current
       if (!challenge || !wallet || phaseRef.current !== 'connecting' || handledRef.current) return
       void submitTon(wallet, challenge)
+    }, (error) => {
+      if (!challengeRef.current || phaseRef.current !== 'connecting' || handledRef.current) return
+      challengeRef.current = null
+      ui.setConnectRequestParameters(null)
+      updatePhase('idle')
+      setMessage(
+        error instanceof WalletWrongNetworkError
+          ? proofNotice('wrongNetwork')
+          : error instanceof UserRejectsError ? '已取消钱包登录' : '钱包连接失败，请重试',
+      )
+      void ui.closeModal()
     })
-  }, [ui, submitTon])
+  }, [ui, submitTon, updatePhase])
+
+  useEffect(() => {
+    if (!ui) return
+    return ui.onModalStateChange((state) => {
+      if (state.status !== 'closed' || state.closeReason !== 'action-cancelled') return
+      if (!challengeRef.current || phaseRef.current !== 'connecting' || handledRef.current) return
+      challengeRef.current = null
+      ui.setConnectRequestParameters(null)
+      updatePhase('idle')
+      setMessage('已取消钱包登录')
+    })
+  }, [ui, updatePhase])
 
   useEffect(() => {
     authenticatedRef.current = onAuthenticated
@@ -222,16 +245,7 @@ export function MemberAuthScreen({ status, session, config, method, onMethodChan
       return
     }
     if (!challengeRef.current) return
-    if (ui.connector.wallet) {
-      if (!handledRef.current) await submitTon(ui.connector.wallet, challenge)
-      return
-    }
-    if (phaseRef.current === 'connecting') {
-      challengeRef.current = null
-      ui.setConnectRequestParameters(null)
-      updatePhase('idle')
-      setMessage('已取消钱包登录')
-    }
+    if (ui.connector.wallet && !handledRef.current) await submitTon(ui.connector.wallet, challenge)
   }
 
   function selectMethod(next: LoginMethod) {
