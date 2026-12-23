@@ -89,7 +89,7 @@ test('without a member service every route waits behind the Telegram login, with
     const html = render(() => createElement(TonConnectUIContext, { value: tonConnect }, createElement(App)), {})
     assert.ok(html.includes('欢迎来到 Peak') && !html.includes('class="summit"'))
     // Node tests have no VITE_TON_NETWORK, which counts as a missing network: it no longer blocks the login.
-    assert.ok(html.includes('使用 Telegram 开始') && !html.includes('钱包'))
+    assert.ok(html.includes('立即开始') && !html.includes('钱包'))
     assert.equal(buttons.length, 1)
     assert.equal(buttons[0].disabled, false)
   }
@@ -104,10 +104,10 @@ test('a configured member service keeps deep links behind login, with a separate
     globalThis.window = { location: new URL(origin + '/' + hash) }
     if (hash) globalThis.window.Telegram = { WebApp: { platform: 'test', get initData() { reads++; return '' } } }
     const html = render(() => createElement(NavProvider, null, createElement(MemberShell, { config })), {})
-    assert.ok(html.includes('欢迎来到 Peak') && html.includes('继续即表示你同意《服务条款》和《隐私政策》'))
+    assert.ok(html.includes('欢迎来到 Peak') && html.includes('继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》'))
     assert.ok(html.includes('logo-word.svg') && html.includes('aria-label="Peak"'))
     const art = html.slice(html.indexOf('class="login-visual"'), html.indexOf('<h1'))
-    assert.match(art, /<img [^>]*login-visual-1-blank\.png[^>]*>.*class="icon login-coin"[^>]*logo-mark\.svg/)
+    assert.match(art, /<img [^>]*login-visual-2-blank\.png[^>]*>.*class="icon login-coin"[^>]*logo-mark\.svg/)
     assert.equal(buttons.length, 1)
   }
   assert.equal(reads, 0)
@@ -129,8 +129,8 @@ test('starting uses the existing member session once and keeps a rejected login 
   const onLogin = () => attempts.push(session.login())
   render(LoginScreen, { status: 'signedOut', onLogin })
   assert.equal(requests.length, 0)
-  click('使用 Telegram 开始')
-  click('使用 Telegram 开始')
+  click('立即开始，使用 Telegram 登录')
+  click('立即开始，使用 Telegram 登录')
   assert.equal(states.at(-1), 'loading')
   assert.ok(render(LoginScreen, { status: 'loading', onLogin }).includes('正在登录'))
   assert.ok(buttons[0].disabled && buttons[0]['aria-busy'])
@@ -147,7 +147,7 @@ test('login failures keep an accessible status and a manual retry', () => {
   for (const status of ['missingLaunch', 'expired', 'incomplete', 'unauthorized', 'unavailable', 'error', 'timeout']) {
     const html = render(LoginScreen, { status, onLogin: record('retry') })
     assert.match(html, /role="status"[^>]*>[^<]+<\/p>/)
-    assert.equal(click('使用 Telegram 开始'), 'retry')
+    assert.equal(click('立即开始，使用 Telegram 登录'), 'retry')
   }
 })
 
@@ -155,7 +155,7 @@ test('the login button describes the consent text without a placeholder policy d
   const html = render(LoginScreen, { status: 'signedOut', onLogin: record('login') })
   assert.equal(buttons.length, 1)
   assert.equal(buttons[0]['aria-describedby'], 'login-terms')
-  assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意《服务条款》和《隐私政策》<\/p>/)
+  assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意《<span>服务条款<\/span>》和《<span>隐私政策<\/span>》<\/p>/)
   assert.doesNotMatch(html, /<a\b|role="link"|tabindex=/i)
 })
 
@@ -171,7 +171,7 @@ test('the loading announcement is mounted before the request and outside the bus
     const region = beforeButton.match(/<span class="sr-only"><span role="status" aria-atomic="true">([^<]*)<\/span><\/span>/)
     assert.ok(region)
     assert.equal(region[1], status === 'loading' ? '正在登录…' : '')
-    assert.equal(buttons[0]['aria-label'] ?? buttonText(buttons[0].children), '使用 Telegram 开始')
+    assert.equal(buttons[0]['aria-label'] ?? buttonText(buttons[0].children), '立即开始，使用 Telegram 登录')
   }
 })
 

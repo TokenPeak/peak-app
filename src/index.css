@@ -39,7 +39,7 @@
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
   --summit-to: #8066ee;
-  /* 探索横幅渐变与浅色横幅上的文字（Figma 04 探索与活动 V2，无深色画板），深浅色相同 */
+  /* 探索横幅渐变与浅色横幅上的文字（Figma 探索 242:4984，无深色画板），深浅色相同 */
   --explore-learn-from: #2a1c62;
   --explore-learn-to: #6044dd;
   --explore-guide-from: #f3efff;
@@ -50,12 +50,10 @@
   --scrim: rgb(0 0 0 / 32%); /* 弹层遮罩 */
   --switch-on: #6750a4; /* Switch 选中变体的轨道 */
   --switch-shadow: 0 1px 3px #00000026; /* 我的页面开关滑块 */
-  /* 登录方案 1 只有浅色画板，深浅主题共用。条款文字加深以满足 AA。 */
-  --login-from: #f1f0f6;
-  --login-to: #e1d7ff;
-  --login-title: #000;
-  --login-word: #141416;
-  --login-caption: #60606d;
+  /* 登录页（175:6957）只有浅色画板，深浅主题共用。 */
+  --login-background: #f3eafd;
+  --login-title: #210044;
+  --login-caption: #6b6b78; /* 与底色对比度 4.50:1，不能再浅 */
   --shadow: 0 6px 24px #10112a1b; /* Peak/Float */
   --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
   --inter: Inter, 'Noto Sans SC', sans-serif;

@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon.tsx'
 
 type LoginStatus = Exclude<MemberState['status'], 'ready'>
 
-const startLabel = '使用 Telegram 开始'
+const startLabel = '立即开始'
 const loadingLabel = '正在登录…'
 
 function loginNotice(status: LoginStatus, hasStarted: boolean) {
@@ -48,11 +48,11 @@ export function LoginScreen({ status, onLogin }: { status: LoginStatus; onLogin:
   return (
     <Phone>
       <main className="login">
-        <Lockup />
         <div className="login-visual" aria-hidden="true">
-          <Icon src={assets.loginVisual} size={299} />
-          <Icon className="login-coin" src={assets.logoMark} size={63.512} height={37.977} />
+          <Icon src={assets.loginVisual} size={390} />
+          <Icon className="login-coin" src={assets.logoMark} size={176} height={105.236} />
         </div>
+        <Lockup />
         <h1>欢迎来到 Peak</h1>
         <p className="login-notice" role="status" aria-atomic="true">{loginNotice(status, hasStarted)}</p>
         <span className="sr-only"><Loading>{isBusy ? loadingLabel : ''}</Loading></span>
@@ -60,14 +60,18 @@ export function LoginScreen({ status, onLogin }: { status: LoginStatus; onLogin:
           type="button"
           className="primary brand"
           disabled={isBusy}
-          aria-label={startLabel}
+          aria-label={`${startLabel}，使用 Telegram 登录`}
           aria-describedby="login-terms"
           aria-busy={isBusy}
           onClick={startLogin}
         >
+          {!isBusy && <Icon src={assets.iconTelegramWhite} size={14.118} height={11.7} />}
           {isBusy ? loadingLabel : startLabel}
         </button>
-        <p className="login-terms" id="login-terms">继续即表示你同意《服务条款》和《隐私政策》</p>
+        {/* 两份协议的地址尚未确认，先按设计显示样式，不做成链接。 */}
+        <p className="login-terms" id="login-terms">
+          继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
+        </p>
       </main>
     </Phone>
   )
