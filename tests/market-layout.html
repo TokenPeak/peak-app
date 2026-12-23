@@ -211,7 +211,7 @@
     marketMode = 'ready'
     const guestSession = makeMemberSession(null)
     const memberScreens = [
-      h(LoginScreen, { status: 'signedOut', onLogin() {} }),
+      h(LoginScreen, { onStart() {} }),
       h(MemberLoginScreen, { status: 'signedOut', session: guestSession, config: null }),
       h(MeScreen, {}),
     ]

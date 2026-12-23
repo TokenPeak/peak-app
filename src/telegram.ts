@@ -108,15 +108,6 @@ export function getTelegramUser() {
 }
 
 /**
- * 点登录按钮时读取启动数据：在 Telegram 内打开且带有用户时为 ready。
- * 未经服务端校验，只决定能否进入页面，不产生会员会话。
- */
-export function getLaunchStatus() {
-  if (!getTelegramUser()) return 'outside'
-  return Number.isSafeInteger(window.Telegram?.WebApp?.initDataUnsafe?.user?.id) ? 'ready' : 'missingLaunch'
-}
-
-/**
  * 原生确认弹窗，返回用户是否点了 action：Telegram 内用 showPopup（Bot API 6.2+，标题最多 64 字、正文最多 256 字），
  * 其他环境用浏览器的 confirm。已有弹窗打开时 showPopup 会抛错，按取消处理。
  * https://core.telegram.org/bots/webapps#popupparams

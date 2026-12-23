@@ -10,7 +10,6 @@ import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { screenId } from './routes.ts'
 import { useNav } from './nav.tsx'
-import { getLaunchStatus } from './telegram.ts'
 import { ArticleScreen } from './screens/ArticleScreen.tsx'
 import { ConnectScreen } from './screens/ConnectScreen.tsx'
 import { DraftScreen } from './screens/DraftScreen.tsx'
@@ -80,12 +79,12 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
 }
 
 /**
- * 未接入会员接口时，点登录按钮只确认 Telegram 启动数据，不经服务端校验；目标页面保留到登录之后。
+ * 未接入会员接口时只展示静态示例页面。欢迎页不依赖 Telegram 启动数据，目标页面保留到按下立即开始之后。
  * 钱包不在这里连接，下单和钱包功能需要时再提示（walletPrompt.ts）。
  */
-function TelegramShell({ id }: { id: string }) {
-  const [status, setStatus] = useState<'signedOut' | ReturnType<typeof getLaunchStatus>>('signedOut')
-  if (status !== 'ready') return <LoginScreen status={status} onLogin={() => setStatus(getLaunchStatus())} />
+function PreviewShell({ id }: { id: string }) {
+  const [started, setStarted] = useState(false)
+  if (!started) return <LoginScreen onStart={() => setStarted(true)} />
   return <Page key={id} />
 }
 
@@ -97,7 +96,7 @@ function Shell() {
   }, [id])
   return (
     <>
-      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <TelegramShell id={id} />}
+      {hasMemberContract(apiConfig) ? <MemberShell config={apiConfig} /> : <PreviewShell id={id} />}
       {/* 换页只改 hash，Vercel 脚本不会自动计数。传 route 和 path 会关闭自动计数，改为首次加载和每次 id 变化各上报一次；route 不经过 routeOnly，只能用 screenId。 */}
       {import.meta.env.PROD && <Analytics route={`/${id}`} path="/" beforeSend={routeOnly} />}
     </>

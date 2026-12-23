@@ -69,28 +69,19 @@ const noopSession = {
   reset() {}, checkExpiry() {}, dispose() {}, mount: () => () => {},
 }
 
-test('without member data the Telegram-only login keeps its consent text and status region', () => {
-  const html = render(LoginScreen, { status: 'signedOut', onLogin: () => events.push('login') })
+test('without member data the welcome page enters the sample app without a Telegram launch', () => {
+  const html = render(LoginScreen, { onStart: () => events.push('start') })
   assert.equal(buttons.length, 1)
   assert.equal(buttons[0]['aria-describedby'], 'login-terms')
-  assert.equal(buttons[0]['aria-label'], '立即开始，使用 Telegram 登录')
+  assert.equal(buttons[0]['aria-label'], undefined)
   assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意《<span>服务条款<\/span>》和《<span>隐私政策<\/span>》<\/p>/)
   assert.doesNotMatch(html, /<a\b|role="link"|tabindex=/i)
   assert.ok(html.includes('logo-word.svg'))
   assert.ok(!html.includes('钱包'))
-})
-
-test('the Telegram-only login reports loading and failure outside its button', () => {
-  for (const status of ['loading', 'missingLaunch', 'expired', 'launchRejected', 'unavailable', 'error']) {
-    const html = render(LoginScreen, { status, onLogin: () => {} })
-    const button = html.match(/<button\b.*?<\/button>/)?.[0]
-    assert.ok(button)
-    assert.doesNotMatch(button, /role="status"|aria-live=/)
-    assert.equal(buttons[0].disabled, status === 'loading')
-    assert.equal(buttons[0]['aria-busy'], status === 'loading')
-    if (status === 'loading') assert.ok(html.includes('正在登录…'))
-    else assert.match(html, /class="login-notice"[^>]*role="status"[^>]*>[^<]+<\/p>/)
-  }
+  assert.ok(!html.includes('请在 Telegram'))
+  assert.equal(buttons[0].disabled, undefined)
+  click('立即开始')
+  assert.deepEqual(events, ['start'])
 })
 
 test('a configured member service offers Email, Telegram and TON login, not wallet binding', () => {
