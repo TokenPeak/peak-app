@@ -8,7 +8,6 @@ export type ApiConfig = {
   domain: string | null
   expiryMs: ((value: unknown) => number | null) | null
   profileFields: [string, string] | null
-  walletFields: [string, string] | null
   payloadField: string | null
 }
 
@@ -79,7 +78,6 @@ export function parseApiConfig(env: Record<string, string | undefined>, pageOrig
     domain: env.VITE_TON_PROOF_DOMAIN === hostname ? hostname : null,
     expiryMs: getExpiryDecoder(env.VITE_PEAK_EXPIRY_FORMAT),
     profileFields: parseFields(env.VITE_PEAK_PROFILE_FIELDS),
-    walletFields: parseFields(env.VITE_PEAK_WALLET_FIELDS),
     payloadField: env.VITE_TON_PUBLIC_CHALLENGE === 'true' && (payload === '$' || isField(payload)) ? payload : null,
   }
 }
@@ -92,7 +90,6 @@ export const apiConfig = typeof window === 'undefined' ? null : parseApiConfig({
   VITE_TON_PROOF_DOMAIN: import.meta.env.VITE_TON_PROOF_DOMAIN,
   VITE_PEAK_EXPIRY_FORMAT: import.meta.env.VITE_PEAK_EXPIRY_FORMAT,
   VITE_PEAK_PROFILE_FIELDS: import.meta.env.VITE_PEAK_PROFILE_FIELDS,
-  VITE_PEAK_WALLET_FIELDS: import.meta.env.VITE_PEAK_WALLET_FIELDS,
   VITE_PEAK_PAYLOAD_FIELD: import.meta.env.VITE_PEAK_PAYLOAD_FIELD,
   VITE_TON_PUBLIC_CHALLENGE: import.meta.env.VITE_TON_PUBLIC_CHALLENGE,
 }, window.location.origin)

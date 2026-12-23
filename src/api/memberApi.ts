@@ -1,23 +1,40 @@
 import { isCurrentEnvironment } from './apiConfig.ts'
 import type { ApiConfig } from './apiConfig.ts'
 import { anySignal, fetchEnvelope, hasText, isObject } from './http.ts'
-import { isRawAddress } from '../tonProof.ts'
-import type { Binding, Challenge, WalletRole, Wallets } from '../tonProof.ts'
+import type { TonLoginBinding } from '../tonProof.ts'
+import type { Challenge } from '../tonProof.ts'
+
+type FailureStatus =
+  | 'unauthorized' | 'launchRejected' | 'unavailable' | 'invalidProof' | 'badAddress' | 'domainRejected'
+  | 'challengeInvalid' | 'invalidCode' | 'badEmail' | 'rateLimited' | 'incomplete' | 'expired' | 'error' | 'unknown'
 
 type Operation =
   | { path: '/api/auth/telegram'; initData: string }
-  | { path: '/api/me' | '/api/ton/wallets' | '/api/ton/proof-payload'; token: string }
-  | { path: '/api/ton/payment-wallet' | '/api/ton/receiving-wallet'; token: string; binding: Binding }
+  | { path: '/api/auth/email/code'; email: string }
+  | { path: '/api/auth/email/verify'; email: string; code: string }
+  | { path: '/api/auth/ton/challenge'; network: 'mainnet' | 'testnet' }
+  | { path: '/api/auth/ton/verify'; binding: TonLoginBinding; network: 'mainnet' | 'testnet' }
+  | { path: '/api/auth/logout'; token: string }
   | { path: '/api/ping' }
 
-type Failure = { status: 'unauthorized' | 'launchRejected' | 'unavailable' | 'invalidProof'
-  | 'badAddress' | 'domainRejected' | 'error' | 'unknown' }
-export type ProfileResult =
-  | { status: 'ready'; nickname: string; expiresAt: number }
-  | { status: 'incomplete' | 'expired' }
-  | Failure
+type Failure = { status: FailureStatus }
+export type LoginResult = { status: 'ready'; nickname: string; token: string; expiresAt: number } | Failure
+export type CodeResult = { status: 'ok' } | Failure
+export type ChallengeResult = { status: 'ok'; challenge: Challenge } | Failure
+export type LogoutResult = 'ok' | 'unauthorized' | 'error'
 
-export function hasMemberContract(config: ApiConfig | null) {
+const unsafeError = /[^\x21-\x7e]/
+
+function hasSafeToken(value: unknown): value is string {
+  return typeof value === 'string' && !!value && !unsafeError.test(value)
+}
+
+export type MemberContract = ApiConfig & {
+  profileFields: [string, string]
+  expiryMs: (value: unknown) => number | null
+}
+
+export function hasMemberContract(config: ApiConfig | null): config is MemberContract {
   return !!config && isCurrentEnvironment(config) && !!config.profileFields
     && typeof config.expiryMs === 'function'
 }
@@ -25,126 +42,131 @@ export function hasMemberContract(config: ApiConfig | null) {
 async function request(
   config: ApiConfig, operation: Operation, signal: AbortSignal,
 ): Promise<{ status: 'ok'; data: unknown } | Failure> {
-  const isWrite = 'binding' in operation
-  const failed = { status: isWrite ? 'unknown' : 'error' } as const
-  if (!isCurrentEnvironment(config) || signal.aborted) {
-    return { status: 'error' }
-  }
+  if (!isCurrentEnvironment(config) || signal.aborted) return { status: 'error' }
   const headers = new Headers()
   if ('token' in operation) headers.set('Authorization', 'Bearer ' + operation.token)
-  const data = 'initData' in operation ? { initData: operation.initData } : isWrite ? operation.binding : undefined
-  if (data) headers.set('Content-Type', 'application/json')
-  const result = await fetchEnvelope(config.origin + operation.path, signal, {
-    method: data ? 'POST' : 'GET',
-    headers,
-    body: data && JSON.stringify(data),
-  })
-  if (result.status !== 'ok') return result.status === 'unauthorized' ? { status: 'unauthorized' } : failed
+  let body: string | undefined
+  let method: 'GET' | 'POST' = 'POST'
+  if ('initData' in operation) body = JSON.stringify({ initData: operation.initData })
+  else if ('email' in operation) body = JSON.stringify('code' in operation
+    ? { email: operation.email, code: operation.code } : { email: operation.email })
+  else if ('network' in operation) body = JSON.stringify('binding' in operation
+    ? { ...operation.binding, network: operation.network } : { network: operation.network })
+  else if (operation.path === '/api/ping') method = 'GET'
+  if (body) headers.set('Content-Type', 'application/json')
+  const result = await fetchEnvelope(config.origin + operation.path, signal, { method, headers, body })
+  if (result.status === 'unauthorized') return { status: 'unauthorized' }
+  if (result.status !== 'ok') return { status: 'error' }
   if (result.code === 0) return { status: 'ok', data: result.data }
   if (result.code === 40103) return { status: 'unauthorized' }
   if (operation.path === '/api/auth/telegram') {
     if (result.code === 40102) return { status: 'launchRejected' }
-    if (result.code === 40101 || result.code === 40104) return { status: 'unavailable' }
+    if (result.code === 40101 || result.code === 40104 || result.code === 40110) return { status: 'unavailable' }
   }
-  if (isWrite) {
+  if (operation.path === '/api/auth/email/code') {
+    if (result.code === 40104 || result.code === 40131 || result.code === 40110) return { status: 'unavailable' }
+    if (result.code === 40132) return { status: 'badEmail' }
+  }
+  if (operation.path === '/api/auth/email/verify') {
+    if (result.code === 40130) return { status: 'invalidCode' }
+    if (result.code === 40132) return { status: 'badEmail' }
+    if (result.code === 40104 || result.code === 40131 || result.code === 40110) return { status: 'unavailable' }
+  }
+  if (operation.path === '/api/auth/ton/challenge') {
+    if (result.code === 40108) return { status: 'challengeInvalid' }
+    if (result.code === 40104) return { status: 'unavailable' }
+  }
+  if (operation.path === '/api/auth/ton/verify') {
     if (result.code === 40105) return { status: 'invalidProof' }
     if (result.code === 40106) return { status: 'badAddress' }
     if (result.code === 40107) return { status: 'domainRejected' }
+    if (result.code === 40108) return { status: 'challengeInvalid' }
+    if (result.code === 40104 || result.code === 40110) return { status: 'unavailable' }
   }
+  if (result.code === 42901) return { status: 'rateLimited' }
   return { status: 'error' }
+}
+
+function parseLogin(config: ApiConfig, data: unknown): LoginResult {
+  if (!config.profileFields || !config.expiryMs || !isObject(data)) return { status: 'incomplete' }
+  const token = data.token
+  if (!hasSafeToken(token) || data.expiresAt == null) return { status: 'incomplete' }
+  const expiresAt = config.expiryMs(data.expiresAt)
+  if (expiresAt === null || !Number.isSafeInteger(expiresAt)) return { status: 'incomplete' }
+  if (expiresAt <= Date.now()) return { status: 'expired' }
+  const [idKey, nicknameKey] = config.profileFields
+  if (!Object.hasOwn(data, idKey) || !Object.hasOwn(data, nicknameKey)) return { status: 'incomplete' }
+  const id = data[idKey]
+  const nickname = data[nicknameKey]
+  if (!(hasText(id) || Number.isSafeInteger(id)) || !hasText(nickname) || nickname.includes(token)) {
+    return { status: 'incomplete' }
+  }
+  return { status: 'ready', nickname: nickname.trim(), token, expiresAt }
+}
+
+async function login(config: ApiConfig, operation: Operation, signal: AbortSignal): Promise<LoginResult> {
+  if (!hasMemberContract(config)) return { status: 'error' }
+  const result = await request(config, operation, signal)
+  if (result.status !== 'ok') return result
+  return parseLogin(config, result.data)
+}
+
+export async function loginTelegram(config: ApiConfig, initData: string, signal: AbortSignal) {
+  return login(config, { path: '/api/auth/telegram', initData }, signal)
+}
+
+export async function sendEmailCode(config: ApiConfig, email: string, signal: AbortSignal): Promise<CodeResult> {
+  if (!hasMemberContract(config) || !hasText(email)) return { status: 'error' }
+  const result = await request(config, { path: '/api/auth/email/code', email }, signal)
+  return result.status === 'ok' ? { status: 'ok' } : result
+}
+
+export async function loginEmail(
+  config: ApiConfig, email: string, code: string, signal: AbortSignal,
+): Promise<LoginResult> {
+  return login(config, { path: '/api/auth/email/verify', email, code }, signal)
+}
+
+export async function requestTonChallenge(
+  config: ApiConfig, signal: AbortSignal,
+): Promise<ChallengeResult> {
+  if (!isCurrentEnvironment(config) || !config.domain || !config.payloadField || !config.expiryMs) {
+    return { status: 'error' }
+  }
+  const result = await request(config, { path: '/api/auth/ton/challenge', network: config.network }, signal)
+  if (result.status !== 'ok') return result
+  const data = result.data
+  const payload = config.payloadField === '$' ? data
+    : isObject(data) && Object.hasOwn(data, config.payloadField) ? data[config.payloadField] : undefined
+  const expiresAt = isObject(data) ? config.expiryMs(data.expiresAt) : null
+  if (!hasText(payload) || !/^[A-Za-z0-9_+./=-]+$/.test(payload) || expiresAt == null
+    || !Number.isSafeInteger(expiresAt)) return { status: 'incomplete' }
+  const issuedAt = Date.now()
+  if (expiresAt <= issuedAt) return { status: 'expired' }
+  const bytes = new TextEncoder().encode(payload).length
+  if (bytes > 128 || bytes + new TextEncoder().encode(config.domain).length > 222) {
+    return { status: 'incomplete' }
+  }
+  return { status: 'ok', challenge: { payload, issuedAt, expiresAt } }
+}
+
+export async function loginTon(
+  config: ApiConfig, binding: TonLoginBinding, signal: AbortSignal,
+): Promise<LoginResult> {
+  return login(config, { path: '/api/auth/ton/verify', binding, network: config.network }, signal)
+}
+
+export async function logout(config: ApiConfig, token: string, signal: AbortSignal): Promise<LogoutResult> {
+  if (!isCurrentEnvironment(config) || !hasSafeToken(token)) return 'error'
+  const result = await request(config, { path: '/api/auth/logout', token }, signal)
+  if (result.status === 'ok') return 'ok'
+  if (result.status === 'unauthorized') return 'unauthorized'
+  return 'error'
 }
 
 /** 手动诊断 HTTP 服务，不检查数据库或登录状态。 */
 export async function ping(config: ApiConfig | null, signal: AbortSignal) {
   if (!config || !isCurrentEnvironment(config)) return 'unconfirmed'
   const result = await request(config, { path: '/api/ping' }, anySignal(signal, AbortSignal.timeout(5_000)))
-  return result.status === 'ok' && result.data === 'ok' ? 'responded' : 'error'
+  return result.status === 'ok' ? 'responded' : 'error'
 }
-
-export async function loadProfile(
-  config: ApiConfig, initData: string, signal: AbortSignal, acceptToken: (token: string) => void,
-): Promise<ProfileResult> {
-  if (!hasMemberContract(config) || !config.profileFields || !config.expiryMs || !hasText(initData)) {
-    return { status: 'error' }
-  }
-  const login = await request(config, { path: '/api/auth/telegram', initData }, signal)
-  if (login.status !== 'ok') return login
-  const auth = login.data
-  if (!isObject(auth) || typeof auth.token !== 'string' || !/^[!-~]+$/.test(auth.token)
-    || auth.token.includes(initData) || auth.expiresAt == null) return { status: 'incomplete' }
-  const expiresAt = config.expiryMs(auth.expiresAt)
-  if (expiresAt === null || !Number.isSafeInteger(expiresAt)) return { status: 'incomplete' }
-  if (expiresAt <= Date.now()) return { status: 'expired' }
-
-  const profile = await request(config, { path: '/api/me', token: auth.token }, signal)
-  if (profile.status !== 'ok') return profile
-  if (expiresAt <= Date.now()) return { status: 'expired' }
-  const me = profile.data
-  if (!isObject(me) || me.token !== null || me.expiresAt !== 0) return { status: 'incomplete' }
-  const [idKey, nicknameKey] = config.profileFields
-  const id = me[idKey]
-  const nickname = me[nicknameKey]
-  if (!Object.hasOwn(me, idKey) || !Object.hasOwn(me, nicknameKey)
-    || !(hasText(id) || Number.isSafeInteger(id)) || (Object.hasOwn(auth, idKey) && auth[idKey] !== id)
-    || !hasText(nickname) || nickname.includes(initData) || nickname.includes(auth.token)) {
-    return { status: 'incomplete' }
-  }
-  signal.throwIfAborted()
-  acceptToken(auth.token)
-  return { status: 'ready', nickname: nickname.trim(), expiresAt }
-}
-
-type WalletOperation = { path: '/api/ton/wallets' | '/api/ton/proof-payload' }
-  | { path: '/api/ton/payment-wallet' | '/api/ton/receiving-wallet'; binding: Binding }
-
-export function makeWalletApi(config: ApiConfig, getToken: () => string | undefined,
-  lifetime: AbortSignal, unauthorized: () => void) {
-  async function send(operation: WalletOperation, signal: AbortSignal) {
-    const token = getToken()
-    if (!token || lifetime.aborted) return { status: 'unauthorized' } as const
-    const result = await request(config, { ...operation, token },
-      anySignal(lifetime, signal, AbortSignal.timeout(15_000)))
-    if (lifetime.aborted || !getToken()) return { status: 'binding' in operation ? 'unknown' : 'unauthorized' } as const
-    if (result.status === 'unauthorized' && !lifetime.aborted) unauthorized()
-    return result
-  }
-
-  async function wallets(signal: AbortSignal): Promise<Wallets | null> {
-    if (!config.walletFields) return null
-    const result = await send({ path: '/api/ton/wallets' }, signal)
-    if (result.status !== 'ok' || !isObject(result.data)) return null
-    const [paymentKey, receivingKey] = config.walletFields
-    if (!Object.hasOwn(result.data, paymentKey) || !Object.hasOwn(result.data, receivingKey)) return null
-    const payment = result.data[paymentKey]
-    const receiving = result.data[receivingKey]
-    if ((payment !== null && !isRawAddress(payment)) || (receiving !== null && !isRawAddress(receiving))) return null
-    return { payment, receiving }
-  }
-
-  async function challenge(signal: AbortSignal): Promise<Challenge | null> {
-    if (!config.domain || !config.payloadField || !config.walletFields) return null
-    const issuedAt = Date.now()
-    const result = await send({ path: '/api/ton/proof-payload' }, signal)
-    if (result.status !== 'ok') return null
-    const data = result.data
-    const payload = config.payloadField === '$' ? data
-      : isObject(data) && Object.hasOwn(data, config.payloadField) && data[config.payloadField]
-    const token = getToken()
-    if (!token || !hasText(payload) || payload.includes(token) || !/^[A-Za-z0-9_+./=-]+$/.test(payload)) return null
-    const bytes = new TextEncoder().encode(payload).length
-    if (bytes > 128 || bytes + new TextEncoder().encode(config.domain).length > 222) return null
-    return { payload, issuedAt, expiresAt: issuedAt + 900_000 }
-  }
-
-  async function bind(role: WalletRole, binding: Binding, signal: AbortSignal) {
-    if (!config.walletFields || !config.payloadField || !config.domain
-      || (role !== 'payment' && role !== 'receiving')) return 'error'
-    const path = role === 'payment' ? '/api/ton/payment-wallet' : '/api/ton/receiving-wallet'
-    const result = await send({ path, binding }, signal)
-    return result.status
-  }
-
-  return { wallets, challenge, bind, lifetime, config }
-}
-
-export type WalletApi = ReturnType<typeof makeWalletApi>

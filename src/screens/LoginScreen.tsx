@@ -26,8 +26,6 @@ function loginNotice(status: LoginStatus, hasStarted: boolean) {
       return '登录已失效，请重新登录'
     case 'incomplete':
       return '无法确认个人资料，请重试'
-    case 'timeout':
-      return '登录超时，请重试'
     case 'unavailable':
       return '登录服务暂不可用，请稍后重试'
     default:

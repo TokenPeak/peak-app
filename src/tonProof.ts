@@ -1,9 +1,7 @@
 import { CHAIN } from '@tonconnect/ui-react'
 
-export type WalletRole = 'payment' | 'receiving'
-export type Wallets = { payment: string | null; receiving: string | null }
 export type Challenge = { payload: string; issuedAt: number; expiresAt: number }
-export type Binding = {
+export type TonLoginBinding = {
   address: string
   publicKey: string
   proof: {
@@ -14,10 +12,10 @@ export type Binding = {
   }
 }
 
-type Expected = { chain: string; domain: string; role: WalletRole; wallets: Wallets; challenge: Challenge }
+type Expected = { chain: string; domain: string; challenge: Challenge }
 type Result =
-  | { status: 'valid'; binding: Binding }
-  | { status: 'wrongNetwork' | 'invalidProof' | 'expiredProof' | 'sameWallet' }
+  | { status: 'valid'; binding: TonLoginBinding }
+  | { status: 'wrongNetwork' | 'invalidProof' | 'expiredProof' }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -35,7 +33,7 @@ function isSignature(value: unknown): value is string {
 }
 
 /** 仅检查本次连接和请求字段。公钥归属、签名、域名白名单和一次性使用由服务端校验。 */
-export function getBinding(wallet: unknown, expected: Expected, now: number): Result {
+export function getTonLogin(wallet: unknown, expected: Expected, now: number): Result {
   if (!isObject(wallet) || !isObject(wallet.account)) return { status: 'invalidProof' }
   const { address, publicKey, chain } = wallet.account
   if ((chain !== CHAIN.MAINNET && chain !== CHAIN.TESTNET) || chain !== expected.chain) {
@@ -43,13 +41,6 @@ export function getBinding(wallet: unknown, expected: Expected, now: number): Re
   }
   if (!isRawAddress(address) || typeof publicKey !== 'string' || !/^[\da-f]{64}$/i.test(publicKey)) {
     return { status: 'invalidProof' }
-  }
-  if (expected.role === 'receiving') {
-    const { payment } = expected.wallets
-    if (!isRawAddress(payment)) return { status: 'invalidProof' }
-    if (payment.toLowerCase() === address.toLowerCase()) return { status: 'sameWallet' }
-  } else if (expected.wallets.receiving?.toLowerCase() === address.toLowerCase()) {
-    return { status: 'sameWallet' }
   }
 
   const item = isObject(wallet.connectItems) && wallet.connectItems.tonProof

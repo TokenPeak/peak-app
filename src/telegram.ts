@@ -22,6 +22,7 @@ declare global {
         BackButton?: TelegramBackButton
         disableVerticalSwipes?: () => void
         HapticFeedback?: { impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => unknown }
+        initData?: string
         initDataUnsafe?: { user?: Record<string, unknown> }
         showPopup?: (
           params: { title?: string; message: string; buttons?: { id?: string; type?: 'cancel'; text?: string }[] },
@@ -33,9 +34,12 @@ declare global {
 }
 
 // 普通浏览器里脚本也会定义 WebApp，但 platform 为 'unknown'，此时不算在 Telegram 内。
-function getTelegramApp() {
-  const app = window.Telegram?.WebApp
-  return app?.platform && app.platform !== 'unknown' && typeof app.isVersionAtLeast === 'function' ? app : null
+export function getTelegramApp() {
+  const app = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp
+  if (!app) return null
+  const platform = app.platform
+  return typeof platform === 'string' && platform.trim() !== '' && platform !== 'unknown'
+    && typeof app.isVersionAtLeast === 'function' ? app : null
 }
 
 let button: TelegramBackButton | null = null

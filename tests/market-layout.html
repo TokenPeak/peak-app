@@ -18,8 +18,9 @@
   import { targetNetwork, toChain } from '../src/network.ts'
   import { tabNames, pageNames, orderIds, roundPhases } from '../src/routes.ts'
   import { LoginScreen } from '../src/screens/LoginScreen.tsx'
-  import { MemberWalletsScreen } from '../src/screens/MemberWalletsScreen.tsx'
-  import { BindWalletScreen } from '../src/screens/BindWalletScreen.tsx'
+  import { MemberLoginScreen } from '../src/screens/MemberLoginScreen.tsx'
+  import { MeScreen } from '../src/screens/MeScreen.tsx'
+  import { makeMemberSession } from '../src/memberSession.ts'
   import base from '../src/index.css?inline'
   import styles from '../src/ui/peak.css?inline'
 
@@ -208,14 +209,14 @@
       }
     }
     marketMode = 'ready'
-    const view = { status: 'loading', role: 'payment', wallets: null }
+    const guestSession = makeMemberSession(null)
     const memberScreens = [
       h(LoginScreen, { status: 'signedOut', onLogin() {} }),
-      h(MemberWalletsScreen, { view }),
-      h(BindWalletScreen, { view }),
+      h(MemberLoginScreen, { status: 'signedOut', session: guestSession, config: null }),
+      h(MeScreen, {}),
     ]
     for (const screen of memberScreens) {
-      flushSync(() => root.render(h(NavProvider, null, screen)))
+      flushSync(() => root.render(h(NavProvider, null, h(TonConnectUIContext, { value: offline }, screen))))
       checkLayout(screen.type.name)
     }
     history.replaceState(null, '', initial)

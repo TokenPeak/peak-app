@@ -142,6 +142,118 @@
   text-decoration: underline;
 }
 
+/* 会员服务登录页：三种登录方式纵向排列，内容超出一屏时页面自身滚动。 */
+.member-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: 100svh;
+  padding: 8px 0 24px;
+  overflow-y: auto;
+}
+
+.member-login .login-visual {
+  width: clamp(120px, 26svh, 190px);
+}
+
+.member-login .lockup {
+  margin-left: 0;
+}
+
+.member-login h1 {
+  width: auto;
+  margin: 0 24px;
+  font: 700 32px/40px var(--sans);
+  text-align: center;
+}
+
+.member-login .login-notice {
+  min-height: 20px;
+  margin: 0 24px;
+  text-align: center;
+}
+
+.member-login .login-methods {
+  width: calc(100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.member-login .login-methods .primary {
+  grid-row: auto;
+  justify-self: auto;
+  width: 100%;
+}
+
+.member-login .primary.tint {
+  background: var(--white);
+  color: var(--brand);
+}
+
+.member-login .login-terms {
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+.login-email {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.login-email label {
+  margin-top: 4px;
+  color: var(--login-caption);
+  font: 500 13px/18px var(--sans);
+}
+
+.login-email input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--login-caption);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--login-title);
+  font: 500 16px/22px var(--sans);
+}
+
+.login-email input:focus-visible,
+.login-code-button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.login-email-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.login-email-row input {
+  flex: 1;
+}
+
+.login-code-button {
+  flex: none;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--login-caption);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--brand);
+  font: 500 13px/18px var(--sans);
+}
+
+.login-code-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .icon-button {
   width: 44px;
   height: 44px;

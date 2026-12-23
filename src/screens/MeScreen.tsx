@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiConfig } from '../api/apiConfig.ts'
+import type { LogoutResult } from '../api/memberApi.ts'
 import { ping } from '../api/memberApi.ts'
-import type { Wallets } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { InfoButton, Lockup, Phone, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
-import { networkLabel, shortAddress, useWalletNetwork } from '../network.ts'
+import { networkLabel, useWalletNetwork } from '../network.ts'
 import { getTelegramUser } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
 import { useWalletPrompt } from '../walletPrompt.ts'
@@ -83,40 +83,28 @@ function ServiceCheck() {
   )
 }
 
-function MemberAddress({ wallets, onClick }: { wallets: Wallets | null; onClick: () => void }) {
-  const address = wallets?.payment
-  return (
-    <button
-      type="button"
-      className="address-chip"
-      aria-label={address ? `付款钱包地址 ${address}` : '查看钱包'}
-      onClick={onClick}
-    >
-      <Icon src={assets.tokenTon} size={19} />
-      {address ? shortAddress(address) : wallets ? '未绑定付款钱包' : '查看钱包'}
-      <Icon src={assets.iconCaretMuted} size={13} />
-    </button>
-  )
-}
-
-function receivingLabel(wallets: Wallets | null) {
-  if (!wallets) return '查看'
-  return wallets.receiving ? shortAddress(wallets.receiving) : '未绑定'
-}
-
 /** 头像和名称取自 Telegram 启动数据（有会员时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
-export function MeScreen({ member }: { member?: { nickname: string; wallets: Wallets | null } }) {
+export function MeScreen({ member, onLogout }: {
+  member?: { nickname: string }
+  onLogout?: () => Promise<LogoutResult>
+}) {
   const { push, tab } = useNav()
   const network = useWalletNetwork()
   const telegramUser = getTelegramUser()
   const [hasPhotoError, setHasPhotoError] = useState(false)
+  const [logoutState, setLogoutState] = useState<'idle' | 'loading' | 'error'>('idle')
   const photo = hasPhotoError ? '' : telegramUser?.photo
   const nickname = member?.nickname || telegramUser?.name
   const withWallet = useWalletPrompt()
   const openRules = () => push({ kind: 'rules' })
-  const openPayout = () => push({ kind: 'payout' })
-  // 会员的钱包页自带绑定流程，不需要先连接；其他情况先提示连接钱包。
-  const openWallets = () => (member ? openPayout() : withWallet(openPayout))
+  const openWallet = () => withWallet(() => push({ kind: 'connect' }))
+
+  async function logout() {
+    if (!onLogout || logoutState === 'loading') return
+    setLogoutState('loading')
+    const result = await onLogout()
+    if (result !== 'ok' && result !== 'unauthorized') setLogoutState('error')
+  }
 
   return (
     <Phone dock={<TabBar current={null} />}>
@@ -140,17 +128,15 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
             <Icon src={assets.avatar} size={64} />
           )}
           <h1><span className="sr-only">我的设置，</span>{nickname ? <bdi>{nickname}</bdi> : '昵称'}</h1>
-          {member ? (
-            <MemberAddress wallets={member.wallets} onClick={openWallets} />
-          ) : network.status === 'connected' ? (
+          {network.status === 'connected' ? (
             <WalletChip
               address={network.address}
               network={network.target}
               label={`钱包地址 ${network.address}，TON ${networkLabel[network.target]}`}
-              onClick={openWallets}
+              onClick={openWallet}
             />
           ) : (
-            <button type="button" className="address-chip" onClick={openWallets}>
+            <button type="button" className="address-chip" onClick={openWallet}>
               <Icon src={assets.tokenTon} size={19} />
               连接钱包
               <Icon src={assets.iconCaretMuted} size={13} />
@@ -169,17 +155,6 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
 
         <h2 className="section-label">资金</h2>
         <section className="card">
-          <button type="button" className="row" onClick={openWallets}>
-            <span className="row-main">
-              <RowIcon src={assets.iconWalletGreen} tone="wash" size={20} />
-              收款钱包
-            </span>
-            <span className="row-side">
-              {member ? receivingLabel(member.wallets) : network.status === 'connected' ? '同付款地址' : '未连接'}
-              <Icon src={assets.iconChevron} size={15} />
-            </span>
-          </button>
-          <div className="divider" />
           <button type="button" className="row" onClick={() => tab('orders')}>
             <span className="row-main">
               <RowIcon src={assets.iconClipboard} tone="tint" />
@@ -225,6 +200,26 @@ export function MeScreen({ member }: { member?: { nickname: string; wallets: Wal
           <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
           {member && <><div className="divider" /><ServiceCheck /></>}
         </section>
+
+        {member && onLogout && (
+          <>
+            <h2 className="section-label">账号</h2>
+            <section className="card">
+              <button
+                type="button"
+                className="row"
+                disabled={logoutState === 'loading'}
+                aria-busy={logoutState === 'loading'}
+                onClick={() => void logout()}
+              >
+                <span className="row-main">{logoutState === 'loading' ? '正在退出…' : '退出登录'}</span>
+                <span className="row-side" role="status">
+                  {logoutState === 'error' ? '退出失败，请重试' : ''}
+                </span>
+              </button>
+            </section>
+          </>
+        )}
 
         {/* Draft disclaimer copy from the current design. */}
         <p className="profile-note">

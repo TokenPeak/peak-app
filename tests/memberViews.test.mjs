@@ -5,11 +5,7 @@ import { TonConnectUIContext } from '@tonconnect/ui-react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { loadComponents } from './helpers/tsx-loader.mjs'
 
-// Exercise the real component branches and their button handlers without a browser or wallet SDK instance.
 const buttons = []
-const events = []
-const originalFetch = globalThis.fetch
-globalThis.fetch = () => { throw new Error('Network disabled') }
 globalThis.document = { documentElement: { dataset: {} } }
 const unloadComponents = loadComponents()
 globalThis.peakVersionLabel = 'offline'
@@ -22,27 +18,32 @@ after(() => {
   unloadComponents()
   delete globalThis.document
   delete globalThis.peakVersionLabel
-  globalThis.fetch = originalFetch
 })
 
 const { NavContext } = await import('../src/nav.tsx')
 const { NavProvider } = await import('../src/NavProvider.tsx')
-const { default: App, MemberShell } = await import('../src/App.tsx')
+const { MemberShell } = await import('../src/App.tsx')
 const { LoginScreen } = await import('../src/screens/LoginScreen.tsx')
-const { makeMemberSession } = await import('../src/memberSession.ts')
+const { MemberLoginScreen } = await import('../src/screens/MemberLoginScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
-const { BindWalletScreen } = await import('../src/screens/BindWalletScreen.tsx')
-const { MemberWalletsScreen } = await import('../src/screens/MemberWalletsScreen.tsx')
-const record = (name) => () => events.push(name)
+
+const origin = 'https://app.tokenpeak.online'
+const config = {
+  appOrigin: origin, origin: 'https://api.tokenpeak.online', network: 'testnet', chain: '-3',
+  domain: 'app.tokenpeak.online', payloadField: 'payload',
+  profileFields: ['memberId', 'nickname'], expiryMs: (value) => typeof value === 'number' ? value * 1000 : null,
+}
+const events = []
 const navigation = {
   screen: { kind: 'tab', tab: 'me' }, tab: (tab) => events.push(tab), push: ({ kind }) => events.push(kind),
-  back: record('back'),
+  back: () => events.push('back'),
 }
 
-function render(component, props) {
+function render(component, props, wrap) {
   buttons.length = 0
   events.length = 0
-  const html = renderToStaticMarkup(createElement(NavContext, { value: navigation }, createElement(component, props)))
+  const tree = createElement(component, props)
+  const html = renderToStaticMarkup(wrap ? wrap(tree) : tree)
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1)
   assert.ok(!html.includes('https://'))
   assert.equal(events.length, 0)
@@ -58,166 +59,165 @@ function buttonText(value) {
 function click(label) {
   const button = buttons.find(({ children, 'aria-label': name }) => (name ?? buttonText(children)) === label)
   assert.ok(button && !button.disabled && button.type === 'button', label)
-  button.onClick()
-  return events.at(-1)
+  return button.onClick()
 }
 
-const payment = '0:' + '33'.repeat(32)
-const address = '0:' + '44'.repeat(32)
-function props(status, overrides = {}) {
-  return {
-    view: { status, address, wallets: { payment, receiving: null }, role: 'receiving' },
-    network: 'testnet', connected: true, canBind: true,
-    onStart: (role) => events.push(role), onCancel: record('cancel'), onRefresh: record('refresh'),
-    onConnect: record('connect'), onConfirm: record('confirm'), onDisconnect: record('disconnect'),
-    ...overrides,
-  }
+const noopSession = {
+  loginTelegram: async () => null, sendEmailCode: async () => ({ status: 'error' }),
+  loginEmail: async () => null, requestTonChallenge: async () => ({ status: 'error' }),
+  loginTon: async () => null, logout: async () => 'error',
+  reset() {}, checkExpiry() {}, dispose() {}, mount: () => () => {},
 }
 
-const origin = 'https://app.tokenpeak.online'
-const config = {
-  appOrigin: origin, origin: 'https://api.tokenpeak.online', network: 'testnet', chain: '-3',
-  profileFields: ['subject', 'display'], expiryMs: () => null,
-}
-
-test('without a member service every route waits behind the Telegram login, without a wallet', (t) => {
-  t.after(() => { delete globalThis.window })
-  // The smallest TON Connect stand-in the hooks read while rendering: no wallet, modal closed.
-  const tonConnect = { wallet: null, modal: { state: null } }
-  for (const Telegram of [undefined, { WebApp: { platform: 'test', initData: 'offline-only' } }]) {
-    globalThis.window = { location: new URL(origin + '/#/market'), Telegram }
-    const html = render(() => createElement(TonConnectUIContext, { value: tonConnect }, createElement(App)), {})
-    assert.ok(html.includes('欢迎来到 Peak') && !html.includes('class="summit"'))
-    // Node tests have no VITE_TON_NETWORK, which counts as a missing network: it no longer blocks the login.
-    assert.ok(html.includes('立即开始') && !html.includes('钱包'))
-    assert.equal(buttons.length, 1)
-    assert.equal(buttons[0].disabled, false)
-  }
-})
-
-test('a configured member service keeps deep links behind login, with a separate original coin mark', (t) => {
-  t.after(() => { delete globalThis.window })
-  let reads = 0
-  let requests = 0
-  t.mock.method(globalThis, 'fetch', () => { requests++; throw new Error('Network disabled') })
-  for (const hash of ['', '#/market', '#/me', '#/verified']) {
-    globalThis.window = { location: new URL(origin + '/' + hash) }
-    if (hash) globalThis.window.Telegram = { WebApp: { platform: 'test', get initData() { reads++; return '' } } }
-    const html = render(() => createElement(NavProvider, null, createElement(MemberShell, { config })), {})
-    assert.ok(html.includes('欢迎来到 Peak') && html.includes('继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》'))
-    assert.ok(html.includes('logo-word.svg') && html.includes('aria-label="Peak"'))
-    const art = html.slice(html.indexOf('class="login-visual"'), html.indexOf('<h1'))
-    assert.match(art, /<img [^>]*login-visual-2-blank\.png[^>]*>.*class="icon login-coin"[^>]*logo-mark\.svg/)
-    assert.equal(buttons.length, 1)
-  }
-  assert.equal(reads, 0)
-  assert.equal(requests, 0)
-})
-
-test('starting uses the existing member session once and keeps a rejected login on screen', async (t) => {
-  globalThis.window = { location: new URL(origin), Telegram: { WebApp: { platform: 'test', initData: 'offline-only' } } }
-  t.after(() => { delete globalThis.window })
-  const requests = []
-  t.mock.method(globalThis, 'fetch', async (request) => {
-    requests.push(request)
-    return Response.json({ code: 40102, message: 'untrusted response', data: null })
-  })
-  const states = []
-  const session = makeMemberSession(config, ({ status }) => states.push(status))
-  t.after(session.dispose)
-  const attempts = []
-  const onLogin = () => attempts.push(session.login())
-  render(LoginScreen, { status: 'signedOut', onLogin })
-  assert.equal(requests.length, 0)
-  click('立即开始，使用 Telegram 登录')
-  click('立即开始，使用 Telegram 登录')
-  assert.equal(states.at(-1), 'loading')
-  assert.ok(render(LoginScreen, { status: 'loading', onLogin }).includes('正在登录'))
-  assert.ok(buttons[0].disabled && buttons[0]['aria-busy'])
-  await Promise.all(attempts)
-  assert.equal(requests.length, 1)
-  assert.ok(requests[0].method === 'POST' && requests[0].url === 'https://api.tokenpeak.online/api/auth/telegram')
-  assert.deepEqual(states, ['loading', 'launchRejected'])
-  const rejected = render(LoginScreen, { status: states.at(-1), onLogin })
-  assert.ok(rejected.includes('请重新打开小程序') && !rejected.includes('untrusted response'))
-  assert.ok(!buttons[0].disabled && !session.getWalletApi())
-})
-
-test('login failures keep an accessible status and a manual retry', () => {
-  for (const status of ['missingLaunch', 'expired', 'incomplete', 'unauthorized', 'unavailable', 'error', 'timeout']) {
-    const html = render(LoginScreen, { status, onLogin: record('retry') })
-    assert.match(html, /role="status"[^>]*>[^<]+<\/p>/)
-    assert.equal(click('立即开始，使用 Telegram 登录'), 'retry')
-  }
-})
-
-test('the login button describes the consent text without a placeholder policy destination', () => {
-  const html = render(LoginScreen, { status: 'signedOut', onLogin: record('login') })
+test('without member data the Telegram-only login keeps its consent text and status region', () => {
+  const html = render(LoginScreen, { status: 'signedOut', onLogin: () => events.push('login') })
   assert.equal(buttons.length, 1)
   assert.equal(buttons[0]['aria-describedby'], 'login-terms')
+  assert.equal(buttons[0]['aria-label'], '立即开始，使用 Telegram 登录')
   assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意《<span>服务条款<\/span>》和《<span>隐私政策<\/span>》<\/p>/)
   assert.doesNotMatch(html, /<a\b|role="link"|tabindex=/i)
+  assert.ok(html.includes('logo-word.svg'))
+  assert.ok(!html.includes('钱包'))
 })
 
-test('the loading announcement is mounted before the request and outside the busy button', () => {
-  for (const status of ['signedOut', 'loading', 'timeout', 'loading', 'launchRejected']) {
-    const html = render(LoginScreen, { status, onLogin: record('login') })
+test('the Telegram-only login reports loading and failure outside its button', () => {
+  for (const status of ['loading', 'missingLaunch', 'expired', 'launchRejected', 'unavailable', 'error']) {
+    const html = render(LoginScreen, { status, onLogin: () => {} })
     const button = html.match(/<button\b.*?<\/button>/)?.[0]
     assert.ok(button)
     assert.doesNotMatch(button, /role="status"|aria-live=/)
     assert.equal(buttons[0].disabled, status === 'loading')
     assert.equal(buttons[0]['aria-busy'], status === 'loading')
-    const beforeButton = html.slice(0, html.indexOf('<button'))
-    const region = beforeButton.match(/<span class="sr-only"><span role="status" aria-atomic="true">([^<]*)<\/span><\/span>/)
-    assert.ok(region)
-    assert.equal(region[1], status === 'loading' ? '正在登录…' : '')
-    assert.equal(buttons[0]['aria-label'] ?? buttonText(buttons[0].children), '立即开始，使用 Telegram 登录')
+    if (status === 'loading') assert.ok(html.includes('正在登录…'))
+    else assert.match(html, /class="login-notice"[^>]*role="status"[^>]*>[^<]+<\/p>/)
   }
 })
 
-test('profile shows the member or asks for a wallet, never a sample address', () => {
-  const html = render(MeScreen, { member: { nickname: '<昵称>', wallets: null } })
-  assert.ok(html.includes('&lt;昵称&gt;') && html.includes('检查服务连接') && !html.includes('示例钱包'))
-  assert.equal(click('查看钱包'), 'payout')
-  assert.equal(click('我的订单'), 'orders')
-  const bound = render(MeScreen, { member: { nickname: 'n', wallets: { payment, receiving: null } } })
-  assert.ok(bound.includes('付款钱包地址 ' + payment) && bound.includes('未绑定'))
-  const guest = render(MeScreen, {})
-  assert.ok(guest.includes('连接钱包') && guest.includes('未连接') && !guest.includes('检查服务连接'))
+test('a configured member service offers Email, Telegram and TON login, not wallet binding', () => {
+  for (const hash of ['', '#/market', '#/me', '#/connect']) {
+    globalThis.window = { location: new URL(origin + '/' + hash) }
+    try {
+      const html = render(MemberShell, { config }, (tree) => createElement(NavProvider, null, tree))
+      assert.ok(html.includes('欢迎来到 Peak'))
+      assert.ok(html.includes('Telegram 登录'))
+      assert.ok(html.includes('TON 钱包登录'))
+      assert.ok(html.includes('邮箱'))
+      assert.ok(html.includes('获取验证码'))
+      assert.ok(!html.includes('绑定钱包') && !html.includes('收款钱包') && !html.includes('付款钱包'))
+      assert.equal(buttons.find(({ 'aria-label': name }) => name === '使用 Telegram 登录').disabled, true)
+      assert.equal(buttons.find(({ 'aria-label': name }) => name === '使用 TON 钱包登录').disabled, false)
+    } finally {
+      delete globalThis.window
+    }
+  }
+})
+
+test('Telegram login in a member build waits for the button and sends the launch data', async (t) => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (request) => {
+    requests.push(request)
+    return Response.json({ code: 40102, message: 'synthetic response', data: null })
+  })
+  globalThis.window = {
+    location: new URL(origin),
+    Telegram: {
+      WebApp: {
+        platform: 'synthetic', isVersionAtLeast: () => true,
+        initData: 'synthetic%2Bdata=one',
+      },
+    },
+  }
+  t.after(() => { delete globalThis.window })
+  render(MemberShell, { config }, (tree) => createElement(NavProvider, null, tree))
+  assert.equal(requests.length, 0)
+  click('使用 Telegram 登录')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].url, 'https://api.tokenpeak.online/api/auth/telegram')
+  assert.equal(await requests[0].text(), JSON.stringify({ initData: 'synthetic%2Bdata=one' }))
+})
+
+test('member login statuses are explained without exposing server responses', () => {
+  const notices = {
+    outside: '请在 Telegram 小程序内使用 Telegram 登录',
+    missingLaunch: '登录信息无效或已过期，请重新打开小程序',
+    launchRejected: '登录信息无效或已过期，请重新打开小程序',
+    expired: '登录已失效，请重新登录',
+    unauthorized: '登录已失效，请重新登录',
+    incomplete: '无法确认登录结果，请重试',
+    unavailable: '登录服务暂不可用，请稍后重试',
+    invalidCode: '验证码错误或已失效，请重新获取',
+    badEmail: '邮箱格式不正确',
+    rateLimited: '操作过于频繁，请稍后再试',
+    invalidProof: '钱包验证未通过，请重新连接钱包',
+    challengeInvalid: '钱包验证未通过，请重新连接钱包',
+    error: '登录失败，请重试',
+  }
+  for (const [status, notice] of Object.entries(notices)) {
+    const html = render(MemberLoginScreen, { status, session: noopSession, config })
+    assert.ok(html.includes(notice), status)
+    assert.ok(!html.includes('synthetic response'))
+  }
+  const loading = render(MemberLoginScreen, { status: 'loading', session: noopSession, config })
+  assert.ok(loading.includes('正在登录…'))
+})
+
+test('TON login starts a challenge, prepares the proof and opens the wallet modal', async () => {
+  const calls = []
+  const ui = {
+    connector: { wallet: null }, account: null,
+    onStatusChange: () => () => {},
+    setConnectRequestParameters: (value) => calls.push(['parameters', value]),
+    openModal: async () => calls.push(['modal']),
+    closeModal: async () => {},
+    disconnect: async () => {},
+  }
+  const session = {
+    ...noopSession,
+    requestTonChallenge: async () => {
+      calls.push(['challenge'])
+      return { status: 'ok', challenge: { payload: 'synthetic-nonce', issuedAt: Date.now(), expiresAt: Date.now() + 60_000 } }
+    },
+  }
+  render(
+    MemberLoginScreen,
+    { status: 'signedOut', session, config },
+    (tree) => createElement(TonConnectUIContext.Provider, { value: ui }, tree),
+  )
+  click('使用 TON 钱包登录')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.deepEqual(calls[0], ['challenge'])
+  assert.deepEqual(calls[1], ['parameters', { state: 'ready', value: { tonProof: 'synthetic-nonce' } }])
+  assert.deepEqual(calls[2], ['modal'])
+})
+
+test('profile shows a verified member and logout, or a guest prompt without sample data', async () => {
+  const member = '0x' + '12'.repeat(32)
+  const html = render(
+    MeScreen, { member: { nickname: '<昵称>' }, onLogout: async () => 'ok' },
+    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
+  )
+  assert.ok(html.includes('&lt;昵称&gt;'))
+  assert.ok(html.includes('检查服务连接'))
+  assert.ok(html.includes('退出登录'))
+  assert.ok(!html.includes(member))
+  const guest = render(
+    MeScreen, {},
+    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
+  )
+  assert.ok(guest.includes('连接钱包'))
+  assert.ok(!guest.includes('检查服务连接') && !guest.includes('退出登录'))
   assert.doesNotMatch(guest, /示例钱包|钱包地址|UQ|EQ/)
 })
 
-test('wallets offer login and retries, preserve full addresses and dispatch the selected role only', () => {
-  render(MemberWalletsScreen, props('signedOut'))
-  assert.equal(click('前往登录'), 'me')
-  render(MemberWalletsScreen, props('error'))
-  assert.equal(click('重新查询'), 'refresh')
-  assert.ok(render(MemberWalletsScreen, props('ready')).includes(payment))
-  assert.equal(click('更换付款钱包'), 'payment')
-  assert.equal(click('绑定收款钱包'), 'receiving')
-  assert.ok(!render(MemberWalletsScreen, props('ready', { canBind: false })).includes('更换付款钱包'))
-})
-
-test('proof, confirmation, uncertain result and saved screens never submit on render', () => {
-  render(BindWalletScreen, props('ready'))
-  assert.equal(click('断开当前钱包'), 'disconnect')
-  render(BindWalletScreen, props('ready', { connected: false }))
-  assert.equal(click('连接钱包并签名验证'), 'connect')
-  render(BindWalletScreen, props('connecting'))
-  assert.equal(click('取消验证'), 'cancel')
-  const confirm = render(BindWalletScreen, props('confirm'))
-  assert.ok(confirm.includes(address) && confirm.includes(payment) && confirm.includes('已受理订单'))
-  assert.equal(click('确认绑定收款钱包'), 'confirm')
-  assert.ok(!render(BindWalletScreen, props('confirm', { connected: false })).includes('确认绑定收款钱包'))
-  render(BindWalletScreen, props('submitting'))
-  assert.ok(buttons.every(({ disabled }) => disabled))
-  render(BindWalletScreen, props('unknown'))
-  assert.equal(click('刷新钱包核对结果'), 'refresh')
-  for (const status of ['idle', 'unconfigured', 'wrongNetwork', 'expiredProof', 'invalidProof', 'sameWallet',
-    'domainRejected', 'badAddress', 'cancelled']) {
-    const html = render(BindWalletScreen, props(status))
-    assert.ok(!html.includes('收款钱包已绑定') && !html.includes('确认绑定收款钱包'))
-  }
-  assert.ok(render(BindWalletScreen, props('saved')).includes('收款钱包已绑定'))
-  assert.equal(click('完成'), 'cancel')
+test('profile dispatches navigation and keeps a failed logout visible for retry', async () => {
+  render(
+    MeScreen, { member: { nickname: 'n' }, onLogout: async () => 'error' },
+    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
+  )
+  click('我的订单')
+  assert.equal(events.at(-1), 'orders')
+  await click('退出登录')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.ok(buttons.find(({ children }) => buttonText(children).includes('退出登录')))
 })

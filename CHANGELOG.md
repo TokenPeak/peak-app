@@ -12,7 +12,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - Round, orders, next-round, wallet and settings screens on sample data. They request no real transaction or signature.
 - Wallet connection through TON Connect, limited to the configured TON network, with a notice when the wallet is on another network. A wallet is asked for only when it is needed: placing an order or opening a wallet feature first shows a native Telegram popup, then the wallet list.
 - Every screen starts on a login page whose button logs in with Telegram. Without the member service it only checks on the device that the app was opened inside Telegram, so ordinary browsers cannot get past it and no server verifies the user. It shows a full-width illustration above the welcome text and a 立即开始 (start now) button with the Telegram icon.
-- Telegram member login and payment and receiving wallet binding. Both stay off until the member service is configured.
+- Member login with Email, Telegram, or a TON wallet ownership proof, as three independent methods. Signing in with one method never binds another method to the member, and a wallet is not bound as a payment or receiving address. These features stay off until the member service is configured.
 - Dark mode switch that remembers the choice in the browser and also applies to the TON Connect window.
 - Telegram's native back button for page navigation inside the Mini App; the open round then shows the pair logo in place of the page back button. Swiping down at the top of a page no longer minimizes the Mini App.
 - Inside Telegram the profile shows the Telegram name and photo.

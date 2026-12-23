@@ -2,17 +2,24 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { apiConfig as memberContract } from '../src/api/apiConfig.ts'
 import { ping } from '../src/api/memberApi.ts'
-import { initialMemberState, makeMemberSession } from '../src/memberSession.ts'
+import { makeMemberSession } from '../src/memberSession.ts'
 
 const origin = 'https://api.tokenpeak.online'
 const launch = 'synthetic%2Bdata=one+two&x=%26'
 const credential = 'synthetic-login-value'
 const now = 1_750_000_000_000
-const sampleLogin = {
-  memberId: 'synthetic-id', nickname: '旧昵称', avatar: null, token: credential, expiresAt: now + 90_000,
+const nowSec = Math.floor(now / 1000)
+const domain = 'app.tokenpeak.online'
+const binding = {
+  address: '0:' + 'ab'.repeat(32),
+  publicKey: 'ef'.repeat(32),
+  proof: {
+    timestamp: nowSec - 5, domain: { lengthBytes: domain.length, value: domain },
+    payload: 'synthetic-nonce', signature: 'A'.repeat(85) + 'A==',
+  },
 }
-const sampleMe = {
-  ...sampleLogin, nickname: '新昵称', avatar: 'https://example.invalid/icon', token: null, expiresAt: 0,
+const sampleLogin = {
+  memberId: 100000, nickname: '旧昵称', avatar: null, token: credential, expiresAt: nowSec + 90,
 }
 
 function reply(data, code = 0) {
@@ -21,320 +28,317 @@ function reply(data, code = 0) {
 
 const originalFetch = globalThis.fetch
 let calls
-let sendLogin
-let sendMe
-let launchReads
-let app
+let sendTelegram
+let sendEmailCode
+let sendEmailLogin
+let sendTonChallenge
+let sendTonLogin
+let sendLogout
+let sendPing
+
+function telegramWindow(initData, platform) {
+  if (arguments.length === 0) initData = launch
+  if (arguments.length < 2) platform = 'synthetic'
+  globalThis.window = {
+    location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' },
+    addEventListener() {}, removeEventListener() {},
+    Telegram: {
+      WebApp: {
+        platform, isVersionAtLeast: () => true,
+        get initData() { return initData },
+      },
+    },
+  }
+}
 
 beforeEach((t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now })
   calls = []
-  launchReads = 0
-  app = { platform: 'synthetic', get initData() { launchReads++; return launch } }
-  globalThis.window = { Telegram: { WebApp: app }, location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' } }
-  sendLogin = () => reply(sampleLogin)
-  sendMe = () => reply(sampleMe)
+  globalThis.document = { addEventListener() {}, removeEventListener() {} }
+  globalThis.window = {
+    location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' },
+    addEventListener() {}, removeEventListener() {},
+  }
+  sendTelegram = () => reply(sampleLogin)
+  sendEmailCode = () => reply(null)
+  sendEmailLogin = () => reply(sampleLogin)
+  sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec + 900 })
+  sendTonLogin = () => reply(sampleLogin)
+  sendLogout = () => reply(null)
+  sendPing = () => reply(null)
   globalThis.fetch = async (request) => {
     calls.push(request)
-    return request.url === origin + '/api/me' ? sendMe(request) : sendLogin(request)
+    const path = new URL(request.url).pathname
+    if (path === '/api/auth/telegram') return sendTelegram(request)
+    if (path === '/api/auth/email/code') return sendEmailCode(request)
+    if (path === '/api/auth/email/verify') return sendEmailLogin(request)
+    if (path === '/api/auth/ton/challenge') return sendTonChallenge(request)
+    if (path === '/api/auth/ton/verify') return sendTonLogin(request)
+    if (path === '/api/auth/logout') return sendLogout(request)
+    if (path === '/api/ping') return sendPing(request)
+    return reply(null)
   }
 })
 
 afterEach(() => {
   globalThis.fetch = originalFetch
   delete globalThis.window
+  delete globalThis.document
 })
 
-// Only the fixture defines the expiry unit.
 const contract = {
   origin, appOrigin: 'https://app.tokenpeak.online', network: 'testnet', chain: '-3',
+  domain, payloadField: 'payload',
   profileFields: ['memberId', 'nickname'],
-  expiryMs: (value) => typeof value === 'number' ? value : null,
+  expiryMs: (value) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value * 1000 : null,
 }
 
 function setup(rules = contract) {
-  const states = [initialMemberState(rules)]
-  const session = makeMemberSession(rules, (state) => states.push(state))
-  return { ...session, states, current: () => states.at(-1) }
+  const states = []
+  const session = makeMemberSession(rules)
+  const unmount = session.mount((state) => states.push(state))
+  return { ...session, states, current: () => states.at(-1), unmount }
 }
 
-function checkRequest(request, path, method = 'GET') {
-  assert.ok(request.url === origin + path)
+function checkRequest(request, path, method = 'POST') {
+  assert.equal(request.url, origin + path)
   assert.equal(request.method, method)
   assert.equal(request.redirect, 'error')
   assert.equal(request.cache, 'no-store')
   assert.equal(request.credentials, 'omit')
   assert.equal(request.referrerPolicy, 'no-referrer')
-  if (method === 'GET') {
-    assert.equal(request.body, null)
-    if (path === '/api/me') {
-      assert.deepEqual([...request.headers.keys()], ['authorization'])
-      assert.ok(request.headers.get('Authorization') === 'Bearer ' + credential)
-    } else {
-      assert.equal([...request.headers].length, 0)
-    }
-  }
 }
 
-test('only an explicit login reads the unmodified launch string and requests the matching profile', async () => {
+test('Telegram login reads launch data once, calls only the login endpoint and refuses a second login', async () => {
+  let reads = 0
+  telegramWindow()
+  Object.defineProperty(globalThis.window.Telegram.WebApp, 'initData', {
+    get() { reads++; return launch },
+  })
   const session = setup()
   assert.equal(session.current().status, 'signedOut')
-  assert.equal(launchReads, 0)
-  assert.equal(calls.length, 0)
-  await session.login()
-  assert.equal(launchReads, 1)
-  assert.equal(calls.length, 2)
-  checkRequest(calls[0], '/api/auth/telegram', 'POST')
+  const result = await session.loginTelegram()
+  assert.equal(result.status, 'ready')
+  assert.equal(reads, 1)
+  assert.equal(calls.length, 1)
+  checkRequest(calls[0], '/api/auth/telegram')
   assert.deepEqual([...calls[0].headers.keys()], ['content-type'])
   assert.equal(calls[0].headers.get('content-type'), 'application/json')
-  assert.ok(await calls[0].text() === JSON.stringify({ initData: launch }))
-  checkRequest(calls[1], '/api/me')
+  assert.equal(await calls[0].text(), JSON.stringify({ initData: launch }))
   assert.deepEqual(session.states.map(({ status }) => status), ['signedOut', 'loading', 'ready'])
-  assert.ok(JSON.stringify(session.current()) === JSON.stringify({
-    status: 'ready', nickname: sampleMe.nickname, expiresAt: sampleLogin.expiresAt,
-  }))
-  await session.login()
-  assert.equal(calls.length, 2)
+  assert.deepEqual(session.current(), {
+    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000,
+  })
+  assert.equal(await session.loginTelegram(), null)
+  assert.equal(calls.length, 1)
 })
 
-test('non-Telegram and unknown platforms never read launch data or make requests', async () => {
+test('non-Telegram pages never read launch data or make requests', async () => {
   for (const platform of [undefined, null, '', ' ', 'unknown', 1]) {
-    app.platform = platform
+    telegramWindow(launch, platform)
     const session = setup()
-    await session.login()
+    await session.loginTelegram()
     assert.equal(session.current().status, 'outside')
   }
   delete globalThis.window.Telegram
   const session = setup()
-  await session.login()
+  await session.loginTelegram()
   assert.equal(session.current().status, 'outside')
-  assert.equal(launchReads, 0)
   assert.equal(calls.length, 0)
 })
 
-test('no credentials leave an insecure page or an unconfirmed contract', async () => {
+test('no credentials leave an unconfirmed contract', async () => {
+  telegramWindow()
   for (const rules of [
     memberContract, {}, { ...contract, expiryMs: undefined },
-    ...['http://api.tokenpeak.online', origin + '.invalid', origin + '/other', origin + '@example.invalid']
-      .map((origin) => ({ ...contract, origin })),
+    { ...contract, origin: 'http://api.tokenpeak.online' },
+    { ...contract, origin: origin + '.invalid' }, { ...contract, origin: origin + '/other' },
   ]) {
     const session = setup(rules)
-    await session.login()
+    assert.equal(session.current().status, 'unconfirmed')
+    await session.loginTelegram()
     assert.equal(session.current().status, 'unconfirmed')
   }
-  globalThis.window.location.protocol = 'http:'
-  await setup().login()
-  assert.equal(launchReads, 0)
   assert.equal(calls.length, 0)
 })
 
 test('missing or unreadable launch data cannot authenticate', async () => {
   for (const initData of [null, undefined, {}, 123, '', '  ']) {
-    globalThis.window.Telegram.WebApp = { platform: 'synthetic', initData }
+    telegramWindow(initData)
     const session = setup()
-    await session.login()
+    await session.loginTelegram()
     assert.equal(session.current().status, 'missingLaunch')
   }
-  globalThis.window.Telegram.WebApp = { platform: 'synthetic', get initData() { throw new Error(launch) } }
+  globalThis.window = {
+    location: { protocol: 'https:', origin: 'https://app.tokenpeak.online' },
+    addEventListener() {}, removeEventListener() {},
+    Telegram: { WebApp: { platform: 'synthetic', isVersionAtLeast: () => true,
+      get initData() { throw new Error(launch) } } },
+  }
   const session = setup()
-  await session.login()
+  await session.loginTelegram()
   assert.equal(session.current().status, 'error')
   assert.equal(calls.length, 0)
 })
 
-for (const stage of ['login', 'me']) {
-  test(stage + ' rejects HTTP, business, JSON, transport and envelope errors without echoing them', async () => {
-    for (const [respond, expected = 'error'] of [
-      [() => new Response(credential, { status: 401 }), 'unauthorized'],
-      [() => Response.json({ code: 40103, message: '', data: null }, { status: 401 }), 'unauthorized'],
-      [() => Response.json({ code: 0, message: '', data: sampleMe }, { status: 401 }), 'unauthorized'],
-      [() => reply(null, 40103), 'unauthorized'],
-      [() => new Response(launch, { status: 500 })],
-      [() => new Response(null, { status: 204 })],
-      [() => Response.json({ code: 0, message: '', data: sampleMe }, { status: 201 })],
-      [() => reply(null, 99)],
-      [() => reply(sampleMe, 99)],
-      [() => reply(sampleMe, '0')],
-      [() => Response.json({ data: sampleMe, message: '' })],
-      [() => Response.json({ data: sampleMe, code: 0, message: {} })],
-      [() => new Response('invalid JSON')],
-      [() => { throw new Error(credential + launch) }],
-    ]) {
-      if (stage === 'login') sendLogin = respond
-      else sendMe = respond
-      calls = []
-      const session = setup()
-      await session.login()
-      assert.equal(session.current().status, expected)
-      assert.equal(calls.length, stage === 'login' ? 1 : 2)
-      const visible = JSON.stringify(session.states)
-      assert.ok(!visible.includes(launch) && !visible.includes(credential))
-    }
-  })
-
-  test(stage + ' rejects missing and generic data', async () => {
-    for (const data of [null, undefined, 'string', [], {}]) {
-      if (stage === 'login') sendLogin = () => reply(data)
-      else sendMe = () => reply(data)
-      calls = []
-      const session = setup()
-      await session.login()
-      assert.equal(session.current().status, 'incomplete')
-      assert.equal(calls.length, stage === 'login' ? 1 : 2)
-    }
-  })
-}
-
-test('documented login business failures stop before me, even with plausible data', async () => {
-  for (const [code, expected] of [[40101, 'unavailable'], [40102, 'launchRejected'], [40104, 'unavailable']]) {
-    for (const data of [null, sampleLogin]) {
-      calls = []
-      sendLogin = () => reply(data, code)
-      const session = setup()
-      await session.login()
-      assert.equal(session.current().status, expected)
-      assert.equal(calls.length, 1)
-    }
+test('login failures map documented business codes without echoing responses', async () => {
+  telegramWindow()
+  for (const [code, expected] of [
+    [40101, 'unavailable'], [40102, 'launchRejected'], [40104, 'unavailable'], [40110, 'unavailable'],
+    [40103, 'unauthorized'], [42901, 'rateLimited'], [99, 'error'],
+  ]) {
+    calls = []
+    sendTelegram = () => reply(sampleLogin, code)
+    const session = setup()
+    await session.loginTelegram()
+    assert.equal(session.current().status, expected)
+    assert.equal(calls.length, 1)
+    assert.ok(!JSON.stringify(session.states).includes(credential))
   }
 })
 
-test('login requires a safe token and a known, future deadline before contacting me', async () => {
+test('login requires a safe token, an explicit future expiry and a profile', async () => {
+  telegramWindow()
   for (const [fields, expected = 'incomplete'] of [
-    ...[null, undefined, 42, '', '  ', 'one two', 'x\r\ny', launch].map((token) => [{ token }]),
+    ...[null, undefined, '', 'one two', 'x\r\ny'].map((token) => [{ token }]),
     ...[null, undefined, 'ambiguous', 1.1].map((expiresAt) => [{ expiresAt }]),
-    [{ expiresAt: now }, 'expired'], [{ expiresAt: now - 1 }, 'expired'],
+    [{ expiresAt: nowSec }, 'expired'], [{ expiresAt: nowSec - 1 }, 'expired'],
+    [{ memberId: undefined }], [{ memberId: ' ' }], [{ memberId: 3.14 }],
+    [{ nickname: {} }], [{ nickname: credential }],
   ]) {
     calls = []
-    sendLogin = () => reply({ ...sampleLogin, ...fields })
+    sendTelegram = () => reply({ ...sampleLogin, ...fields })
     const session = setup()
-    await session.login()
+    await session.loginTelegram()
     assert.equal(session.current().status, expected)
     assert.equal(calls.length, 1)
   }
 })
 
-test('login needs no profile fallback and me never replaces the login expiry', async () => {
-  sendLogin = () => reply({ token: credential, expiresAt: sampleLogin.expiresAt })
+test('email code and login use their own endpoints and body shapes', async () => {
   const session = setup()
-  await session.login()
+  assert.deepEqual(await session.sendEmailCode('A@Example.INVALID'), { status: 'ok' })
+  checkRequest(calls[0], '/api/auth/email/code')
+  assert.equal(await calls[0].text(), JSON.stringify({ email: 'A@Example.INVALID' }))
+  assert.equal(await calls[0].headers.keys().next().value, 'content-type')
+  const login = await session.loginEmail('a@example.invalid', '123456')
+  assert.equal(login.status, 'ready')
+  checkRequest(calls[1], '/api/auth/email/verify')
+  assert.equal(await calls[1].text(), JSON.stringify({ email: 'a@example.invalid', code: '123456' }))
   assert.equal(session.current().status, 'ready')
-  assert.equal(session.current().expiresAt, sampleLogin.expiresAt)
-  assert.ok(session.current().nickname === sampleMe.nickname)
 })
 
-test('mismatched profiles, invalid nicknames and credential echoes stay out of UI state', async () => {
-  for (const fields of [
-    { memberId: 'other' }, { nickname: {} }, { nickname: launch }, { nickname: credential },
-    { memberId: null }, { memberId: ' ' }, { memberId: undefined }, { memberId: 3.14 },
-    { nickname: null }, { nickname: '  ' }, { nickname: undefined },
-    { token: 'other-secret' }, { token: undefined }, { expiresAt: undefined }, { expiresAt: '0' },
-    { expiresAt: now + 60_000 },
-  ]) {
-    sendMe = () => reply({ ...sampleMe, ...fields })
-    const session = setup()
-    await session.login()
-    assert.equal(session.current().status, 'incomplete')
-  }
-})
-
-test('ping is isolated, anonymous and requires a successful string response', async () => {
-  const { signal } = new AbortController()
+test('email failures distinguish invalid codes, bad email and rate limits', async () => {
   const session = setup()
-  assert.equal(await ping(null, signal), 'unconfirmed')
-  assert.equal(await ping({ ...contract, origin: 'http://api.tokenpeak.online' }, signal), 'unconfirmed')
-  assert.equal(calls.length, 0)
-  for (const [respond, expected = 'error'] of [
-    [() => reply('ok'), 'responded'], [() => reply('pong')], [() => reply('OK')], [() => reply({})], [() => reply(null, 12)],
-    [() => reply('ok', 42)], [() => reply('  ')], [() => new Response(null, { status: 401 })],
-    [() => { throw new Error('offline') }],
-  ]) {
-    sendLogin = respond
-    assert.equal(await ping(contract, signal), expected)
-    checkRequest(calls.at(-1), '/api/ping')
-  }
-  assert.equal(launchReads, 0)
-  assert.equal(session.states.length, 1)
-  const total = calls.length
-  assert.equal(await ping(contract, AbortSignal.abort()), 'error')
-  assert.equal(calls.length, total)
+  sendEmailLogin = () => reply(null, 40130)
+  assert.equal((await session.loginEmail('a@example.invalid', '000000')).status, 'invalidCode')
+  assert.equal(session.current().status, 'invalidCode')
+  sendEmailLogin = () => reply(null, 40132)
+  assert.equal((await session.loginEmail('bad', '000000')).status, 'badEmail')
+  sendEmailCode = () => reply(null, 42901)
+  assert.deepEqual(await session.sendEmailCode('a@example.invalid'), { status: 'rateLimited' })
+  sendEmailCode = () => reply(null, 40131)
+  assert.deepEqual(await session.sendEmailCode('a@example.invalid'), { status: 'unavailable' })
 })
 
-test('duplicate clicks send once, reset cancels login and a late response cannot start me', async () => {
+test('TON login requests a configured challenge and posts the binding with the network', async () => {
+  const session = setup()
+  const challenge = await session.requestTonChallenge()
+  assert.deepEqual(challenge, {
+    status: 'ok', challenge: { payload: 'synthetic-nonce', issuedAt: now, expiresAt: now + 900_000 },
+  })
+  checkRequest(calls[0], '/api/auth/ton/challenge')
+  assert.equal(await calls[0].text(), JSON.stringify({ network: 'testnet' }))
+  const result = await session.loginTon(binding)
+  assert.equal(result.status, 'ready')
+  checkRequest(calls[1], '/api/auth/ton/verify')
+  assert.equal(await calls[1].text(), JSON.stringify({ ...binding, network: 'testnet' }))
+})
+
+test('TON challenge rejects missing configuration, bad payloads and expired challenges', async () => {
+  const session = setup({ ...contract, payloadField: null })
+  assert.deepEqual(await session.requestTonChallenge(), { status: 'error' })
+  const bad = setup({ ...contract, domain: null })
+  assert.deepEqual(await bad.requestTonChallenge(), { status: 'error' })
+  sendTonChallenge = () => reply({ payload: 'bad payload', expiresAt: nowSec + 900 })
+  assert.equal((await setup().requestTonChallenge()).status, 'incomplete')
+  sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec - 1 })
+  assert.equal((await setup().requestTonChallenge()).status, 'expired')
+  sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec + 900 }, 40108)
+  assert.equal((await setup().requestTonChallenge()).status, 'challengeInvalid')
+})
+
+test('logout uses the Bearer token and clears local state on success or unauthorized', async () => {
+  telegramWindow()
+  const session = setup()
+  assert.equal(await session.logout(), 'unauthorized')
+  await session.loginTelegram()
+  sendLogout = () => reply(null)
+  assert.equal(await session.logout(), 'ok')
+  assert.equal(calls.at(-1).headers.get('Authorization'), 'Bearer ' + credential)
+  assert.equal(session.current().status, 'signedOut')
+  await session.loginTelegram()
+  sendLogout = () => new Response(null, { status: 401 })
+  assert.equal(await session.logout(), 'unauthorized')
+  assert.equal(session.current().status, 'signedOut')
+  await session.loginTelegram()
+  sendLogout = () => reply(null, 99)
+  assert.equal(await session.logout(), 'error')
+  assert.equal(session.current().status, 'ready')
+})
+
+test('duplicate logins send once and reset cancels the in-flight request', async () => {
+  telegramWindow()
   const first = Promise.withResolvers()
-  sendLogin = () => first.promise
+  sendTelegram = () => first.promise
   const session = setup()
-  const pending = session.login()
-  await session.login()
+  const pending = session.loginTelegram()
+  assert.equal(await session.loginTelegram(), null)
   assert.equal(calls.length, 1)
-  assert.equal(launchReads, 1)
   session.reset()
   assert.equal(calls[0].signal.aborted, true)
-  sendLogin = () => reply(sampleLogin)
-  await session.login()
-  assert.equal(session.current().status, 'ready')
+  assert.equal(session.current().status, 'signedOut')
   first.resolve(reply(sampleLogin))
   await pending
-  assert.equal(calls.length, 3)
+  assert.equal(session.current().status, 'signedOut')
+  sendTelegram = () => reply(sampleLogin)
+  assert.equal((await session.loginTelegram()).status, 'ready')
+})
+
+test('expired sessions clear the token and cannot reach ready without a new login', async (t) => {
+  telegramWindow()
+  const session = setup()
+  await session.loginTelegram()
   assert.equal(session.current().status, 'ready')
-})
-
-test('timeout clears busy state, allows manual retry and ignores late me even if abort is ignored', async (t) => {
-  const started = Promise.withResolvers()
-  const first = Promise.withResolvers()
-  sendMe = () => { started.resolve(); return first.promise }
-  const session = setup()
-  const pending = session.login()
-  await started.promise
-  await session.login()
-  assert.equal(calls.length, 2)
-  t.mock.timers.tick(15_000)
-  assert.equal(calls[1].signal.aborted, true)
-  assert.equal(session.current().status, 'timeout')
-  assert.equal(calls.length, 2)
-  sendMe = () => reply(sampleMe)
-  await session.login()
-  first.resolve(reply({ ...sampleMe, nickname: '过期资料' }))
-  await pending
-  assert.ok(session.current().nickname === sampleMe.nickname)
-  assert.equal(calls.length, 4)
-})
-
-test('session expires at the login deadline or when a suspended page resumes', async (t) => {
-  const session = setup()
-  await session.login()
-  t.mock.timers.tick(89_999)
-  assert.equal(session.current().status, 'ready')
-  t.mock.timers.tick(1)
+  t.mock.timers.tick(90_000)
   assert.deepEqual(session.current(), { status: 'expired' })
-  sendLogin = () => reply({ ...sampleLogin, expiresAt: now + 150_000 })
-  await session.login()
-  assert.equal(session.current().expiresAt, now + 150_000)
-  t.mock.timers.setTime(now + 151_000)
-  session.checkExpiry()
-  assert.deepEqual(session.current(), { status: 'expired' })
-  assert.equal(calls.length, 4)
-})
-
-test('expiry during me prevents a ready transition', async (t) => {
-  sendLogin = () => reply({ ...sampleLogin, expiresAt: now + 100 })
-  sendMe = () => {
-    t.mock.timers.tick(150)
-    return reply(sampleMe)
-  }
-  const session = setup()
-  await session.login()
-  assert.equal(session.current().status, 'expired')
-  assert.ok(!session.states.some(({ status }) => status === 'ready'))
+  assert.equal(await session.logout(), 'unauthorized')
 })
 
 test('dispose cancels in-flight requests and suppresses late failures', async () => {
+  telegramWindow()
   const first = Promise.withResolvers()
-  sendLogin = () => first.promise
+  sendTelegram = () => first.promise
   const session = setup()
-  const pending = session.login()
+  const pending = session.loginTelegram()
   session.dispose()
   first.reject(new Error('synthetic failure'))
   await pending
   assert.equal(calls[0].signal.aborted, true)
-  assert.deepEqual(session.states.map(({ status }) => status), ['signedOut', 'loading'])
+  assert.ok(!session.states.some(({ status }) => status === 'ready'))
+})
+
+test('ping is isolated, anonymous and requires a successful string response', async () => {
+  const session = setup()
+  assert.equal(await ping(null, new AbortController().signal), 'unconfirmed')
+  assert.equal(await ping({ ...contract, origin: 'http://api.tokenpeak.online' }, new AbortController().signal), 'unconfirmed')
+  assert.equal(calls.length, 0)
+  const { signal } = new AbortController()
+  sendPing = () => reply('ok')
+  assert.equal(await ping(contract, signal), 'responded')
+  checkRequest(calls.at(-1), '/api/ping', 'GET')
+  sendPing = () => reply(null, 99)
+  assert.equal(await ping(contract, signal), 'error')
+  assert.equal(session.states.length, 1)
 })

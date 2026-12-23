@@ -242,7 +242,7 @@ Text styles (`7:2`, `8:88`):
 - Automatic transitions in the prototype:
   - **Kept**: sealed → settling (10 s) → settlement result (5 s), to demo the sample order.
   - **Not implemented**: after 3 s of waiting for the signature, automatically moving to “链上确认中” (confirming on chain), because that would simulate a wallet signature that never happened.
-- Order claims remain sample navigation. Only the authenticated wallet binding flow requests a TON Connect ownership proof. No transfer is requested.
+- Order claims remain sample navigation. Only the TON member login method requests a TON Connect ownership proof; no wallet is bound and no transfer is requested.
 
 ## 10. States
 
@@ -270,17 +270,17 @@ Text styles (`7:2`, `8:88`):
 - **Open round without a data source**: by the project owner's decision of 2026-12-22 the countdown and the trade sheet's close time count down to the next whole 5 minutes on the device clock; the pools, total and the five order rows show “--” and the pool bar keeps two equal parts as a placeholder next to “-- · --%”. “最近浏览” (recently viewed) shows “--/--”.
 - **Market data**: by the project owner's decision, loading, empty, failed and unconfigured requests add no message, retry button or other element. The original rows, fields and chart grid stay, with “--” or “--:--” for missing values and no price line. The exception is a time range without complete data: the empty grid shows, for example, “1天走势暂不可用，现有行情不足1天” (`role="status"`), or “…暂不可用，正在重新获取” while a failed request is retried. Until a newly selected range has loaded, the chart keeps the previous one.
 - **Search**: with no matches, shows “没有匹配的交易对” (no matching trading pairs) (`role="status"`).
-- **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page reads “连接钱包” (connect wallet), the 收款钱包 row reads “未连接” (not connected) and the payout page “未连接钱包”. That chip and row, 添加收款钱包 and the open round's “看涨” / “看跌” first show a native popup (Telegram `showPopup`) titled “需要连接钱包” with “连接钱包” and cancel. Agreeing opens `ConnectScreen` with the TON Connect modal over it, and connecting returns to the previous page. The popup is drawn by Telegram and has no Figma artboard.
+- **Wallet not connected**: the address chip on the “我的钱包” (my wallet) page reads “连接钱包” (connect wallet). That chip and the open round's “看涨” / “看跌” first show a native popup (Telegram `showPopup`) titled “需要连接钱包” with “连接钱包” and cancel. Agreeing opens `ConnectScreen` with the TON Connect modal over it, and connecting returns to the previous page. The popup is drawn by Telegram and has no Figma artboard.
 - **Wallet network** (target set by `VITE_TON_NETWORK`, see README):
-  - Connected on the target network: the address chip and the payout card show a `NetworkTag`; the chip's screen-reader label ends with the network, for example “TON 测试网”.
-  - Wrong or unknown network: TON Connect rejects the wallet. The connect, my-wallet and payout pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). No address is shown.
+  - Connected on the target network: the address chip shows a `NetworkTag`; the chip's screen-reader label ends with the network, for example “TON 测试网”.
+  - Wrong or unknown network: TON Connect rejects the wallet. The connect and my-wallet pages show `WalletNetworkNotice` with the wallet's network (or “无法识别钱包所在网络”, network not recognized) and ask the user to switch in the wallet; the connect button reads “重新连接” (connect again). No address is shown.
   - Missing or invalid configuration: the notice reads “钱包网络配置缺失或无效，暂不能连接钱包。” and the connect page disables “连接钱包” and the “选择钱包” row.
   - The connect page lists the target as a “网络” (network) row, for example “TON 主网”.
 - **Not covered**: sealed rounds and order pages use static sample data with no async requests, so they have no loading or request-failure states. The Button Loading icon (circle-dashed) and the chart Pending artwork in the design were not exported.
-- **Initial login** — The start button invokes the existing Telegram login operation once per attempt. Without a configured member API it only checks Telegram's launch data on the device, with the same page and messages. Its accessible name stays stable while it is busy and disabled. Keep the shared `Loading` status mounted outside the button and update its text when a request starts. Announce failures above the button and keep the requested destination until the session is ready. The consent text describes the button through `aria-describedby`. Opening either document is blocked until approved destinations are available. Until then the two names keep the design's underlined brand color but are plain text. The rules screen is a placeholder.
+- **Initial login** — With the member service, `MemberLoginScreen` offers Email, Telegram and TON wallet as independent methods; one method never binds another to the member. Email requests a code and verifies it, Telegram sends the raw launch data, and TON requests a challenge and an ownership proof before submitting a login. Without a configured member API, `LoginScreen`'s start button only checks Telegram's launch data on the device. Accessible names stay stable while busy and disabled. Keep the shared `Loading` status mounted outside the busy button, announce failures above it, and keep the requested destination until the session is ready. The consent text describes the button through `aria-describedby`. Opening either document is blocked until approved destinations are available; until then the two names keep the design's underlined brand color but are plain text. The rules screen is a placeholder.
 - **Profile** — Both routes share one in-memory session. Use the local avatar and a wrapping nickname. The service check is independent of login.
-- **Saved wallets** — Show full raw addresses or explicit unbound states. A missing response has a retry action. No sample wallet fills a profile.
-- **Ownership proof** — Select the wallet role, check the TON network, explicitly connect and approve the proof, then verify the full address before confirming the change. A receiving wallet requires a different payment wallet. Show cancellation, network errors, expiry and rejection separately. An uncertain result permits a read-back only. Success requires a confirmed write or matching saved address. Existing accepted orders retain their original addresses. These states extend the static artboards.
+- **TON wallet login** — Request a challenge from the member service, check the configured TON network, explicitly connect the wallet and approve the ownership proof, then submit the proof to the login endpoint. Keep the proof and challenge together, show cancellation, network errors, expiry and rejection separately, and never replay an uncertain login. A login never stores a wallet address on the member. These states extend the static artboards.
+- **Logout** — The profile offers 退出登录. The member API invalidates the token; the app clears the in-memory session and returns to the login screen whether the response succeeds or reports an unauthorized token.
 
 ## 11. Accessibility
 
@@ -297,7 +297,7 @@ Text styles (`7:2`, `8:88`):
 
 | Frame | Page | Code | hash |
 | --- | --- | --- | --- |
-| 00 登录 `175:6957` | First screen until signed in with Telegram | `LoginScreen` | Login state before routing |
+| 00 登录 `175:6957` | First screen until signed in with Telegram; with the member service, Email, Telegram and TON wallet login | `LoginScreen`; `MemberLoginScreen` | Login state before routing |
 | 01 市场首页 (market home) `4:72` | Market | `MarketScreen` | `#/market` |
 | 02 本轮走势 (this round) `4:73`; 03–05, 12–14 trade sheet | Round and trade sheet | `RoundScreen` | `#/round/open` |
 | 07 / 08 / 33 / 34 | Sealed, settling | `RoundScreen` | `#/round/closed`, `#/round/settling`, `#/round/closed-down`, `#/round/settling-down` |
@@ -308,10 +308,10 @@ Text styles (`7:2`, `8:88`):
 | 探索 `242:4984`, `242:5016`, `242:5047` | Explore tab | `ExploreScreen` | `#/explore` |
 | 活动详情 · 市场入门 `242:5077`, 活动参与指南 `242:5123` | Activity details | `ArticleScreen` | `#/learn`, `#/guide` |
 | 17 付款钱包 (payment wallet) `4:88` | Connect wallet | `ConnectScreen` | `#/connect` |
-| 18 收款钱包 (payout wallet) `4:89` | Payout wallet (sample); saved payment and receiving wallets after login | `PayoutScreen`; `MemberWalletsScreen` | `#/payout` |
+| 18 收款钱包 (payout wallet) `4:89` | Design only; wallets are not bound to a member and the payout page is not implemented | — | — |
 | 19 预测规则 (prediction rules) `4:90` | Prediction rules | `RulesScreen` | `#/rules` |
 | 28 下轮草稿 (next-round draft) `8:555` | Next round | `DraftScreen` | `#/draft` |
-| 29 / 30 `8:556`, `8:557` | Payout wallet verification (sample); wallet binding after login | `VerifyScreen`; `BindWalletScreen` | `#/verify`, `#/verified` |
+| 29 / 30 `8:556`, `8:557` | Design only; payout wallet verification and binding are not implemented | — | — |
 
 `71:11586` (demo exploration draft) is not implemented.
 

@@ -1,6 +1,6 @@
 # Peak App
 
-Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles and TON wallet binding use a separately configured HTTP service. The UI is in Simplified Chinese; the project docs are in English.
+Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles use a separately configured HTTP service. The UI is in Simplified Chinese; the project docs are in English.
 
 The code is released under the [MIT License](LICENSE). The npm package is private and is not published. Its version is independent of the [application version](#application-version).
 
@@ -8,9 +8,9 @@ The code is released under the [MIT License](LICENSE). The npm package is privat
 
 - Quotes on the market home, the trading pair list and the open round come from the public market API once it is configured (see [Market data](#market-data)). They never fall back to sample prices. Other values on the open round and in its trade sheet have no data source yet and show “未知” or dashes. Sealed rounds, order pages and the preview wallet pages are sample data, defined in `src/sample.ts` and, for page-specific values, in the page files. Every sample constant is named `sample*`.
 - By the project owner's decision, the preview shows no “示例数据 · 不发起真实交易” (sample data · no real transactions) flag. It is still a static sample with no real transactions.
-- This repository contains no backend. Member login and wallet binding call a separate HTTP service and are off until it is configured (see [Member login and wallet binding](#member-login-and-wallet-binding)). While off, the app opens on a Telegram login page (see [Telegram login and wallet request](#telegram-login-and-wallet-request)), then shows the sample screens, and sends no member request. Without `VITE_API_ORIGIN` the app source sends no requests of its own, apart from the wallet balance reads described in [Wallet assets](#wallet-assets).
-- Wallet connection is real but read-only, and only on the TON network set in `VITE_TON_NETWORK` (see [Wallet network](#wallet-network)): the connect page opens the TON Connect modal, and the my-wallet and payout pages show the connected address with its network. When no wallet is connected, or the wallet is on another network, the my-wallet page offers “连接钱包” (connect wallet) and the payout page says “未连接钱包” (no wallet connected).
-- No transaction is ever requested. With the member service configured, the user can approve a TON Connect ownership proof to save a wallet address; it cannot move funds. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`; without the member service, payout wallet verification only switches to a sample result page. The copy button on the confirm step writes the full sample payout address to the clipboard.
+- This repository contains no backend. Member login calls a separate HTTP service and is off until it is configured (see [Member login](#member-login)). While off, the app opens on a Telegram login page (see [Telegram login and wallet request](#telegram-login-and-wallet-request)), then shows the sample screens, and sends no member request. Without `VITE_API_ORIGIN` the app source sends no requests of its own, apart from the wallet balance reads described in [Wallet assets](#wallet-assets).
+- Wallet connection is real but read-only, and only on the TON network set in `VITE_TON_NETWORK` (see [Wallet network](#wallet-network)): the connect page opens the TON Connect modal, and the my-wallet page shows the connected address with its network. When no wallet is connected, or the wallet is on another network, the my-wallet page offers “连接钱包” (connect wallet). Wallets are not bound to a member account.
+- No transaction is ever requested. With the member service configured, a TON wallet login requests an ownership proof to sign in; it cannot move funds. The trade sheet stops at a sample “等待签名” (waiting for signature) step and never calls `sendTransaction`. The copy button on the confirm step writes the full sample payout address to the clipboard.
 - Sealed round pages advance on demo timers taken from the Figma prototype: to settling after 10 s, then to a sample order result after 5 s. These do not reflect real settlement.
 - Amounts are compared as integer cents (`bigint`) via `src/amount.ts`, not as floating point. Values without sample data are shown as “未知” (unknown).
 - Never enter a mnemonic or private key anywhere in this app.
@@ -52,7 +52,6 @@ Configuration is read from environment variables. Copy `.env.example` to `.env` 
 | `VITE_API_ORIGIN` | empty | Exact approved HTTPS API origin without a trailing slash. On its own it turns on public quotes only; member login also needs the other values |
 | `VITE_PEAK_EXPIRY_FORMAT` | empty | Confirmed positive integer login expiry in `unix-seconds` or `unix-milliseconds` |
 | `VITE_PEAK_PROFILE_FIELDS` | empty | Comma-separated top-level keys for member ID and nickname, in order |
-| `VITE_PEAK_WALLET_FIELDS` | empty | Comma-separated keys for payment and receiving raw addresses, in order. Only explicit null denotes an unbound address |
 | `VITE_TON_PROOF_DOMAIN` | empty | Exact server-approved hostname matching the app, without scheme, port or wildcard |
 | `VITE_PEAK_PAYLOAD_FIELD` | empty | Top-level challenge key, or `$` for a confirmed direct string |
 | `VITE_TON_PUBLIC_CHALLENGE` | empty | Set `true` only after confirming the challenge is an opaque public nonce suitable for a wallet link |
@@ -94,21 +93,20 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 - GRAM is valued at the market API's GRAM/USDT price and its 24-hour change, USD₮ at 1:1, in `bigint` ([market.ts](src/market.ts) `getWalletWorth`). The change percentage compares with the total 24 hours earlier. A wallet holding GRAM shows dashes while that pair has no price; a malformed or failed response also shows dashes, never 0.
 - On testnet, by the project owner's decision, testnet GRAM is valued at the same price and the card shows a “测试网” (testnet) tag in its top-right corner. That amount is not real value.
 
-### Member login and wallet binding
+### Member login
 
-1. Confirm the environment first. Without a complete configuration the login is checked only on the device, as described in [Telegram login and wallet request](#telegram-login-and-wallet-request). With one, every route stays behind the login screen until the service accepts the login. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser, pressing the start button shows guidance and sends no login request.
-2. In the test Mini App, the account owner chooses 立即开始 on the initial screen. The existing session sends the raw launch string only in the JSON body of `POST /api/auth/telegram`. The server validates its signature and 24-hour freshness and can create or update a member. Only HTTP 200 with numeric code 0 can succeed. HTTP 401 takes priority over sample bodies. The UI never displays raw server errors.
-3. A valid login allows `GET /api/me` and `GET /api/ton/wallets` with the in-memory Bearer token. The profile's null token and zero expiry leave the login deadline unchanged. A 401, expiry, page exit or reset clears the session. The profile name is the member nickname. Inside Telegram the avatar is the `https` `photo_url` of the launch data's `user`, read without verification for display only and loaded from Telegram without a referrer; outside Telegram, without a photo, or when it fails to load, the local avatar is shown. The optional 检查服务连接 action only accepts `GET /api/ping` with data equal to `ok`. It proves neither login nor database access.
-4. Open 收款钱包, select the intended role, check the network and explicitly disconnect a previous connection if needed. After choosing to connect and prove ownership, the app requests `GET /api/ton/proof-payload`. A fresh challenge is usable once and locally limited to 15 minutes from request start. The owner approves the proof in their wallet and returns to Peak. A receiving wallet must differ from the saved payment wallet.
-5. Check the complete address and role, then explicitly confirm to submit `POST /api/ton/payment-wallet` or `POST /api/ton/receiving-wallet`. This changes the saved address. Only the service verifies the signature and key ownership. On an uncertain write use 刷新钱包核对结果, without resending a proof. If login expires, log back in and inspect saved addresses before attempting a new change.
+1. Confirm the environment first. Without a complete configuration the login is checked only on the device, as described in [Telegram login and wallet request](#telegram-login-and-wallet-request). With one, every route stays behind `MemberLoginScreen` until the service accepts a login. The screen offers Email, Telegram and TON wallet login as separate methods; signing in with one does not bind the others to the same member. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser the Telegram method is unavailable and sends no login request.
+2. Telegram sends the raw launch string only in the JSON body of `POST /api/auth/telegram`. The server validates its signature and freshness and can create or find a member. Email requests a six-digit code with `POST /api/auth/email/code` and signs in with `POST /api/auth/email/verify`; the code is single-use. TON wallet login requests a challenge with `POST /api/auth/ton/challenge`, asks the wallet for an ownership proof and submits it with `POST /api/auth/ton/verify`; the proof must match the configured network and proof domain. Only HTTP 200 with numeric code 0 can succeed, and the UI never displays raw server errors.
+3. A valid login returns an in-memory Bearer token and expiry. It allows `GET /api/me`; the profile name is the member nickname and the profile can log out with `POST /api/auth/logout`. A 401, expiry, page exit, logout or reset clears the session. Logout also invalidates the token on the server. Inside Telegram the avatar is the `https` `photo_url` of the launch data's `user`, read without verification for display only and loaded from Telegram without a referrer; outside Telegram, without a photo, or when it fails to load, the local avatar is shown. The optional 检查服务连接 action only accepts `GET /api/ping` with data equal to `ok`. It proves neither login nor database access.
+4. A member is not bound to a payment or receiving wallet. When an order or wallet feature needs one, the app asks through [src/walletPrompt.ts](src/walletPrompt.ts) instead.
 
 [TON Connect links and QR codes](https://github.com/ton-blockchain/ton-connect/blob/main/spec/deeplinks.md) encode the connect request, including the challenge. They must contain no login credentials, returned signatures or launch URL. The [HTTP bridge](https://github.com/ton-blockchain/ton-connect/blob/main/spec/bridge.md) carries encrypted responses. The app uses the standard wallet picker with return strategy `none`, so a manual switch back may be necessary on mobile. With the member service configured, SDK analytics, persistent connection storage and automatic restoration are disabled, and a Vite transform suppresses SDK diagnostics and launch caching for the installed ESM modules. Builds without `VITE_PEAK_ENV` keep the standard SDK behavior. Recheck those internals on upgrade.
 
 ### Telegram login and wallet request
 
-- Every route starts on the login page ([LoginScreen.tsx](src/screens/LoginScreen.tsx)). “立即开始” (start now), marked with the Telegram icon, reads the launch data that Telegram gives a Mini App; Telegram shows no separate authorization dialog for it. The login lasts until the page is reloaded.
+- Every route starts on the login page. Without the member service it is [LoginScreen.tsx](src/screens/LoginScreen.tsx): “立即开始” (start now), marked with the Telegram icon, reads the launch data that Telegram gives a Mini App; Telegram shows no separate authorization dialog for it. With the member service it is [MemberLoginScreen.tsx](src/screens/MemberLoginScreen.tsx) with Email, Telegram and TON wallet methods. The login lasts until the page is reloaded or the member logs out.
 - Without the member service the button only checks on the device that the app runs inside Telegram and that the launch data names a user (`getLaunchStatus` in [telegram.ts](src/telegram.ts)). Nothing is sent and no server verifies it, so it proves no identity and protects no data. In an ordinary browser, or when Telegram's script cannot load, the page says “请在 Telegram 小程序中打开 Peak” and stays closed.
-- No wallet is needed to log in. “看涨” / “看跌” on the open round, the wallet chip and 收款钱包 row on the my-wallet page and 添加收款钱包 on the payout page ask for one first ([walletPrompt.ts](src/walletPrompt.ts)): a native Telegram popup (Bot API 6.2+; the browser's own confirm dialog in older clients), then the TON Connect modal over the connect page. Once connected, the connect page returns to the page before it, where the user presses the button again. Cancelling the popup changes nothing. With the member service, the my-wallet page opens the saved wallets instead, which have their own binding steps.
+- No wallet is needed to sign in, except when the user chooses the TON wallet login method. “看涨” / “看跌” on the open round and the wallet chip on the my-wallet page ask for one first ([walletPrompt.ts](src/walletPrompt.ts)): a native Telegram popup (Bot API 6.2+; the browser's own confirm dialog in older clients), then the TON Connect modal over the connect page. Once connected, the connect page returns to the page before it, where the user presses the button again. Cancelling the popup changes nothing.
 - To try it in a desktop browser, open the dev server with synthetic launch data: `http://localhost:5173/#tgWebAppPlatform=web&tgWebAppVersion=6.0&tgWebAppData=user%3D%257B%2522id%2522%253A1%257D`. Version 6.0 uses the browser's confirm dialog, because no Telegram client is there to show the popup.
 
 ### Wallet network
@@ -116,7 +114,7 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 `VITE_TON_NETWORK` is read when the dev server starts or when the app is built, so a change needs a restart or a new build.
 
 - Values: `mainnet` (TonConnect `CHAIN.MAINNET`, `-239`) or `testnet` (`CHAIN.TESTNET`, `-3`). Surrounding whitespace is ignored; any other value, including a different letter case, is invalid.
-- Missing or invalid: there is no fallback network. The app does not restore a saved TON Connect session, the connect, my-wallet and payout pages say “钱包网络配置缺失或无效，暂不能连接钱包。”, and the connect page disables its button.
+- Missing or invalid: there is no fallback network. The app does not restore a saved TON Connect session, the connect and my-wallet pages say “钱包网络配置缺失或无效，暂不能连接钱包。”, and the connect page disables its button.
 - Valid: `src/main.tsx` gives the network to TON Connect (`setConnectionNetwork`) before a saved session is restored. A wallet whose `wallet.account.chain` is the other network or an unknown chain ID is rejected both when connecting and when restoring. The pages then name the wallet's network, or say it cannot be recognized, and ask the user to switch networks in the wallet and connect again; the connect page offers “断开钱包” (disconnect wallet) for that. The app never switches the wallet's network and never infers it from the domain or the address prefix.
 - A wallet on the right network shows a “主网” (mainnet) or “测试网” (testnet) tag next to its address. The TON Connect modal's own wrong-network message is in English, because the modal has no Chinese locale.
 - Local files: keep one ignored file per network, for example `.env.mainnet.local` and `.env.testnet.local`, and pick one with `npm run dev -- --mode testnet`. `npm run build -- --mode testnet` does not reach `vite build`, because npm appends the flag to the last command of the script. For a local build, set the variables in the shell instead, for example `VITE_TON_NETWORK=testnet VITE_APP_URL=https://peak.example.com npm run build`; shell variables take precedence over `.env` files.
@@ -217,7 +215,7 @@ At PR-gate integration, compare workflow identity and branch triggers, job permi
 
 ## Screens and routes
 
-Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen. The [login page](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) has no separate URL: it covers every route until the Telegram login succeeds, which needs the member service's session when that is configured. The requested route opens after that.
+Navigation uses the URL hash. Unknown or invalid hashes, including extra path segments and trailing slashes, fall back to the market screen. The [login page](https://www.figma.com/design/UNhvrWp9xjgukdHWaTBmDv/Peak-App?node-id=175-6957) has no separate URL: it covers every route until the login succeeds, which needs the member service's session when that is configured. The requested route opens after that.
 
 | Hash | Screen |
 | --- | --- |
@@ -231,8 +229,6 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/pairs` | Choose trading pair |
 | `#/draft` | Next-round draft |
 | `#/connect` | Connect wallet |
-| `#/payout` | Payout wallet (sample), or the saved payment and receiving wallets after login |
-| `#/verify`, `#/verified` | Payout wallet verification (sample), or wallet binding after login, where the hash cannot establish success |
 | `#/rules` | Prediction rules |
 | `#/learn`, `#/guide` | Explore activity details: 市场入门 (market basics) and 活动参与指南 (participation guide) |
 
@@ -273,7 +269,6 @@ src/
   memberApi.ts        HTTPS member and TON endpoints
   memberSession.ts    In-memory session, cancellation and expiry
   tonProof.ts         TON Connect response validation
-  walletFlow.ts       Wallet discovery, proof and confirmation
   walletPrompt.ts     Native popup that asks for a wallet before orders and wallet features
   index.css           Design tokens and global reset
   screens/            One file per page

@@ -19,7 +19,7 @@ test('Node has no active configuration and confirmed test origins enable only th
   assert.equal(apiConfig, null)
   assert.deepEqual(parse(), {
     appOrigin, origin: env.VITE_API_ORIGIN, network: 'testnet', chain: CHAIN.TESTNET,
-    domain: null, expiryMs: null, profileFields: null, walletFields: null, payloadField: null,
+    domain: null, expiryMs: null, profileFields: null, payloadField: null,
   })
   for (const name of Object.keys(env)) {
     for (const value of ['', undefined, ' ', env[name] + ' ']) assert.equal(parse({ [name]: value }), null)
@@ -61,13 +61,11 @@ test('expiry interpretation must be explicit and preserve safe integer precision
 })
 
 test('field mappings are explicit pairs of distinct safe top-level keys', () => {
-  const config = parse({ VITE_PEAK_PROFILE_FIELDS: 'subject,display', VITE_PEAK_WALLET_FIELDS: 'first,second' })
+  const config = parse({ VITE_PEAK_PROFILE_FIELDS: 'subject,display' })
   assert.deepEqual(config.profileFields, ['subject', 'display'])
-  assert.deepEqual(config.walletFields, ['first', 'second'])
   for (const value of [null, {}, 'x,x', 'x,', 'x', 'x, y', 'x,y,z', '$,y', 'x.y,z',
     'constructor,y', '__proto__,y', 'name,prototype', 'x,toString', 'x,Token', 'x,init_data', 'x,signature']) {
     assert.equal(parse({ VITE_PEAK_PROFILE_FIELDS: value }).profileFields, null)
-    assert.equal(parse({ VITE_PEAK_WALLET_FIELDS: value }).walletFields, null)
   }
 })
 
