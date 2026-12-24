@@ -5,7 +5,7 @@ import { formatDelta, formatPercent, formatPrice, formatUsd, getChartTarget, get
 import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadCandles, loadPair, loadPairs } from '../src/api/marketApi.ts'
 
-// Synthetic values only. Field names match the public responses observed on 2026-12-20.
+// Synthetic values only. Field names match the schemas published at /v3/api-docs on 2026-12-24.
 const origin = 'https://api.example.invalid'
 const originalFetch = globalThis.fetch
 const requests = []
@@ -54,11 +54,15 @@ test('no approved origin, unsafe codes and impossible windows send nothing', asy
 })
 
 test('prices without collected data stay null and are shown as --, never as zero', async () => {
-  const missing = { ...pair, latestPrice: null, change: null, changePercent: null, high24h: null, low24h: null, latestCandleAt: null }
-  respond([missing])
-  const { data: [parsed] } = await loadPairs(origin, signal)
-  assert.equal(parsed.price, null)
-  assert.equal(parsed.updatedAt, null)
+  const missing = { ...pair, latestPrice: null, change: null, changePercent: null, high24h: null, low24h: null }
+  // The contract uses 0 for a pair without quotes; it must not hide the other pairs.
+  for (const latestCandleAt of [0, null]) {
+    respond([{ ...missing, latestCandleAt }, { ...pair, code: 'BBB-USDT' }])
+    const { data: [parsed, other] } = await loadPairs(origin, signal)
+    assert.equal(parsed.price, null)
+    assert.equal(parsed.updatedAt, null)
+    assert.equal(other.updatedAt, 1000)
+  }
   for (const format of [formatPrice, formatUsd, formatDelta, formatPercent]) assert.equal(format(null), '--')
   assert.equal(getTrend(null), 'unknown')
 })
@@ -66,7 +70,7 @@ test('prices without collected data stay null and are shown as --, never as zero
 test('malformed quotes fail as a whole', async () => {
   for (const change of [
     { latestPrice: undefined }, { latestPrice: 1234.5 }, { latestPrice: '-1' }, { latestPrice: '1e5' },
-    { change: 'NaN' }, { latestCandleAt: '1000' }, { code: '../me' }, { baseSymbol: '' },
+    { change: 'NaN' }, { latestCandleAt: '1000' }, { latestCandleAt: -1 }, { latestCandleAt: undefined }, { code: '../me' }, { baseSymbol: '' },
   ]) {
     respond([pair, { ...pair, code: 'BBB-USDT', ...change }])
     assert.equal((await loadPairs(origin, signal)).status, 'error', JSON.stringify(change))

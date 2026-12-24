@@ -50,10 +50,13 @@
   --scrim: rgb(0 0 0 / 32%); /* 弹层遮罩 */
   --switch-on: #6750a4; /* Switch 选中变体的轨道 */
   --switch-shadow: 0 1px 3px #00000026; /* 我的页面开关滑块 */
-  /* 登录页（175:6957）只有浅色画板，深浅主题共用。 */
+  /* 登录页（175:6957）和验证码弹层（268:3597）只有浅色画板，深浅主题共用。 */
   --login-background: #f3eafd;
-  --login-title: #210044;
+  --login-ink: #141416;
   --login-caption: #6b6b78; /* 与底色对比度 4.50:1，不能再浅 */
+  --login-line: #e3dcee; /* “或”两侧的细线 */
+  --login-field: #f2f1f6; /* 验证码格子 */
+  --login-scrim: rgb(0 0 0 / 40%); /* 验证码弹层遮罩 */
   --shadow: 0 6px 24px #10112a1b; /* Peak/Float */
   --sans: 'Noto Sans SC', 'Segoe UI', sans-serif;
   --inter: Inter, 'Noto Sans SC', sans-serif;

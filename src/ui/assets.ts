@@ -125,7 +125,8 @@ import iconCaretRightActive from '../assets/peak/icon-caret-right-active.svg'
 import iconExternalInk from '../assets/peak/icon-external-ink.svg'
 import iconExternalWhite from '../assets/peak/icon-external-white.svg'
 import iconExternalBrand from '../assets/peak/icon-external-brand.svg'
-import iconTelegramWhite from '../assets/peak/icon-telegram-white.svg'
+import iconTelegram from '../assets/peak/icon-telegram.svg'
+import iconLogOut from '../assets/peak/icon-log-out.svg'
 
 export const assets = {
   logoMark,
@@ -218,7 +219,8 @@ export const assets = {
   iconExternalInk,
   iconExternalWhite,
   iconExternalBrand,
-  iconTelegramWhite,
+  iconTelegram,
+  iconLogOut,
 }
 
 // 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
@@ -226,7 +228,7 @@ export const assets = {
 const colored: Record<string, string[]> = {
   ink: [
     logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy,
-    iconCaretRightInk, iconExternalInk, iconChartLine,
+    iconCaretRightInk, iconExternalInk, iconChartLine, iconLogOut,
   ],
   brand: [
     logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,

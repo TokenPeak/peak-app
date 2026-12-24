@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import { after, test } from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { loadComponents } from './helpers/tsx-loader.mjs'
+
+// The shared toast and bottom sheet. Node has no DOM: opening, focus and Escape need a browser check.
+globalThis.document = { documentElement: { dataset: {} } }
+const unloadComponents = loadComponents()
+let dialog
+globalThis.testElement = (tag, props, ...children) => {
+  const element = createElement(tag, props, ...children)
+  if (tag === 'dialog') dialog = element.props
+  return element
+}
+after(() => {
+  unloadComponents()
+  delete globalThis.document
+  delete globalThis.window
+})
+const { showToast } = await import('../src/toast.ts')
+const { Sheet, Toast } = await import('../src/ui/chrome.tsx')
+const { default: App } = await import('../src/App.tsx')
+
+const region = (content) => `<div class="toast-region"><span role="status" aria-atomic="true">${content}</span></div>`
+const readToast = () => renderToStaticMarkup(createElement(Toast))
+
+test('a toast is announced, replaced by the next one and gone after 3 seconds', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  // The live region exists before the first toast, or screen readers miss it.
+  assert.equal(readToast(), region(''))
+  showToast('<已复制>')
+  assert.equal(readToast(), region('<span class="toast">&lt;已复制&gt;</span>'))
+  t.mock.timers.tick(2000)
+  showToast('已保存')
+  assert.equal(readToast(), region('<span class="toast">已保存</span>'))
+  // The timer of the first toast must not hide the second.
+  t.mock.timers.tick(2999)
+  assert.ok(readToast().includes('已保存'))
+  t.mock.timers.tick(1)
+  assert.equal(readToast(), region(''))
+})
+
+test('the app mounts the toast region exactly once', () => {
+  globalThis.window = { location: new URL('https://app.example.invalid/#/market') }
+  const html = renderToStaticMarkup(createElement(App))
+  assert.equal(html.split('toast-region').length, 2)
+  assert.ok(html.includes(region('')))
+})
+
+test('a sheet closes from the backdrop or Escape, and a locked one only when the browser forces it', () => {
+  const render = (props) => {
+    const closed = []
+    const html = renderToStaticMarkup(createElement(Sheet, { titleId: 'sample-title', onClose: () => closed.push('closed'), ...props },
+      createElement('h2', { id: 'sample-title' }, '标题')))
+    return { closed, html }
+  }
+  const backdrop = {}
+  const cancel = () => {
+    let isPrevented = false
+    dialog.onCancel({ preventDefault: () => { isPrevented = true } })
+    return isPrevented
+  }
+
+  const { closed, html } = render({ className: 'code-sheet' })
+  assert.equal(html, '<dialog class="sheet code-sheet" aria-labelledby="sample-title"><h2 id="sample-title">标题</h2></dialog>')
+  dialog.onClick({ target: {}, currentTarget: backdrop })
+  assert.deepEqual(closed, [], 'a click on the content keeps the sheet open')
+  dialog.onClick({ target: backdrop, currentTarget: backdrop })
+  assert.deepEqual(closed, ['closed'])
+  assert.equal(cancel(), false)
+  // StrictMode closes and reopens the dialog; its late close event finds the dialog open again.
+  dialog.onClose({ currentTarget: { open: true } })
+  assert.equal(closed.length, 1)
+  dialog.onClose({ currentTarget: { open: false } })
+  assert.equal(closed.length, 2)
+
+  const locked = render({ isLocked: true })
+  assert.match(locked.html, /^<dialog class="sheet" /)
+  dialog.onClick({ target: backdrop, currentTarget: backdrop })
+  assert.equal(cancel(), true)
+  assert.deepEqual(locked.closed, [])
+  dialog.onClose({ currentTarget: { open: false } })
+  assert.deepEqual(locked.closed, ['closed'], 'the page must learn that a locked sheet is gone')
+})

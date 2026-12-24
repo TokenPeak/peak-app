@@ -2,27 +2,67 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { TonConnectUIContext, UserRejectsError, WalletWrongNetworkError } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
-import type { MemberSession } from '../memberSession.ts'
+import type { MemberSession, MemberState } from '../memberSession.ts'
 import type { Challenge } from '../tonProof.ts'
 import { getTonLogin } from '../tonProof.ts'
-import { getTelegramApp } from '../telegram.ts'
-import {
-  getLoginMethodOrder, isWalletBrowser, loginMethodLabels, loginNotice,
-} from '../loginMethods.ts'
-import type { LoginMethod, LoginStatus } from '../loginMethods.ts'
 import { assets } from '../ui/assets.ts'
-import { Loading, NavBar, Phone } from '../ui/chrome.tsx'
+import { Loading, Sheet } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
+import { LoginFrame } from './LoginScreen.tsx'
 
-type TonPhase = 'idle' | 'preparing' | 'connecting' | 'verifying'
-type Busy = 'code' | 'email' | null
+type LoginStatus = Exclude<MemberState['status'], 'ready'>
+type Step = 'idle' | 'sending' | 'email' | 'telegram' | 'preparing' | 'connecting' | 'verifying'
 
-const loadingLabel = '正在登录…'
+const codeLength = 6
 
-const methodCopy: Record<LoginMethod, string> = {
-  email: '输入电子邮箱获取验证码，验证后即可登录；首次登录会自动创建账号。',
-  telegram: '使用 Telegram 账号登录；首次登录会自动创建账号。',
-  ton: '使用 TON Connect 验证钱包所有权；首次登录会自动创建账号，不需要绑定钱包。',
+const progress: Record<Step, string> = {
+  idle: '',
+  sending: '正在发送验证码…',
+  email: '正在登录…',
+  telegram: '正在登录…',
+  preparing: '准备钱包验证…',
+  connecting: '请在钱包中确认…',
+  verifying: '正在验证钱包…',
+}
+
+function loginNotice(status: LoginStatus) {
+  switch (status) {
+    case 'signedOut':
+    case 'loading':
+      return ''
+    case 'outside':
+      return '请在 Telegram 小程序内使用 Telegram 登录'
+    case 'missingLaunch':
+    case 'launchRejected':
+      return '登录信息无效或已过期，请重新打开小程序'
+    case 'expired':
+    case 'unauthorized':
+      return '登录已失效，请重新登录'
+    case 'incomplete':
+      return '无法确认登录结果，请重试'
+    case 'disabled':
+      return '账号已停用，无法登录'
+    case 'unavailable':
+    case 'domainRejected': // 服务端没有允许本站域名，重新连接钱包也不会通过。
+      return '登录服务暂不可用，请稍后重试'
+    case 'invalidCode':
+      return '验证码错误或已失效，请重新获取'
+    case 'badEmail':
+      return '邮箱格式不正确'
+    case 'rateLimited':
+      return '操作过于频繁，请稍后再试'
+    case 'invalidProof':
+    case 'badAddress':
+    case 'challengeInvalid':
+      return '钱包验证未通过，请重新连接钱包'
+    default:
+      return '登录失败，请重试'
+  }
+}
+
+/** 一次登录请求的结果说明；没有结果时按失败处理。 */
+function resultNotice(status: MemberState['status'] = 'error') {
+  return status === 'ready' ? '' : loginNotice(status) || '登录失败，请重试'
 }
 
 function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof') {
@@ -36,347 +76,282 @@ function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof') {
   }
 }
 
-function sessionNotice(status: LoginStatus) {
-  switch (status) {
-    case 'expired':
-    case 'unauthorized':
-      return '登录已失效，请重新登录'
-    case 'incomplete':
-      return '无法确认登录结果，请重试'
-    case 'unavailable':
-      return '登录服务暂不可用，请稍后重试'
-    case 'error':
-      return '登录失败，请重试'
-    default:
-      return ''
-  }
+/** 邮箱只露出前两位和域名，例如 sa...@example.com。 */
+function maskEmail(email: string) {
+  return email.replace(/^(.{1,2}).*(@.*)$/, '$1...$2')
 }
 
-/** 注册 / 登录页：按欢迎页选择的入口显示对应表单，Telegram、TON Connect 和电子邮箱各自独立。 */
-export function MemberAuthScreen({ status, session, config, method, onMethodChange, onBack, onAuthenticated }: {
+/** 验证码弹层（Figma 268:3597）：输满 6 位自动提交。真正的输入框透明地盖在 6 个格子上，粘贴、自动填充和删除都由浏览器处理。 */
+function CodeSheet({ email, notice, isBusy, onSubmit, onResend, onClose }: {
+  email: string
+  notice: string
+  isBusy: boolean
+  onSubmit: (code: string) => Promise<void>
+  onResend: () => void
+  onClose: () => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [code, setCode] = useState('')
+
+  async function changeCode(value: string) {
+    const digits = value.replace(/\D/g, '').slice(0, codeLength)
+    setCode(digits)
+    if (digits.length < codeLength) return
+    await onSubmit(digits)
+    // 登录成功时本页已卸载；失败后清空，方便重新输入。
+    setCode('')
+  }
+
+  return (
+    <Sheet titleId="code-title" className="code-sheet" isLocked={isBusy} onClose={onClose}>
+      <div className="code-body">
+        <h2 id="code-title">验证</h2>
+        <p id="code-hint">验证码已发送至 {maskEmail(email)}，请查收并输入 {codeLength} 位验证码。</p>
+        <div className="code-field">
+          <input
+            ref={inputRef}
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-label={`${codeLength} 位验证码`}
+            aria-describedby="code-hint"
+            value={code}
+            readOnly={isBusy}
+            // 文字不可见，点按任何格子都从末尾继续输入。
+            onClick={(event) => event.currentTarget.setSelectionRange(codeLength, codeLength)}
+            onChange={(event) => void changeCode(event.target.value)}
+          />
+          {Array.from({ length: codeLength }, (_, index) => (
+            <span
+              key={index}
+              className={index === Math.min(code.length, codeLength - 1) ? 'current' : undefined}
+              aria-hidden="true"
+            >
+              {code[index]}
+            </span>
+          ))}
+        </div>
+        <p className="login-notice"><Loading>{notice}</Loading></p>
+        <div className="code-resend">
+          未收到验证码？
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => {
+              setCode('')
+              inputRef.current?.focus()
+              onResend()
+            }}
+          >
+            重新发送
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+/** 会员登录页（Figma 175:6957）：电子邮箱、Telegram 和 TON Connect 各自独立。登录成功后由 MemberShell 换页。 */
+export function MemberAuthScreen({ status, session, config }: {
   status: LoginStatus
   session: MemberSession
   config: ApiConfig | null
-  method: LoginMethod
-  onMethodChange: (method: LoginMethod) => void
-  onBack: () => void
-  onAuthenticated: () => void
 }) {
-  const [message, setMessage] = useState('')
+  // 打开本页时说明为什么需要重新登录，之后只显示用户操作的结果。
+  const [message, setMessage] = useState(() => loginNotice(status))
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [codeSent, setCodeSent] = useState(false)
-  const [busy, setBusy] = useState<Busy>(null)
-  const [tonPhase, setTonPhase] = useState<TonPhase>('idle')
-  const phaseRef = useRef<TonPhase>('idle')
+  const [sentTo, setSentTo] = useState('')
+  const [isCodeOpen, setIsCodeOpen] = useState(false)
+  const [step, setStep] = useState<Step>('idle')
+  const stepRef = useRef<Step>('idle')
   const challengeRef = useRef<Challenge | null>(null)
-  const handledRef = useRef(false)
   const ui = useContext(TonConnectUIContext)
-  const authenticatedRef = useRef(onAuthenticated)
-  const isTelegram = typeof window !== 'undefined' && !!getTelegramApp()
-  const methodOrder = getLoginMethodOrder({ isTelegram, inWalletBrowser: isWalletBrowser() })
-  const isTonConfigured = !!config?.domain && !!config.payloadField
-  const isBusy = status === 'loading' || busy !== null || tonPhase !== 'idle'
-  const hint = method === 'telegram' && !isTelegram
-    ? loginNotice('outside')
-    : method === 'ton' && !isTonConfigured
-      ? '当前环境未配置 TON Connect 登录'
-      : ''
-  const notice = message || hint || sessionNotice(status)
+  // 等待钱包时有钱包弹窗；弹窗关掉后仍可改用其他方式。
+  const isBusy = step !== 'idle' && step !== 'connecting'
+  const notice = progress[step] || message
 
-  const updatePhase = useCallback((next: TonPhase) => {
-    phaseRef.current = next
-    setTonPhase(next)
+  const finish = useCallback((result = '') => {
+    stepRef.current = 'idle'
+    setStep('idle')
+    setMessage(result)
   }, [])
 
-  const submitTon = useCallback(async (wallet: unknown, challenge: Challenge) => {
-    if (!config?.domain || handledRef.current) return
-    const proof = getTonLogin(wallet, { chain: config.chain, domain: config.domain, challenge }, Date.now())
-    if (proof.status !== 'valid') {
-      handledRef.current = false
-      challengeRef.current = null
-      ui?.setConnectRequestParameters(null)
-      updatePhase('idle')
-      setMessage(proofNotice(proof.status))
-      return
-    }
-    handledRef.current = true
-    updatePhase('verifying')
-    const result = await session.loginTon(proof.binding)
-    if (result?.status === 'ready') {
-      challengeRef.current = null
-      ui?.setConnectRequestParameters(null)
-      ui?.closeModal()
-      authenticatedRef.current()
-      return
-    }
-    handledRef.current = false
+  /** 结束钱包登录：作废本次挑战，避免之后的普通连接再带上它。 */
+  const finishTon = useCallback((result = '') => {
     challengeRef.current = null
     ui?.setConnectRequestParameters(null)
-    updatePhase('idle')
-    const failure = result ? result.status : 'error'
-    setMessage(loginNotice(failure) || '登录失败，请重试')
-    try {
-      await ui?.closeModal()
-    } catch { /* 弹窗已经关闭 */ }
-  }, [config, session, ui, updatePhase])
+    finish(result)
+  }, [ui, finish])
+
+  function begin(next: Step) {
+    if (challengeRef.current) finishTon()
+    stepRef.current = next
+    setStep(next)
+    setMessage('')
+  }
+
+  const submitTon = useCallback(async (wallet: unknown, challenge: Challenge) => {
+    if (!config?.domain || stepRef.current !== 'connecting') return
+    const proof = getTonLogin(wallet, { chain: config.chain, domain: config.domain, challenge }, Date.now())
+    if (proof.status !== 'valid') {
+      finishTon(proofNotice(proof.status))
+      return
+    }
+    stepRef.current = 'verifying'
+    setStep('verifying')
+    const result = await session.loginTon(proof.binding)
+    finishTon(resultNotice(result?.status))
+    ui?.closeModal()
+  }, [config, session, ui, finishTon])
 
   useEffect(() => {
     if (!ui) return
     return ui.onStatusChange((wallet) => {
-      const challenge = challengeRef.current
-      if (!challenge || !wallet || phaseRef.current !== 'connecting' || handledRef.current) return
-      void submitTon(wallet, challenge)
+      if (wallet && challengeRef.current) void submitTon(wallet, challengeRef.current)
     }, (error) => {
-      if (!challengeRef.current || phaseRef.current !== 'connecting' || handledRef.current) return
-      challengeRef.current = null
-      ui.setConnectRequestParameters(null)
-      updatePhase('idle')
-      setMessage(
+      if (stepRef.current !== 'connecting') return
+      finishTon(
         error instanceof WalletWrongNetworkError
           ? proofNotice('wrongNetwork')
           : error instanceof UserRejectsError ? '已取消钱包登录' : '钱包连接失败，请重试',
       )
-      void ui.closeModal()
+      ui.closeModal()
     })
-  }, [ui, submitTon, updatePhase])
+  }, [ui, submitTon, finishTon])
 
   useEffect(() => {
     if (!ui) return
     return ui.onModalStateChange((state) => {
       if (state.status !== 'closed' || state.closeReason !== 'action-cancelled') return
-      if (!challengeRef.current || phaseRef.current !== 'connecting' || handledRef.current) return
-      challengeRef.current = null
-      ui.setConnectRequestParameters(null)
-      updatePhase('idle')
-      setMessage('已取消钱包登录')
+      if (stepRef.current === 'connecting') finishTon('已取消钱包登录')
     })
-  }, [ui, updatePhase])
-
-  useEffect(() => {
-    authenticatedRef.current = onAuthenticated
-  }, [onAuthenticated])
+  }, [ui, finishTon])
 
   useEffect(() => () => {
     challengeRef.current = null
     ui?.setConnectRequestParameters(null)
   }, [ui])
 
-  async function startTelegram() {
-    setMessage('')
-    const result = await session.loginTelegram()
-    if (result?.status === 'ready') {
-      authenticatedRef.current()
+  async function sendCode(address: string) {
+    begin('sending')
+    const result = await session.sendEmailCode(address)
+    if (result.status !== 'ok') {
+      finish(result.status === 'error' ? '验证码发送失败，请重试' : loginNotice(result.status))
       return
     }
-    const current = session.getState()
-    if (current.status === 'ready') {
-      authenticatedRef.current()
-      return
-    }
-    const failure = result ? result.status : current.status
-    setMessage(loginNotice(failure) || '登录失败，请重试')
+    finish(isCodeOpen ? '验证码已重新发送' : '')
+    setSentTo(address)
+    setIsCodeOpen(true)
   }
 
-  async function sendCode() {
-    if (busy || isBusy) return
-    if (!email.trim()) {
-      setMessage('请输入邮箱')
-      return
-    }
-    setMessage('')
-    setBusy('code')
-    const result = await session.sendEmailCode(email.trim())
-    setBusy(null)
-    if (result.status === 'ok') {
-      setCodeSent(true)
-      setMessage('验证码已发送，请查收邮件')
-    } else {
-      setMessage(loginNotice(result.status) || '发送失败，请重试')
-    }
-  }
-
-  async function submitEmail(event: FormEvent) {
+  function submitEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || isBusy) return
-    if (!email.trim()) {
-      setMessage('请输入邮箱')
-      return
+    if (isBusy) return
+    const address = email.trim()
+    if (!event.currentTarget.checkValidity()) {
+      setMessage(address ? '邮箱格式不正确' : '请输入电子邮箱')
+    } else if (address === sentTo) {
+      // 弹层误关后直接回到输入，不重复发信；需要新验证码时在弹层里重新发送。
+      setMessage('')
+      setIsCodeOpen(true)
+    } else {
+      void sendCode(address)
     }
-    if (!code.trim()) {
-      setMessage('请输入验证码')
-      return
-    }
-    setMessage('')
-    setBusy('email')
-    const result = await session.loginEmail(email.trim(), code.trim())
-    setBusy(null)
-    if (result?.status === 'ready') {
-      authenticatedRef.current()
-      return
-    }
-    const failure = result ? result.status : 'error'
-    setMessage(loginNotice(failure) || '登录失败，请重试')
   }
 
-  async function startTonLogin() {
-    if (!ui || !config?.domain || !config.payloadField || isBusy) return
-    setMessage('')
-    updatePhase('preparing')
+  async function submitCode(code: string) {
+    begin('email')
+    const result = await session.loginEmail(sentTo, code)
+    finish(resultNotice(result?.status))
+  }
+
+  async function startTelegram() {
+    begin('telegram')
+    const result = await session.loginTelegram()
+    finish(resultNotice(result?.status ?? session.getState().status))
+  }
+
+  async function startTon() {
+    if (!ui || !config?.domain || !config.payloadField) {
+      setMessage('当前环境未配置 TON Connect 登录')
+      return
+    }
+    begin('preparing')
     const result = await session.requestTonChallenge()
     if (result.status !== 'ok') {
-      updatePhase('idle')
-      setMessage(loginNotice(result.status) || '无法发起钱包登录，请重试')
+      finish(loginNotice(result.status))
       return
     }
-    const challenge = result.challenge
-    challengeRef.current = challenge
-    handledRef.current = false
+    challengeRef.current = result.challenge
     try {
       if (ui.connector.wallet) await ui.disconnect()
-      ui.setConnectRequestParameters({ state: 'ready', value: { tonProof: challenge.payload } })
-      updatePhase('connecting')
+      ui.setConnectRequestParameters({ state: 'ready', value: { tonProof: result.challenge.payload } })
+      stepRef.current = 'connecting'
+      setStep('connecting')
       await ui.openModal()
     } catch {
-      challengeRef.current = null
-      ui.setConnectRequestParameters(null)
-      updatePhase('idle')
-      setMessage('无法打开钱包连接，请重试')
-      return
+      finishTon('无法打开钱包连接，请重试')
     }
-    if (!challengeRef.current) return
-    if (ui.connector.wallet && !handledRef.current) await submitTon(ui.connector.wallet, challenge)
-  }
-
-  function selectMethod(next: LoginMethod) {
-    if (next === method || isBusy) return
-    setMessage('')
-    onMethodChange(next)
-  }
-
-  function handleBack() {
-    challengeRef.current = null
-    handledRef.current = false
-    ui?.setConnectRequestParameters(null)
-    ui?.closeModal()
-    onBack()
   }
 
   return (
-    <Phone>
-      <main className="auth">
-        <NavBar title="注册 / 登录" onBack={handleBack} />
-        <div className="auth-body">
-          <div className="auth-methods" role="group" aria-label="登录方式">
-            {methodOrder.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className="auth-method"
-                aria-pressed={method === value}
-                disabled={isBusy}
-                onClick={() => selectMethod(value)}
-              >
-                {loginMethodLabels[value]}
-              </button>
-            ))}
-          </div>
-          <section className="auth-panel" aria-labelledby="auth-method-title">
-            <h2 className="auth-title" id="auth-method-title">使用{loginMethodLabels[method]}</h2>
-            <p className="auth-copy">{methodCopy[method]}</p>
-            <p className="auth-notice" role="status" aria-atomic="true">{notice}</p>
-            <span className="sr-only"><Loading>{isBusy ? loadingLabel : ''}</Loading></span>
-            {method === 'email' && (
-              <form className="login-email" onSubmit={(event) => void submitEmail(event)}>
-                <label htmlFor="auth-email">电子邮箱</label>
-                <div className="login-email-row">
-                  <input
-                    id="auth-email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    value={email}
-                    placeholder="you@example.com"
-                    disabled={isBusy}
-                    onChange={(event) => {
-                      setEmail(event.target.value)
-                      setCodeSent(false)
-                      setCode('')
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="login-code-button"
-                    disabled={isBusy || busy === 'code'}
-                    aria-label="向邮箱发送验证码"
-                    onClick={() => void sendCode()}
-                  >
-                    {busy === 'code' ? '发送中…' : codeSent ? '重新发送' : '获取验证码'}
-                  </button>
-                </div>
-                {codeSent && (
-                  <>
-                    <label htmlFor="auth-code">验证码</label>
-                    <input
-                      id="auth-code"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      pattern="\d{6}"
-                      maxLength={6}
-                      value={code}
-                      placeholder="6 位验证码"
-                      disabled={isBusy}
-                      onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
-                    />
-                    <button
-                      type="submit"
-                      className="primary brand"
-                      disabled={isBusy || !code}
-                      aria-label="登录 / 注册"
-                      aria-describedby="auth-terms"
-                      aria-busy={busy === 'email' || status === 'loading'}
-                    >
-                      {busy === 'email' || status === 'loading' ? loadingLabel : '登录 / 注册'}
-                    </button>
-                  </>
-                )}
-              </form>
-            )}
-            {method === 'telegram' && (
-              <button
-                type="button"
-                className="primary brand"
-                disabled={isBusy || !isTelegram}
-                aria-label="使用 Telegram 登录"
-                aria-describedby="auth-terms"
-                aria-busy={status === 'loading'}
-                onClick={() => void startTelegram()}
-              >
-                {status !== 'loading' && <Icon src={assets.iconTelegramWhite} size={14.118} height={11.7} />}
-                {status === 'loading' ? loadingLabel : '使用 Telegram 登录'}
-              </button>
-            )}
-            {method === 'ton' && (
-              <button
-                type="button"
-                className="primary brand"
-                disabled={isBusy || !ui || !isTonConfigured}
-                aria-label="使用 TON Connect 登录"
-                aria-describedby="auth-terms"
-                aria-busy={tonPhase !== 'idle'}
-                onClick={() => void startTonLogin()}
-              >
-                {tonPhase === 'preparing' ? '准备钱包验证…' : tonPhase === 'connecting' ? '请在钱包中确认…'
-                  : tonPhase === 'verifying' ? '正在验证钱包…' : '使用 TON Connect 登录'}
-              </button>
-            )}
-          </section>
+    <LoginFrame>
+      <p className="login-notice"><Loading>{isCodeOpen ? '' : notice}</Loading></p>
+      <div className="login-actions">
+        <form className="login-email" noValidate onSubmit={submitEmail}>
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            required
+            aria-label="电子邮箱"
+            aria-describedby="login-terms"
+            placeholder="请输入电子邮箱"
+            value={email}
+            readOnly={isBusy}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <button type="submit" disabled={isBusy} aria-busy={step === 'sending'}>发送验证码</button>
+        </form>
+        <p className="login-or">或</p>
+        <div className="login-methods">
+          <button
+            type="button"
+            disabled={isBusy}
+            aria-label="使用 Telegram 登录"
+            aria-describedby="login-terms"
+            aria-busy={step === 'telegram'}
+            onClick={() => void startTelegram()}
+          >
+            <Icon className="login-telegram" src={assets.iconTelegram} size={14.118} height={11.7} />
+            Telegram
+          </button>
+          <button
+            type="button"
+            disabled={isBusy}
+            aria-label="使用 TON Connect 登录"
+            aria-describedby="login-terms"
+            aria-busy={step === 'preparing' || step === 'verifying'}
+            onClick={() => void startTon()}
+          >
+            <Icon src={assets.tokenTon} size={19} />
+            TON Connect
+          </button>
         </div>
-        <p className="login-terms auth-terms" id="auth-terms">
-          继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
-        </p>
-      </main>
-    </Phone>
+      </div>
+      {isCodeOpen && (
+        <CodeSheet
+          email={sentTo}
+          notice={notice}
+          isBusy={isBusy}
+          onSubmit={submitCode}
+          onResend={() => void sendCode(sentTo)}
+          onClose={() => {
+            setIsCodeOpen(false)
+            setMessage('')
+          }}
+        />
+      )}
+    </LoginFrame>
   )
 }

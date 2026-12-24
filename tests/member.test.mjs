@@ -204,7 +204,7 @@ test('missing or unreadable launch data cannot authenticate', async () => {
 test('login failures map documented business codes without echoing responses', async () => {
   telegramWindow()
   for (const [code, expected] of [
-    [40101, 'unavailable'], [40102, 'launchRejected'], [40104, 'unavailable'], [40110, 'unavailable'],
+    [40101, 'unavailable'], [40102, 'launchRejected'], [40104, 'unavailable'], [40110, 'disabled'],
     [40103, 'unauthorized'], [42901, 'rateLimited'], [99, 'error'],
   ]) {
     calls = []
@@ -224,7 +224,7 @@ test('login requires a safe token, an explicit future expiry and a profile', asy
     ...[null, undefined, 'ambiguous', 1.1].map((expiresAt) => [{ expiresAt }]),
     [{ expiresAt: nowSec }, 'expired'], [{ expiresAt: nowSec - 1 }, 'expired'],
     [{ memberId: undefined }], [{ memberId: ' ' }], [{ memberId: 3.14 }],
-    [{ nickname: {} }], [{ nickname: credential }],
+    [{ nickname: undefined }], [{ nickname: 5 }], [{ nickname: {} }], [{ nickname: credential }],
   ]) {
     calls = []
     sendTelegram = () => reply({ ...sampleLogin, ...fields })
@@ -259,6 +259,16 @@ test('email failures distinguish invalid codes, bad email and rate limits', asyn
   assert.deepEqual(await session.sendEmailCode('a@example.invalid'), { status: 'rateLimited' })
   sendEmailCode = () => reply(null, 40131)
   assert.deepEqual(await session.sendEmailCode('a@example.invalid'), { status: 'unavailable' })
+  // Bean validation answers a malformed address with HTTP 400 before any business code applies.
+  sendEmailCode = () => Response.json({ code: 400, message: 'synthetic response', data: { email: 'x' } }, { status: 400 })
+  assert.deepEqual(await session.sendEmailCode('bad'), { status: 'badEmail' })
+  sendEmailCode = () => Response.json({ code: 500, message: 'synthetic response', data: null }, { status: 500 })
+  assert.deepEqual(await session.sendEmailCode('a@example.invalid'), { status: 'error' })
+  sendEmailLogin = () => reply(null, 40110)
+  assert.equal((await session.loginEmail('a@example.invalid', '000000')).status, 'disabled')
+  // Only the code endpoint has a field that a user can correct.
+  sendEmailLogin = () => Response.json({ code: 400, message: 'synthetic response', data: null }, { status: 400 })
+  assert.equal((await session.loginEmail('a@example.invalid', '000000')).status, 'error')
 })
 
 test('TON login requests a configured challenge and posts the binding with the network', async () => {
@@ -284,8 +294,40 @@ test('TON challenge rejects missing configuration, bad payloads and expired chal
   assert.equal((await setup().requestTonChallenge()).status, 'incomplete')
   sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec - 1 })
   assert.equal((await setup().requestTonChallenge()).status, 'expired')
+  // Before a wallet is connected 40108 means that the server runs on another network.
   sendTonChallenge = () => reply({ payload: 'synthetic-nonce', expiresAt: nowSec + 900 }, 40108)
-  assert.equal((await setup().requestTonChallenge()).status, 'challengeInvalid')
+  assert.equal((await setup().requestTonChallenge()).status, 'unavailable')
+})
+
+test('TON login failures map each documented code', async () => {
+  for (const [code, expected] of [
+    [40104, 'unavailable'], [40105, 'invalidProof'], [40106, 'badAddress'], [40107, 'domainRejected'],
+    [40108, 'challengeInvalid'], [40110, 'disabled'], [42901, 'rateLimited'], [99, 'error'],
+  ]) {
+    sendTonLogin = () => reply(sampleLogin, code)
+    const session = setup()
+    assert.equal((await session.loginTon(binding)).status, expected)
+    assert.equal(localStore.getItem('peak.member'), null)
+  }
+})
+
+test('a TON member without a nickname logs in, survives a reload and passes /api/me', async () => {
+  sendTonLogin = () => reply({ ...sampleLogin, nickname: null })
+  const first = setup()
+  const ready = { status: 'ready', nickname: '', expiresAt: now + 90_000 }
+  assert.equal((await first.loginTon(binding)).status, 'ready')
+  assert.deepEqual(first.current(), ready)
+  first.unmount()
+
+  sendMe = () => reply({ memberId: 100000, nickname: null, avatar: null, token: null, expiresAt: 0 })
+  const second = setup()
+  assert.deepEqual(second.current(), ready)
+  await settle()
+  checkRequest(calls.at(-1), '/api/me', 'GET')
+  assert.deepEqual(second.current(), ready)
+  assert.equal(JSON.parse(localStore.getItem('peak.member')).nickname, '')
+  assert.equal(await second.logout(), 'ok')
+  assert.equal(localStore.getItem('peak.member'), null)
 })
 
 test('logout uses the Bearer token and clears local state on success or unauthorized', async () => {
@@ -411,5 +453,9 @@ test('ping is isolated, anonymous and requires a successful string response', as
   checkRequest(calls.at(-1), '/api/ping', 'GET')
   sendPing = () => reply(null, 99)
   assert.equal(await ping(contract, signal), 'error')
+  for (const data of [null, 'other', { status: 'ok' }]) {
+    sendPing = () => reply(data)
+    assert.equal(await ping(contract, signal), 'error', JSON.stringify(data))
+  }
   assert.equal(session.states.length, 1)
 })

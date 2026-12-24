@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Pair, Phone, SidePill } from '../ui/chrome.tsx'
+import { Pair, Phone, Sheet, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { ChartKind, ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
@@ -199,16 +199,10 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
   closesIn: string
   onClose: () => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const amountRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>('amount')
   const [amount, setAmount] = useState('100')
-
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
-  }, [])
 
   // 返回修改时直接聚焦金额，确认和等待步骤从标题开始。
   useEffect(() => {
@@ -216,29 +210,13 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
     else titleRef.current?.focus()
   }, [step])
 
-  function closeSheet() {
-    ref.current?.close()
-    onClose()
-  }
-
   const cents = toCents(amount)
   const valid = cents != null && cents > 0n
   const amountText = cents == null ? '' : formatCents(cents)
   const short = amount.replace(/\.$/, '')
 
   return (
-    <dialog
-      ref={ref}
-      className={`sheet sheet-${step}`}
-      aria-labelledby="sheet-title"
-      onCancel={(event) => {
-        event.preventDefault()
-        if (step !== 'wallet') closeSheet()
-      }}
-      onClick={(event) => {
-        if (event.target === ref.current && step !== 'wallet') closeSheet()
-      }}
-    >
+    <Sheet titleId="sheet-title" className={`sheet-${step}`} isLocked={step === 'wallet'} onClose={onClose}>
       <div className="sheet-body">
         <span className="sheet-handle" />
         {step === 'amount' && (
@@ -374,14 +352,14 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
               <p className="fine">示例流程：不会唤起钱包，也不会发起交易。</p>
             </div>
             <div className="sheet-dock">
-              <button type="button" className="primary soft" onClick={closeSheet}>
+              <button type="button" className="primary soft" onClick={onClose}>
                 返回行情
               </button>
             </div>
           </>
         )}
       </div>
-    </dialog>
+    </Sheet>
   )
 }
 

@@ -29,7 +29,7 @@ function readStoredMember(contract: ApiConfig): StoredMember | null {
     const { origin, token, nickname, expiresAt } = value as Record<string, unknown>
     if (origin !== contract.origin) return null
     if (typeof token !== 'string' || !token || /[^\x21-\x7e]/.test(token)) return null
-    if (typeof nickname !== 'string' || !nickname.trim() || nickname.includes(token)) return null
+    if (typeof nickname !== 'string' || nickname.includes(token)) return null
     if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null
     return { origin, token, nickname: nickname.trim(), expiresAt }
   } catch {
@@ -59,7 +59,7 @@ function clearStoredMember() {
 
 export type MemberStatus =
   | 'signedOut' | 'loading' | 'expired' | 'unauthorized' | 'incomplete' | 'launchRejected'
-  | 'unavailable' | 'invalidCode' | 'badEmail' | 'rateLimited' | 'invalidProof' | 'badAddress'
+  | 'unavailable' | 'invalidCode' | 'badEmail' | 'disabled' | 'rateLimited' | 'invalidProof' | 'badAddress'
   | 'domainRejected' | 'challengeInvalid' | 'unknown' | 'error' | 'missingLaunch' | 'outside' | 'unconfirmed'
 
 export type MemberState =

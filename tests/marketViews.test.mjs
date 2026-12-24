@@ -24,6 +24,15 @@ const hooks = registerHooks({
       assert.equal(stepped.split('testSheet').length, 3)
       return { ...loaded, source: stepped }
     }
+    if (url.endsWith('/src/network.ts')) {
+      // Node has no VITE_TON_NETWORK and no wallet: tests set both, and the real network check still decides.
+      const loaded = next(url, context)
+      const source = String(loaded.source)
+      const state = 'getWalletNetworkState(targetNetwork, wallet && { chain: wallet.account.chain, address }, rejected)'
+      assert.equal(source.split(state).length, 2)
+      return { ...loaded, source: source.replace(state,
+        'getWalletNetworkState(globalThis.testWallet?.target ?? targetNetwork, globalThis.testWallet ?? null, rejected)') }
+    }
     if (!url.endsWith('/src/useMarket.ts')) return next(url, context)
     return { shortCircuit: true, format: 'module', source: `
       export const usePairs = () => globalThis.testMarket.pairs
@@ -40,9 +49,13 @@ after(() => {
   delete globalThis.document
   delete globalThis.testMarket
   delete globalThis.testSheet
+  delete globalThis.testWallet
+  delete globalThis.peakVersionLabel
 })
+globalThis.peakVersionLabel = 'offline'
 const { NavContext } = await import('../src/nav.tsx')
 const { MarketScreen } = await import('../src/screens/MarketScreen.tsx')
+const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { PairsScreen } = await import('../src/screens/PairsScreen.tsx')
 const { RoundScreen } = await import('../src/screens/RoundScreen.tsx')
 
@@ -111,6 +124,39 @@ test('the asset card shows unknown wallet values and the five original rows open
   // Rows without quotes are static, as on the pair list.
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
   assert.deepEqual(click(byClass('link')), [{ kind: 'pairs' }])
+})
+
+test('the testnet tag shows on the address chips and the asset card, and never on mainnet', () => {
+  const address = 'sample-wallet-address'
+  const tag = (network, label) => `<span class="network-tag ${network}">${label}</span>`
+  const chip = (network, label) => new RegExp(`class="address-chip" aria-label="[^"]*${address}，TON ${label}">.*?samp…ress${tag(network, label)}`)
+  const cardTag = `<span class="summit-network">${tag('testnet', '测试网')}</span>`
+  const show = (target, chain) => {
+    globalThis.testWallet = { target, chain, address }
+    try {
+      return [render(MarketScreen), render(MeScreen, { onLogout: async () => 'ok' })]
+    } finally {
+      delete globalThis.testWallet
+    }
+  }
+
+  const [testHome, testProfile] = show('testnet', '-3')
+  assert.match(testHome, chip('testnet', '测试网'))
+  assert.match(testProfile, chip('testnet', '测试网'))
+  assert.ok(testHome.includes(cardTag))
+
+  // Mainnet keeps its own label on the chips; the card has no tag.
+  const [mainHome, mainProfile] = show('mainnet', '-239')
+  for (const html of [mainHome, mainProfile]) {
+    assert.match(html, chip('mainnet', '主网'))
+    assert.ok(!html.includes('测试网'))
+  }
+  assert.ok(!mainHome.includes('summit-network'))
+
+  // A wallet on the other network, or no wallet, shows neither an address nor a tag.
+  for (const [home, profile] of [show('mainnet', '-3'), show('testnet', '-239'), [render(MarketScreen), render(MeScreen, { onLogout: async () => 'ok' })]]) {
+    for (const html of [home, profile]) assert.ok(!html.includes('network-tag') && !html.includes(address))
+  }
 })
 
 test('without data both lists keep the original rows and add no status, retry or sample value', () => {

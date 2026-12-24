@@ -1,11 +1,10 @@
+import type { ReactNode } from 'react'
 import { assets } from '../ui/assets.ts'
-import { Lockup, Phone } from '../ui/chrome.tsx'
+import { Phone } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
 
-const startLabel = '立即开始'
-
-/** 未接入会员接口时的欢迎页，按下立即开始直接进入静态示例页面。 */
-export function LoginScreen({ onStart }: { onStart: () => void }) {
+/** 登录页外壳（Figma 175:6957）：插画、竖排标志和协议说明，中间放登录方式。 */
+export function LoginFrame({ children }: { children: ReactNode }) {
   return (
     <Phone>
       <main className="login">
@@ -13,21 +12,28 @@ export function LoginScreen({ onStart }: { onStart: () => void }) {
           <Icon src={assets.loginVisual} size={390} />
           <Icon className="login-coin" src={assets.logoMark} size={176} height={105.236} />
         </div>
-        <Lockup />
-        <h1>欢迎来到 Peak</h1>
-        <button
-          type="button"
-          className="primary brand"
-          aria-describedby="login-terms"
-          onClick={onStart}
-        >
-          {startLabel}
-        </button>
+        <h1 className="login-logo">
+          <span className="sr-only">登录 Peak</span>
+          <Icon src={assets.logoMark} size={95.707} height={57.227} />
+          <Icon src={assets.logoWord} size={150.222} height={45.333} />
+        </h1>
+        {children}
         {/* 两份协议的地址尚未确认，先按设计显示样式，不做成链接。 */}
         <p className="login-terms" id="login-terms">
           继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
         </p>
       </main>
     </Phone>
+  )
+}
+
+/** 未接入会员接口时没有可用的登录方式，按下立即开始直接进入静态示例页面。 */
+export function LoginScreen({ onStart }: { onStart: () => void }) {
+  return (
+    <LoginFrame>
+      <button type="button" className="primary brand" aria-describedby="login-terms" onClick={onStart}>
+        立即开始
+      </button>
+    </LoginFrame>
   )
 }

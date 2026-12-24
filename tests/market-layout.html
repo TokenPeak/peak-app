@@ -18,7 +18,7 @@
   import { targetNetwork, toChain } from '../src/network.ts'
   import { tabNames, pageNames, orderIds, roundPhases } from '../src/routes.ts'
   import { LoginScreen } from '../src/screens/LoginScreen.tsx'
-  import { MemberLoginScreen } from '../src/screens/MemberLoginScreen.tsx'
+  import { MemberAuthScreen } from '../src/screens/MemberAuthScreen.tsx'
   import { MeScreen } from '../src/screens/MeScreen.tsx'
   import { makeMemberSession } from '../src/memberSession.ts'
   import base from '../src/index.css?inline'
@@ -74,7 +74,7 @@
     const offline = {
       wallet: targetNetwork && { account: { address: '0:' + '0'.repeat(64), chain: toChain(targetNetwork) } },
       connectionRestored: Promise.resolve(true), modal: { state: { status: 'closed' } },
-      onStatusChange: () => () => {}, onModalStateChange: () => () => {},
+      onStatusChange: () => () => {}, onModalStateChange: () => () => {}, setConnectRequestParameters() {},
     }
     const find = selector => doc.querySelector(selector)
     const click = selector => flushSync(() => find(selector).click())
@@ -114,7 +114,8 @@
         if (tabNames.includes(name) || name === 'settings') checkBox('.tabs', 20)
         if (find('.phone-body > .card')) checkBox('.phone-body > .card', 16)
         if (name === 'pairs') checkBox('.search', 16)
-        if (find('.action-dock, .login')) checkBox('.action-dock .primary, .login .primary', 16)
+        if (find('.action-dock, .login > .primary')) checkBox('.action-dock .primary, .login > .primary', 16)
+        if (find('.login-actions')) checkBox('.login-actions', 24)
         if (find('.progress')) checkBox('.progress', 16)
         if (find('.direction-dock')) {
           const up = find('.direction-dock .up').getBoundingClientRect()
@@ -212,10 +213,8 @@
     const guestSession = makeMemberSession(null)
     const memberScreens = [
       h(LoginScreen, { onStart() {} }),
-      h(MemberLoginScreen, {
-        status: 'signedOut', session: guestSession, config: null, onStart() {}, onAuthenticated() {},
-      }),
-      h(MeScreen, {}),
+      h(MemberAuthScreen, { status: 'signedOut', session: guestSession, config: null }),
+      h(MeScreen, { onLogout: async () => 'ok' }),
     ]
     for (const screen of memberScreens) {
       flushSync(() => root.render(h(NavProvider, null, h(TonConnectUIContext, { value: offline }, screen))))

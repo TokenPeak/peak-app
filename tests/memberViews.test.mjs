@@ -24,7 +24,6 @@ const { NavContext } = await import('../src/nav.tsx')
 const { NavProvider } = await import('../src/NavProvider.tsx')
 const { MemberShell } = await import('../src/App.tsx')
 const { LoginScreen } = await import('../src/screens/LoginScreen.tsx')
-const { MemberLoginScreen } = await import('../src/screens/MemberLoginScreen.tsx')
 const { MemberAuthScreen } = await import('../src/screens/MemberAuthScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { makeMemberSession } = await import('../src/memberSession.ts')
@@ -87,54 +86,20 @@ test('without member data the welcome page enters the sample app without a Teleg
   assert.deepEqual(events, ['start'])
 })
 
-test('a configured member service offers Email, Telegram and TON login entries, not wallet binding', () => {
+test('a configured member service offers Email, Telegram and TON logins, not guest browsing or wallet binding', () => {
   for (const hash of ['', '#/market', '#/me', '#/connect']) {
     globalThis.window = { location: new URL(origin + '/' + hash) }
     try {
       const html = render(MemberShell, { config }, (tree) => createElement(NavProvider, null, tree))
-      assert.ok(html.includes('欢迎来到 Peak'))
-      assert.ok(html.includes('立即开始'))
-      for (const label of ['电子邮箱', 'Telegram', 'TON Connect']) {
-        const button = buttons.find(({ children }) => buttonText(children) === label)
-        assert.ok(button && !button.disabled, label)
-      }
-      assert.ok(!html.includes('获取验证码'))
-      assert.ok(!html.includes('——使用你喜欢的登录方式'))
+      assert.ok(html.includes('placeholder="请输入电子邮箱"'))
+      const labels = buttons.map(({ children, 'aria-label': name }) => name ?? buttonText(children))
+      assert.deepEqual(labels, ['发送验证码', '使用 Telegram 登录', '使用 TON Connect 登录'])
+      assert.ok(buttons.every(({ disabled }) => !disabled))
+      assert.ok(!html.includes('立即开始'))
       assert.ok(!html.includes('绑定钱包') && !html.includes('收款钱包') && !html.includes('付款钱包'))
     } finally {
       delete globalThis.window
     }
-  }
-})
-
-test('the welcome login order follows Telegram and wallet browsers', () => {
-  const props = { status: 'signedOut', session: noopSession, config, onStart() {}, onAuthenticated() {} }
-  try {
-    globalThis.window = {
-      location: new URL(origin),
-      Telegram: { WebApp: { platform: 'ios', isVersionAtLeast: () => true, initData: '' } },
-    }
-    const telegramFirst = render(MemberLoginScreen, props)
-    assert.ok(telegramFirst.indexOf('>Telegram<') < telegramFirst.indexOf('>TON Connect<'))
-    globalThis.window = {
-      location: new URL(origin),
-      TonConnectWallet: { tonconnect: { isWalletBrowser: true } },
-    }
-    const tonFirst = render(MemberLoginScreen, props)
-    assert.ok(tonFirst.indexOf('>TON Connect<') < tonFirst.indexOf('>Telegram<'))
-  } finally {
-    delete globalThis.window
-  }
-})
-
-test('a guest on a member page can enter the market from the welcome page', () => {
-  globalThis.window = { location: new URL(origin + '/#/me') }
-  try {
-    render(MemberShell, { config }, (tree) => createElement(NavContext.Provider, { value: navigation }, tree))
-    click('立即开始')
-    assert.deepEqual(events, ['market'])
-  } finally {
-    delete globalThis.window
   }
 })
 
@@ -158,10 +123,7 @@ test('Telegram login in a member build waits for the button and sends the launch
   assert.equal(requests.length, 0)
   const session = makeMemberSession(config)
   t.after(() => session.dispose())
-  render(MemberAuthScreen, {
-    status: 'signedOut', session, config, method: 'telegram',
-    onMethodChange() {}, onBack() {}, onAuthenticated() {},
-  })
+  render(MemberAuthScreen, { status: 'signedOut', session, config })
   click('使用 Telegram 登录')
   await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(requests.length, 1)
@@ -169,7 +131,7 @@ test('Telegram login in a member build waits for the button and sends the launch
   assert.equal(await requests[0].text(), JSON.stringify({ initData: 'synthetic%2Bdata=one' }))
 })
 
-test('a successful login calls the authenticated callback', async (t) => {
+test('a successful login makes the member session ready', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({
     code: 0,
     message: 'synthetic response',
@@ -190,13 +152,10 @@ test('a successful login calls the authenticated callback', async (t) => {
   t.after(() => { delete globalThis.window })
   const session = makeMemberSession(config)
   t.after(() => session.dispose())
-  render(MemberAuthScreen, {
-    status: 'signedOut', session, config, method: 'telegram',
-    onMethodChange() {}, onBack() {}, onAuthenticated: () => events.push('market'),
-  })
+  render(MemberAuthScreen, { status: 'signedOut', session, config })
   click('使用 Telegram 登录')
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.deepEqual(events, ['market'])
+  assert.equal(session.getState().status, 'ready')
 })
 
 test('member login statuses are explained without exposing server responses', () => {
@@ -208,6 +167,8 @@ test('member login statuses are explained without exposing server responses', ()
     unauthorized: '登录已失效，请重新登录',
     incomplete: '无法确认登录结果，请重试',
     unavailable: '登录服务暂不可用，请稍后重试',
+    domainRejected: '登录服务暂不可用，请稍后重试',
+    disabled: '账号已停用，无法登录',
     invalidCode: '验证码错误或已失效，请重新获取',
     badEmail: '邮箱格式不正确',
     rateLimited: '操作过于频繁，请稍后再试',
@@ -216,12 +177,10 @@ test('member login statuses are explained without exposing server responses', ()
     error: '登录失败，请重试',
   }
   for (const [status, notice] of Object.entries(notices)) {
-    const html = render(MemberLoginScreen, { status, session: noopSession, config, onStart() {}, onAuthenticated() {} })
+    const html = render(MemberAuthScreen, { status, session: noopSession, config })
     assert.ok(html.includes(notice), status)
     assert.ok(!html.includes('synthetic response'))
   }
-  const loading = render(MemberLoginScreen, { status: 'loading', session: noopSession, config, onStart() {}, onAuthenticated() {} })
-  assert.ok(loading.includes('正在登录…'))
 })
 
 test('TON login starts a challenge, prepares the proof and opens the wallet modal', async () => {
@@ -244,10 +203,7 @@ test('TON login starts a challenge, prepares the proof and opens the wallet moda
   }
   render(
     MemberAuthScreen,
-    {
-      status: 'signedOut', session, config, method: 'ton',
-      onMethodChange() {}, onBack() {}, onAuthenticated() {},
-    },
+    { status: 'signedOut', session, config },
     (tree) => createElement(TonConnectUIContext.Provider, { value: ui }, tree),
   )
   click('使用 TON Connect 登录')
@@ -266,14 +222,21 @@ test('profile shows a verified member and logout, or a guest prompt without samp
   )
   assert.ok(html.includes('&lt;昵称&gt;'))
   assert.ok(html.includes('检查服务连接'))
-  assert.ok(html.includes('退出登录'))
+  assert.ok(buttons.some(({ 'aria-label': name }) => name === '退出登录'))
   assert.ok(!html.includes(member))
+  // A TON member has no nickname yet: the profile falls back to the default name.
+  const unnamed = render(
+    MeScreen, { member: { nickname: '' }, onLogout: async () => 'ok' },
+    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
+  )
+  assert.match(unnamed, /<h1><span class="sr-only">我的设置，<\/span>昵称<\/h1>/)
+  assert.ok(unnamed.includes('检查服务连接'))
   const guest = render(
-    MeScreen, {},
+    MeScreen, { onLogout: async () => 'ok' },
     (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
   )
   assert.ok(guest.includes('连接钱包'))
-  assert.ok(!guest.includes('检查服务连接') && !guest.includes('退出登录'))
+  assert.ok(!guest.includes('检查服务连接'))
   assert.doesNotMatch(guest, /示例钱包|钱包地址|UQ|EQ/)
 })
 
@@ -286,5 +249,5 @@ test('profile dispatches navigation and keeps a failed logout visible for retry'
   assert.equal(events.at(-1), 'orders')
   await click('退出登录')
   await new Promise((resolve) => setTimeout(resolve, 0))
-  assert.ok(buttons.find(({ children }) => buttonText(children).includes('退出登录')))
+  click('退出登录')
 })
