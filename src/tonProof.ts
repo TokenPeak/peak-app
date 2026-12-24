@@ -17,6 +17,8 @@ type Result =
   | { status: 'valid'; binding: TonLoginBinding }
   | { status: 'wrongNetwork' | 'invalidProof' | 'expiredProof' }
 
+const clockSkewSeconds = 60
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -57,10 +59,11 @@ export function getTonLogin(wallet: unknown, expected: Expected, now: number): R
   const lengthBytes = new TextEncoder().encode(expected.domain).length
   if (domain.lengthBytes !== lengthBytes) return { status: 'invalidProof' }
 
-  // 钱包时间精确到秒，挑战和本地时钟使用毫秒。
+  // 钱包时间精确到秒，挑战和本地时钟使用毫秒。钱包可能在另一台设备上，时钟相差 60 秒以内都接受，与服务端相同。
   if (![now, challenge.issuedAt, challenge.expiresAt].every(Number.isSafeInteger)
     || now < challenge.issuedAt || now >= challenge.expiresAt
-    || timestamp < Math.floor(challenge.issuedAt / 1000) || timestamp > Math.floor(now / 1000)) {
+    || timestamp < Math.floor(challenge.issuedAt / 1000) - clockSkewSeconds
+    || timestamp > Math.floor(now / 1000) + clockSkewSeconds) {
     return { status: 'expiredProof' }
   }
   return {

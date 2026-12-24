@@ -91,14 +91,14 @@ export function useRoundMarket(chosen: { code: string; base: string; quote: stri
   const pairs = usePairs(isEnabled && !chosen)
   const selected = chosen ?? (pairs.result?.status === 'ready' ? pairs.result.data[0] : undefined)
   const code = selected?.code
-  const [seconds, setSeconds] = useState(emptyRound.seconds)
+  const [range, setRange] = useState(emptyRound.range)
   const feed = useMemo(() => (isEnabled && code && marketOrigin ? makeRoundFeed(
     (signal) => loadPair(marketOrigin, code, signal),
     (window, signal) => loadCandles(marketOrigin, code, window, signal),
   ) : null), [isEnabled, code])
   const state = useSyncExternalStore(feed?.subscribe ?? stayIdle, feed?.getState ?? getEmptyRound)
-  useEffect(() => feed?.setRange(seconds), [feed, seconds])
-  return { selected, data: state.pair, candles: state.candles, shown: state.shown, status: state.status, seconds, setSeconds }
+  useEffect(() => feed?.setRange(range), [feed, range])
+  return { selected, data: state.pair, candles: state.candles, shown: state.shown, status: state.status, range, setRange }
 }
 
 export type RoundMarket = ReturnType<typeof useRoundMarket>

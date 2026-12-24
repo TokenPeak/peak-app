@@ -1405,6 +1405,8 @@ button.market-row:active,
   /* 网格线、目标价虚线和行情图的绘图区同宽，最新的点落在网格线末端，价格刻度在其后 7 个单位处左对齐（设计稿 302）。
      刻度比刻度栏宽时（--label-width，行情图由 RoundChart 测量）网格线相应缩短，刻度不超出图表右边。 */
   --grid-width: min(291 * var(--chart-unit), 100% - 11 * var(--chart-unit) - var(--label-width, 0px));
+  /* 价格刻度、目标价标签和最新价标签的文字都从这里开始，左对齐；标签的底色向左右各伸出 6px。 */
+  --label-left: calc(11 * var(--chart-unit) + var(--grid-width));
   position: relative;
   height: 210px;
   margin-top: 15px;
@@ -1423,9 +1425,8 @@ button.market-row:active,
 .chart-y {
   left: 0;
   right: 0;
-  padding-left: calc(11 * var(--chart-unit) + var(--grid-width));
-  /* --label-opacity：行情图被目标价标签挡住的价格文字淡出，网格线不受影响。 */
-  color: color-mix(in srgb, var(--hint) calc(var(--label-opacity, 1) * 100%), transparent);
+  padding-left: var(--label-left);
+  color: var(--hint);
   font: 400 12px/16px var(--manrope);
   white-space: nowrap;
 }
@@ -1436,13 +1437,18 @@ button.market-row:active,
 .chart-y:nth-child(4) { top: 115.9px; }
 .chart-y:nth-child(5) { top: 152.2px; }
 
+/* 横线都是 3px 一段的虚线（设计稿 Peak / Candlestick chart）。 */
 .chart-y i {
+  --dash: var(--line);
   position: absolute;
   top: 8px;
   left: calc(4 * var(--chart-unit));
   width: var(--grid-width);
   height: 1px;
-  background: var(--line);
+}
+
+:is(.chart-y i, .chart.candles .chart-target, .candle-level) {
+  background: repeating-linear-gradient(to right, var(--dash) 0 1.5px, transparent 1.5px 4.5px, var(--dash) 4.5px 6px);
 }
 
 .chart-full { inset: 0; width: 100%; }
@@ -1559,18 +1565,17 @@ button.market-row:active,
 
 .chart-tag {
   top: 130px;
-  left: calc(4 * var(--chart-unit) + var(--grid-width));
-  right: 0;
+  left: calc(var(--label-left) - 6px);
   height: 24px;
-  display: grid;
-  place-items: center;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--soft);
   font-size: 13px;
-  line-height: 19px;
+  line-height: 24px;
+  white-space: nowrap;
 }
 
-/* 行情图的目标价标签居中压在目标价虚线上，纵向位置由 RoundChart 逐帧给出。 */
+/* 行情图的目标价标签与目标价虚线同高，盖在价格刻度上，纵向位置由 RoundChart 逐帧给出。 */
 .chart.live .chart-tag {
   top: 3px;
   border-radius: 6px;
@@ -1631,30 +1636,10 @@ button.market-row:active,
   animation: fade-in 200ms ease-out;
 }
 
-/* Peak / Candlestick chart `111:2822`：350 × 210，绘图区 161.6px 高。网格线、目标价线和检视横线都是 3px 一段的虚线，
-   价格刻度 11px、右对齐到图表右边。刻度栏的宽度按最宽的刻度或最新价文字计算：最新价标签比文字宽 12px，在网格线后 2 个单位。 */
-.chart.candles {
-  --grid-width: min(290 * var(--chart-unit), 100% - 6 * var(--chart-unit) - 12px - var(--label-width, 0px));
-  height: 210px;
-}
+/* Peak / Candlestick chart `111:2822`：高度、网格和价格刻度的位置与趋势图相同，刻度文字 11px。最新价标签右边留出 6px。 */
+.chart.candles { --grid-width: min(291 * var(--chart-unit), 100% - 11 * var(--chart-unit) - 6px - var(--label-width, 0px)); }
 
-.chart.candles .chart-y {
-  padding-left: 0;
-  text-align: right;
-  font-size: 11px;
-}
-
-.chart.candles :is(.chart-y i, .chart-target, .candle-level) {
-  background: repeating-linear-gradient(to right, var(--dash) 0 1.5px, transparent 1.5px 4.5px, var(--dash) 4.5px 6px);
-}
-
-.chart.candles .chart-y i { --dash: var(--line); }
-
-/* 没有数据时的空网格与蜡烛图同样间隔 40.4px。 */
-.chart.candles .chart-y:not(.chart-tick):nth-child(2) { top: 47.4px; }
-.chart.candles .chart-y:not(.chart-tick):nth-child(3) { top: 87.8px; }
-.chart.candles .chart-y:not(.chart-tick):nth-child(4) { top: 128.2px; }
-.chart.candles .chart-y:not(.chart-tick):nth-child(5) { top: 168.6px; }
+.chart.candles :is(.chart-y, .chart-time) { font-size: 11px; }
 
 .chart.candles .chart-target {
   --dash: var(--chart-target);
@@ -1662,23 +1647,14 @@ button.market-row:active,
   height: 1px;
 }
 
-.chart.candles .chart-plot { height: 161.6px; }
-
-/* 目标价标签 `111:2795`：16px 高，在网格线后 4 个单位。 */
+/* 目标价标签 `111:2795`：16px 高。 */
 .chart.candles .chart-tag {
   top: 7px;
-  left: calc(8 * var(--chart-unit) + var(--grid-width));
   height: 16px;
   border-radius: 5px;
   color: var(--secondary);
   font-size: 10px;
   line-height: 16px;
-}
-
-.chart.candles :is(.chart-x, .chart-time) {
-  top: 188px;
-  font-size: 11px;
-  line-height: 17px;
 }
 
 /* 最新价 `111:2797`、`111:2798`：最新一根蜡烛的颜色，横线 38% 不透明；纵向位置由 RoundChart 逐帧给出。 */
@@ -1693,11 +1669,9 @@ button.market-row:active,
 
 .chart-price-tag {
   top: 5.5px;
-  left: calc(6 * var(--chart-unit) + var(--grid-width));
-  right: 0;
+  left: calc(var(--label-left) - 6px);
   height: 19px;
-  display: grid;
-  place-items: center;
+  padding: 0 6px;
   border-radius: 5px;
   background: var(--wash);
   color: var(--up);
@@ -1772,7 +1746,7 @@ button.market-row:active,
 }
 
 .chart-time-tag {
-  top: 185px;
+  top: 165px;
   width: 52px;
   height: 20px;
   display: grid;
@@ -1783,15 +1757,13 @@ button.market-row:active,
   font: 500 10px/20px var(--manrope);
 }
 
-/* 浮层 181 × 116 盖在绘图区上，不接收指针，否则指针移到浮层上会离开绘图区。时间一行，其下开盘、收盘、最高、最低，
-   价格右对齐；收盘一行的右侧为这一根的涨跌幅。 */
+/* 浮层盖在绘图区上，不接收指针，否则指针移到浮层上会离开绘图区。时间一行，其下开盘、收盘、最高、最低，价格右对齐。 */
 .chart-tooltip {
   top: 21px;
   left: calc(11 * var(--chart-unit));
-  width: 181px;
-  height: 116px;
+  min-width: 128px;
   box-sizing: border-box;
-  padding: 5px 10px 0 8px;
+  padding: 8px 10px;
   border: 1px solid var(--tooltip-border);
   border-radius: 12px;
   background: var(--tooltip-background);
@@ -1817,7 +1789,7 @@ button.market-row:active,
 
 .chart-tooltip dl > div {
   display: grid;
-  grid-template-columns: 38px 1fr 53px;
+  grid-template-columns: 38px 1fr;
 }
 
 .chart-tooltip dd {
@@ -1826,11 +1798,6 @@ button.market-row:active,
   color: var(--tooltip-value);
   font: 500 11px/17px var(--manrope);
 }
-
-.chart-tooltip .tooltip-change { font-size: 10px; }
-
-.tooltip-change.up { color: var(--mint); }
-.tooltip-change.down { color: var(--rose); }
 
 /* Peak / Chart time filter `78:1672`：36px 高。时间范围平分 294px 宽的轨道，选中项为 52 × 28 的胶囊；
    右侧 36px 圆形按钮切换图表类型，图标为切换后的类型。 */
@@ -1859,6 +1826,7 @@ button.market-row:active,
   flex: 1 1 0;
   display: grid;
   place-items: center;
+  white-space: nowrap;
   color: inherit;
   font: inherit;
 }
@@ -1868,6 +1836,24 @@ button.market-row:active,
   position: absolute;
   inset: -11.5px 0;
 }
+
+/* 蜡烛图有 7 个周期，每项 52px，放不下时左右滑动，右侧露出半项。滑动区域会裁掉溢出的部分，因此上下各加 4px、
+   高 44px 作点击区域，底色仍为 36px 高。 */
+.ranges-track.scroll {
+  inset-block: -4px;
+  padding: 4px 0;
+  border-radius: 22px;
+  background-clip: content-box;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.ranges-track.scroll::-webkit-scrollbar { display: none; }
+
+.ranges-track.scroll > * { flex: 1 0 52px; }
+
+.ranges-track.scroll button::after { inset: -7.5px 0; }
 
 /* 选中胶囊以文字居中，各项窄于 52px 时左右各最多超出 2px。 */
 .ranges-track > *::before {

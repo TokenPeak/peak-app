@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
@@ -24,6 +24,7 @@ import { PairsScreen } from './screens/PairsScreen.tsx'
 import { RoundScreen } from './screens/RoundScreen.tsx'
 import { RulesScreen } from './screens/RulesScreen.tsx'
 import { Toast } from './ui/chrome.tsx'
+import { useWalletPrompt } from './walletPrompt.ts'
 import './ui/peak.css'
 
 /** 有会员时显示真实资料，否则显示静态示例。钱包在登录后不绑定，需要时再提示连接。 */
@@ -58,22 +59,27 @@ function Page({ member, onLogout }: {
   }
 }
 
-/** 接入会员接口后，未登录时只显示登录页，登录成功后进入市场首页。 */
+/** 接入会员接口后，未登录时只显示登录页。登录成功后进入市场首页；用邮箱或 Telegram 登录的，再弹出与下单前相同的钱包提示，可以取消。 */
 export function MemberShell({ config }: { config: ApiConfig | null }) {
   const [session] = useState(() => makeMemberSession(config))
   const [member, setMember] = useState(() => session.getState())
   const { screen, tab } = useNav()
-  const tabRef = useRef(tab)
-
-  useEffect(() => {
-    tabRef.current = tab
-  }, [tab])
+  const openHome = useEffectEvent(() => tab('market'))
+  const promptWallet = useWalletPrompt()
+  const askForWallet = useEffectEvent(() => void promptWallet(() => {}))
 
   useEffect(() => session.mount(setMember), [session])
 
+  const isReady = member.status === 'ready'
+  const needsWallet = member.status === 'ready' && member.needsWallet
   useEffect(() => {
-    if (member.status === 'ready') tabRef.current('market')
-  }, [member.status])
+    if (!isReady) return
+    openHome()
+    if (!needsWallet) return
+    // 等首页进入动效（200ms）结束再弹：普通浏览器的 confirm 会停住页面，太早弹出时背后还是登录页。
+    const timer = setTimeout(askForWallet, 300)
+    return () => clearTimeout(timer)
+  }, [isReady, needsWallet])
 
   if (member.status !== 'ready') return <MemberAuthScreen status={member.status} session={session} config={config} />
   return <Page key={screenId(screen)} member={{ nickname: member.nickname }} onLogout={session.logout} />

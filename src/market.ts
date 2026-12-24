@@ -66,15 +66,21 @@ export function groupCandles(candles: Candle[], seconds: number, from: number): 
   let index = candles.length
   while (index > 0 && candles[index - 1].time >= start) index--
   const groups: Candle[] = []
-  for (const candle of candles.slice(index)) {
+  // 每秒重算一次，最多 48 小时的秒级 K 线，因此记住当前最高、最低价的数值，不重复解析。
+  let [high, low] = [0, 0]
+  for (; index < candles.length; index++) {
+    const candle = candles[index]
     const time = Math.floor(candle.time / seconds) * seconds
     const group = groups.at(-1)
-    if (group?.time !== time) groups.push({ ...candle, time })
-    else {
-      group.close = candle.close
-      if (Number(candle.high) > Number(group.high)) group.high = candle.high
-      if (Number(candle.low) < Number(group.low)) group.low = candle.low
+    const [candleHigh, candleLow] = [Number(candle.high), Number(candle.low)]
+    if (group?.time !== time) {
+      groups.push({ ...candle, time });
+      [high, low] = [candleHigh, candleLow]
+      continue
     }
+    group.close = candle.close
+    if (candleHigh > high) [group.high, high] = [candle.high, candleHigh]
+    if (candleLow < low) [group.low, low] = [candle.low, candleLow]
   }
   return groups
 }
@@ -200,15 +206,42 @@ export function formatDelta(value: string | null | undefined) {
   return `${sign}$${formatPrice(value.replace('-', ''))}`
 }
 
-/** 本轮走势可选的展示窗口；tickSeconds 为横轴时间刻度的间隔。 */
-export const chartRanges = [
+/** 图表横轴的长度和时间刻度的间隔；barSeconds 只有蜡烛图有，为一根蜡烛的时长。 */
+export type ChartRange = { label: string; seconds: number; tickSeconds: number; barSeconds?: number }
+
+/** 趋势图可选的展示窗口。 */
+export const chartRanges: readonly ChartRange[] = [
   { label: '1分钟', seconds: 60, tickSeconds: 15 },
   { label: '5分钟', seconds: 300, tickSeconds: 60 },
   { label: '15分钟', seconds: 900, tickSeconds: 180 },
   { label: '1小时', seconds: 3600, tickSeconds: 600 },
   { label: '4小时', seconds: 14_400, tickSeconds: 3600 },
   { label: '1天', seconds: 86_400, tickSeconds: 14_400 },
-] as const
+]
+
+/** 蜡烛图可选的周期，即一根蜡烛的时长；横轴固定为 30 根。日线从 UTC 零点开始，与交易所相同。 */
+export const candlePeriods: readonly ChartRange[] = [
+  { label: '1秒', barSeconds: 1, tickSeconds: 10 },
+  { label: '1分钟', barSeconds: 60, tickSeconds: 300 },
+  { label: '5分钟', barSeconds: 300, tickSeconds: 1800 },
+  { label: '15分钟', barSeconds: 900, tickSeconds: 7200 },
+  { label: '1小时', barSeconds: 3600, tickSeconds: 21_600 },
+  { label: '4小时', barSeconds: 14_400, tickSeconds: 86_400 },
+  { label: '1天', barSeconds: 86_400, tickSeconds: 432_000 },
+].map((period) => ({ ...period, seconds: period.barSeconds * 30 }))
+
+/**
+ * 蜡烛图最多读取的历史。
+ * ponytail: 接口只有 1 秒 K 线，每小时一次请求，48 小时已是 48 次，因此 4 小时和 1 天周期画不满 30 根；
+ * 接口能按周期返回 K 线后删除这个上限。
+ */
+const maxHistorySeconds = 48 * 3600
+
+/** 展示 range 需要的第一秒。蜡烛图受上限截断时从上限内第一根完整的蜡烛开始，不画残缺的一根。 */
+export function getRangeStart(last: number, { seconds, barSeconds }: ChartRange) {
+  if (!barSeconds || seconds <= maxHistorySeconds) return last - seconds + 1
+  return Math.ceil((last - maxHistorySeconds + 1) / barSeconds) * barSeconds
+}
 
 /**
  * 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致。有 center 时中间一条网格线取最接近 center 的刻度，
@@ -227,10 +260,12 @@ function getAxis(low: number, high: number, center?: number) {
 }
 
 const minuteFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit' })
 
-/** 横轴时间：刻度间隔不足 1 分钟时带秒。 */
+/** 横轴时间：刻度间隔不足 1 分钟时带秒，1 天以上时为日期。 */
 export function formatTick(time: number, tickSeconds: number) {
-  return tickSeconds < 60 ? formatTime(time) : minuteFormat.format(time * 1000)
+  if (tickSeconds < 60) return formatTime(time)
+  return (tickSeconds < 86_400 ? minuteFormat : dayFormat).format(time * 1000)
 }
 
 export type Tick = { label: string; value: number }
