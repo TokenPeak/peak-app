@@ -111,6 +111,13 @@
         if (name === 'market') {
           for (const selector of ['.summit', '.summit-mesh', '.card.list', '.market-row']) checkBox(selector, 16)
         }
+        if (find('.market-top .address-chip')) {
+          // The chip drops parts instead of wrapping or pushing the three buttons out; the network stays.
+          const chip = find('.market-top .address-chip')
+          const text = find('.address-text')
+          if (chip.getBoundingClientRect().right > find('.top-actions').getBoundingClientRect().left || text.offsetHeight > 20) failures.push(label + ' wallet chip')
+          if (!chip.querySelector('.network-tag').offsetWidth) failures.push(label + ' wallet network')
+        }
         if (find('.dock')) checkBox('.dock')
         if (tabNames.includes(name) || name === 'settings') checkBox('.tabs', 20)
         if (find('.phone-body > .card')) checkBox('.phone-body > .card', 16)
