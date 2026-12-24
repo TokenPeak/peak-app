@@ -28,6 +28,7 @@ const { MemberAuthScreen } = await import('../src/screens/MemberAuthScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { makeMemberSession } = await import('../src/memberSession.ts')
 const { getLinks } = await import('../src/links.ts')
+const { DocSheet } = await import('../src/ui/chrome.tsx')
 const { Toast } = await import('../src/ui/chrome.tsx')
 
 const origin = 'https://app.tokenpeak.online'
@@ -42,13 +43,13 @@ const navigation = {
   back: () => events.push('back'),
 }
 
-function render(component, props, wrap, hasPhoto = false) {
+function render(component, props, wrap, hasLinks = false) {
   buttons.length = 0
   events.length = 0
   const tree = createElement(component, props)
   const html = renderToStaticMarkup(wrap ? wrap(tree) : tree)
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1)
-  assert.ok(hasPhoto || !html.includes('https://'))
+  assert.ok(hasLinks || !html.includes('https://'))
   assert.equal(events.length, 0)
   return html
 }
@@ -79,11 +80,11 @@ const noopSession = {
 
 test('without member data the welcome page enters the sample app without a Telegram launch', () => {
   const html = render(LoginScreen, { onStart: () => events.push('start') })
-  assert.equal(buttons.length, 1)
+  assert.deepEqual(buttons.map((button) => buttonText(button.children)), ['立即开始', '服务条款', '隐私政策'])
   assert.equal(buttons[0]['aria-describedby'], 'login-terms')
   assert.equal(buttons[0]['aria-label'], undefined)
-  assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意《<span>服务条款<\/span>》和《<span>隐私政策<\/span>》<\/p>/)
-  assert.doesNotMatch(html, /<a\b|role="link"|tabindex=/i)
+  assert.match(html, /<p [^>]*id="login-terms"[^>]*>继续即表示你同意<span>《<button type="button">服务条款<\/button>》<\/span>和<span>《<button type="button">隐私政策<\/button>》<\/span><\/p>/)
+  assert.doesNotMatch(html, /<a\b|<iframe|role="link"|tabindex=/i)
   assert.ok(html.includes('logo-word.svg'))
   assert.ok(!html.includes('钱包'))
   assert.ok(!html.includes('请在 Telegram'))
@@ -99,7 +100,7 @@ test('a configured member service offers Email, Telegram and TON logins, not gue
       const html = render(MemberShell, { config }, (tree) => withWallet(createElement(NavProvider, null, tree)))
       assert.ok(html.includes('placeholder="请输入电子邮箱"'))
       const labels = buttons.map(({ children, 'aria-label': name }) => name ?? buttonText(children))
-      assert.deepEqual(labels, ['发送验证码', '使用 Telegram 登录', '使用 TON Connect 登录'])
+      assert.deepEqual(labels, ['发送验证码', '使用 Telegram 登录', '使用 TON Connect 登录', '服务条款', '隐私政策'])
       assert.ok(buttons.every(({ disabled }) => !disabled))
       assert.ok(!html.includes('立即开始'))
       assert.ok(!html.includes('绑定钱包') && !html.includes('收款钱包') && !html.includes('付款钱包'))
@@ -267,30 +268,43 @@ test('profile shows the account of the login method, or a guest prompt without s
   assert.doesNotMatch(guest.html, /示例钱包|钱包地址|UQ|EQ/)
 })
 
-test('help and policy rows open their documents outside the app', (t) => {
+test('help and policy documents open in a sheet, the website outside the app', (t) => {
+  const production = getLinks('mainnet')
+  const { website, ...docs } = production
+  assert.deepEqual(Object.values(docs).map(({ title, url }) => [title, url]), [
+    ['预测规则', 'https://docs.tokenpeak.io/zh-CN/docs/rules/rounds'], ['安全与费用', 'https://docs.tokenpeak.io/zh-CN/docs/safety/funds'],
+    ['用户协议', 'https://docs.tokenpeak.io/zh-CN/docs/legal/terms'], ['隐私政策', 'https://docs.tokenpeak.io/zh-CN/docs/legal/privacy'],
+  ])
+  assert.equal(website, 'https://tokenpeak.io')
+  assert.deepEqual(getLinks('testnet'), JSON.parse(JSON.stringify(production).replaceAll('tokenpeak.io', 'tokenpeak.online')))
+
   const opened = []
   render(MeScreen, { onLogout: async () => 'ok' }, inNavigation)
   globalThis.window = { open: (...params) => opened.push(params) }
   t.after(() => { delete globalThis.window })
-  const labels = ['预测规则', '安全与费用', '用户协议', '隐私政策', '官方网站']
-  labels.forEach(click)
   // Without a configured network, as in this test, the links lead to the public site.
-  const production = getLinks('mainnet')
-  assert.deepEqual(opened.map(([url]) => url), Object.values(production))
-  assert.ok(opened.every(([, target, features]) => target === '_blank' && features === 'noopener,noreferrer'))
-  // Telegram opens them in the outside browser and keeps the Mini App.
+  Object.values(docs).forEach(({ title }) => click(title))
+  assert.deepEqual(opened, [], 'documents stay in the app')
+  click('官方网站')
+  assert.deepEqual(opened.splice(0), [[website, '_blank', 'noopener,noreferrer']])
+
+  const closed = []
+  const onPage = (tree) => createElement('main', null, createElement('h1', null, '页面'), tree)
+  const html = render(DocSheet, { doc: docs.rules, onClose: () => closed.push('closed') }, onPage, true)
+  assert.match(html, /<dialog class="sheet doc-sheet" aria-labelledby="doc-title">.*<h2 id="doc-title">预测规则<\/h2>/)
+  assert.match(html, /aria-busy="true"><span role="status" aria-atomic="true">正在加载…<\/span>/)
+  const frame = html.match(/<iframe .*?>/)[0]
+  assert.ok(frame.includes(`src="${docs.rules.url}"`) && frame.includes('title="预测规则"'))
+  // A link in the documentation must not replace the whole app.
+  assert.equal(frame.match(/sandbox="(.*?)"/)[1], 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox')
+  // Telegram opens the same page in a browser and keeps the Mini App.
   const inTelegram = []
   globalThis.window.Telegram = { WebApp: { platform: 'ios', isVersionAtLeast: () => true, openLink: (url) => inTelegram.push(url) } }
-  labels.forEach(click)
-  assert.deepEqual(inTelegram, Object.values(production))
-  assert.equal(opened.length, labels.length)
+  click('在浏览器中打开')
+  assert.deepEqual([inTelegram, opened, closed], [[docs.rules.url], [], []])
+  click('关闭')
+  assert.deepEqual(closed, ['closed'])
   assert.deepEqual(events, [], 'no page of the app opens')
-
-  assert.deepEqual(Object.values(production), [
-    'https://docs.tokenpeak.io/zh-CN/docs/rules/rounds', 'https://docs.tokenpeak.io/zh-CN/docs/safety/funds',
-    'https://docs.tokenpeak.io/zh-CN/docs/legal/terms', 'https://docs.tokenpeak.io/zh-CN/docs/legal/privacy', 'https://tokenpeak.io',
-  ])
-  assert.deepEqual(Object.values(getLinks('testnet')), Object.values(production).map((url) => url.replace('tokenpeak.io', 'tokenpeak.online')))
 })
 
 test('a completed logout removes the recent pairs and the wallet connection, a failed one keeps them', async (t) => {

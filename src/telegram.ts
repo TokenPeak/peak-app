@@ -21,6 +21,8 @@ declare global {
         isVersionAtLeast?: (version: string) => boolean
         BackButton?: TelegramBackButton
         disableVerticalSwipes?: () => void
+        setHeaderColor?: (color: string) => void
+        setBottomBarColor?: (color: string) => void
         HapticFeedback?: { impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => unknown }
         openLink?: (url: string) => void
         initData?: string
@@ -80,6 +82,11 @@ export async function startTelegram(timeout = telegramTimeout) {
   // 内容滚到顶后继续下拉时不再收起 Mini App（Bot API 7.7+）；拖动 Telegram 顶栏仍可收起或关闭。
   // https://core.telegram.org/bots/webapps#initializing-mini-apps
   if (app?.isVersionAtLeast?.('7.7')) app.disableVerticalSwipes?.()
+  // 顶栏和底栏用品牌紫（--action，深浅色相同，切换主题时不用更新）。
+  // 顶栏任意颜色需要 Bot API 6.9+，更早的版本会抛错；底栏需要 7.10+，在 Android 上也用于系统导航栏。
+  const barColor = getComputedStyle(document.documentElement).getPropertyValue('--action').trim()
+  if (barColor && app?.isVersionAtLeast?.('6.9')) app.setHeaderColor?.(barColor)
+  if (barColor && app?.isVersionAtLeast?.('7.10')) app.setBottomBarColor?.(barColor)
   // 点按按钮或链接时轻触一次（playTap）。挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
   // https://core.telegram.org/bots/webapps#hapticfeedback
   haptic = app?.isVersionAtLeast?.('6.1') ? app.HapticFeedback : undefined
