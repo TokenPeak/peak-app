@@ -17,11 +17,12 @@ globalThis.testElement = (tag, props, ...children) => {
 const hooks = registerHooks({
   load(url, context, next) {
     if (url.endsWith('/src/screens/RoundScreen.tsx')) {
-      // Static rendering runs no state updates, so the sheets and the step start from test values.
+      // Static rendering runs no state updates, so the sheet and its step start from test values.
       const loaded = next(url, context)
       const source = String(loaded.source)
-      const stepped = source.replace(/const \[(sheet|step|is\w+), (\w+)\] = useState\((.+?)\)/g, (_, name, set, initial) => `const [${name}, ${set}] = useState(globalThis.testSheet?.${name} ?? ${initial})`)
-      assert.equal(stepped.split('testSheet').length, 5)
+      const names = { null: 'side', false: 'isChoosingPair' }
+      const stepped = source.replace(/useState\((null|false|["']amount["'])\)/g, (_, initial) => `useState(globalThis.testSheet?.${names[initial] ?? 'step'} ?? ${initial})`)
+      assert.equal(stepped.split('testSheet').length, 4)
       return { ...loaded, source: stepped }
     }
     if (url.endsWith('/src/network.ts')) {
@@ -252,15 +253,6 @@ test('the pair button of the open round opens the pair list in a sheet and a cho
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
 })
 
-test('the round length tag opens the rules in a sheet over the round', (t) => {
-  setMarket(ready([btc]), live)
-  assert.doesNotMatch(render(RoundScreen, { phase: 'open', pair: btc }), /<iframe/)
-  assert.deepEqual(click(byClass('chip')), [], 'the tag does not leave the round')
-  globalThis.testSheet = { isReadingRules: true }
-  t.after(() => { globalThis.testSheet = undefined })
-  assert.match(render(RoundScreen, { phase: 'open', pair: btc }), /class="sheet doc-sheet".*预测规则.*<iframe src="https:\/\/docs\.tokenpeak\.io\/zh-CN\/docs\/rules\/rounds"/)
-})
-
 test('the open round shows live values in the original price and chart positions', () => {
   setMarket(ready([]), live)
   const html = render(RoundScreen, { phase: 'open', pair: btc })
@@ -378,7 +370,7 @@ test('values without a data source stay empty in their original fields', () => {
   assert.equal(page.match(/<tr><td>--<\/td><td>--:--<\/td><td>--<\/td><\/tr>/g).length, 5)
   for (const side of ['up', 'down']) {
     for (const [step, unknown] of [['amount', 3], ['confirm', 6], ['wallet', 0]]) {
-      globalThis.testSheet = { sheet: side, step }
+      globalThis.testSheet = { side, step }
       const html = render(RoundScreen, { phase: 'open', pair: btc })
       const sheet = html.slice(html.indexOf('<dialog'))
       assert.match(sheet, new RegExp('class="sheet sheet-' + step))
