@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
-import { formatDelta, formatPercent, formatPrice, formatUsd, getChartTarget, getLineCandles, getTrend } from '../src/market.ts'
+import {
+  candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getLineCandles, getRangeStart, getTrend,
+  groupCandles,
+} from '../src/market.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadCandles, loadPair, loadPairs } from '../src/api/marketApi.ts'
 
@@ -206,6 +209,7 @@ async function nextSecond() {
   mock.timers.tick(1000)
   await settle()
 }
+const lineRange = (seconds) => chartRanges.find((range) => range.seconds === seconds)
 const times = ({ candles }) => candles.map(({ time }) => time)
 
 test('the open round follows new seconds, keeps gaps, replaces corrections and ignores late responses', async () => {
@@ -257,10 +261,10 @@ test('ranges change only the shown window, load in pages and never the polling r
   await settle()
   for (const seconds of [300, 900, 60, 14_400, 60]) {
     service.windows.length = 0
-    feed.setRange(seconds)
+    feed.setRange(lineRange(seconds))
     await settle()
     const state = feed.getState()
-    assert.deepEqual([state.shown, state.status], [seconds, 'ready'])
+    assert.deepEqual([state.shown, state.status], [lineRange(seconds), 'ready'])
     assert.ok(times(state)[0] <= service.cursor - seconds + 1)
     assert.ok(service.windows.every(([from, to]) => to - from < 3600))
     if (seconds === 60) assert.equal(service.windows.length, 0, 'returning needs no request')
@@ -281,7 +285,7 @@ test('a range without full coverage is unavailable, and a newer choice wins over
   await settle()
   for (const seconds of [14_400, 86_400]) {
     service.windows.length = 0
-    feed.setRange(seconds)
+    feed.setRange(lineRange(seconds))
     await settle()
     assert.deepEqual([feed.getState().status, feed.getState().shown], ['partial', null])
     assert.equal(service.windows.length, 1, 'the missing start is enough to stop')
@@ -292,20 +296,68 @@ test('a range without full coverage is unavailable, and a newer choice wins over
 
   let release
   service.hold = new Promise((resolve) => { release = resolve })
-  feed.setRange(3600)
+  feed.setRange(lineRange(3600))
   await settle()
   assert.deepEqual([feed.getState().status, feed.getState().shown], ['loading', null])
-  feed.setRange(60)
+  feed.setRange(lineRange(60))
   release()
   await settle()
-  assert.deepEqual([feed.getState().seconds, feed.getState().shown, feed.getState().status], [60, 60, 'ready'])
+  assert.deepEqual([feed.getState().range, feed.getState().shown, feed.getState().status], [lineRange(60), lineRange(60), 'ready'])
   assert.ok(feed.getState().candles.length < 100, 'the cancelled history is not applied')
 
   service.isBroken = true
-  feed.setRange(900)
+  feed.setRange(lineRange(900))
   await settle()
   assert.equal(feed.getState().status, 'failed')
   service.isBroken = false
   await nextSecond()
-  assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', 900])
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', lineRange(900)])
+})
+
+test('the candlestick chart shows the history that exists, and the line chart never joins its gaps', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  // 20,000 seconds of history with 30 minutes missing.
+  const service = makeService({ start: 980_000, cursor: 1_000_000, missing: (time) => time > 990_000 && time <= 991_800 })
+  const { feed } = service
+  feed.subscribe(() => {})
+  await settle()
+  for (const period of candlePeriods) {
+    feed.setRange(period)
+    await settle()
+    await settle()
+    assert.deepEqual([feed.getState().shown, feed.getState().status], [period, 'ready'], period.label)
+    assert.ok(service.windows.every(([from, to]) => to - from < 3600))
+  }
+  assert.equal(times(feed.getState())[0], 980_000)
+  assert.equal(new Set(times(feed.getState())).size, feed.getState().candles.length)
+  const requests = service.windows.length
+  feed.setRange(lineRange(14_400))
+  await settle()
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['partial', null])
+  feed.setRange(lineRange(3600))
+  await settle()
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', lineRange(3600)])
+  assert.equal(service.windows.length, requests, 'history that is already loaded needs no request')
+})
+
+test('candles merge whole periods and keep the exact prices', () => {
+  const second = (time, open, high, low, close) => ({ time, open, high, low, close })
+  const candles = [
+    second(119, '1', '1', '1', '1'), second(120, '5.10', '5.20', '5.00', '5.15'), second(121, '5.15', '9.90', '5.15', '6'),
+    second(179, '6', '10.10', '4.90', '7.00'), second(240, '7', '7', '7', '7'),
+  ]
+  assert.deepEqual(groupCandles(candles, 60, 120), [
+    second(120, '5.10', '10.10', '4.90', '7.00'), second(240, '7', '7', '7', '7'),
+  ])
+  // 30 candles per period. The history limit cuts only the two longest, at the start of a whole candle.
+  const now = 1_700_000_123
+  for (const { barSeconds, ...period } of candlePeriods) {
+    const start = getRangeStart(now, { ...period, barSeconds })
+    assert.equal(period.seconds, 30 * barSeconds)
+    if (barSeconds < 14_400) assert.equal(start, now - period.seconds + 1)
+    else assert.ok(start % barSeconds === 0 && now - start < 48 * 3600 && now - start > 48 * 3600 - barSeconds)
+  }
+  assert.match(formatTick(now, 10), /^\d\d:\d\d:\d\d$/)
+  assert.match(formatTick(now, 300), /^\d\d:\d\d$/)
+  assert.match(formatTick(now, 86_400), /^\d\d\/\d\d$/)
 })

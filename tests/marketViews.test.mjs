@@ -58,6 +58,7 @@ const { MarketScreen } = await import('../src/screens/MarketScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { PairsScreen } = await import('../src/screens/PairsScreen.tsx')
 const { RoundScreen } = await import('../src/screens/RoundScreen.tsx')
+const { candlePeriods, chartRanges } = await import('../src/market.ts')
 
 const updatedAt = 1_700_003_600 // 200 s into its 5-minute round
 const btc = {
@@ -82,7 +83,7 @@ function setMarket(pairs, round = {}) {
     pairs,
     round: (pair, isEnabled) => {
       events.push(['round', pair, isEnabled])
-      return { selected: pair, data: undefined, candles: [], shown: 60, seconds: 60, status: 'loading', setSeconds: (seconds) => events.push(seconds), ...round }
+      return { selected: pair, data: undefined, candles: [], shown: chartRanges[0], range: chartRanges[0], status: 'loading', setRange: (range) => events.push(range), ...round }
     },
   }
 }
@@ -201,16 +202,39 @@ test('the open round shows live values in the original price and chart positions
   const ranges = buttons.filter((props) => 'aria-pressed' in props)
   assert.deepEqual(ranges.map((props) => props['aria-pressed']), [true, false, false, false, false, false])
   ranges.forEach((props) => props.onClick())
-  assert.deepEqual(events.slice(1), [60, 300, 900, 3600, 14_400, 86_400])
+  assert.deepEqual(events.slice(1), chartRanges)
   assert.match(html, /目标价<\/span><b>未知<\/b>/)
   assert.doesNotMatch(html, /SOL|104\.80|\$100\.00|NaN|Infinity/)
   assert.deepEqual(click(byClass('round-pair')), [{ kind: 'pairs' }])
   assert.deepEqual(click((props) => props['aria-label'] === '返回'), ['market'])
 })
 
+test('the candlestick chart offers its own periods and the toggle keeps the period of the same name', () => {
+  const minute = candlePeriods[1]
+  setMarket(ready([]), { ...live, range: minute, shown: minute })
+  const html = render(RoundScreen, { phase: 'open', pair: btc })
+  assert.match(html, /class="chart live candles"/)
+  // The three synthetic seconds fall into two calendar minutes.
+  assert.equal(html.match(/class="candle( down)?"/g).length, 2)
+  assert.match(html, /class="chart-price-tag up"[^>]*>\$46,377\.00</)
+  assert.doesNotMatch(html, /class="chart-(line|dot|tooltip)|label-opacity/)
+  const periods = buttons.filter((props) => 'aria-pressed' in props)
+  assert.deepEqual(periods.map(({ children }) => children), ['1秒', '1分钟', '5分钟', '15分钟', '1小时', '4小时', '1天'])
+  assert.deepEqual(periods.map((props) => props['aria-pressed']), [false, true, false, false, false, false, false])
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图').slice(-1), [chartRanges[0]])
+
+  setMarket(ready([]), { ...live, range: chartRanges[4], shown: chartRanges[4] })
+  render(RoundScreen, { phase: 'open', pair: btc })
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为蜡烛图').slice(-1), [candlePeriods[5]])
+  // The line chart has no 1-second range.
+  setMarket(ready([]), { ...live, range: candlePeriods[0], shown: candlePeriods[0] })
+  render(RoundScreen, { phase: 'open', pair: btc })
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图').slice(-1), [chartRanges[0]])
+})
+
 test('an unavailable range says so and shows no line from another range', () => {
   for (const [status, text] of [['partial', '1天走势暂不可用，现有行情不足1天'], ['failed', '1天走势暂不可用，正在重新获取']]) {
-    setMarket(ready([]), { ...live, seconds: 86_400, shown: null, status })
+    setMarket(ready([]), { ...live, range: chartRanges.at(-1), shown: null, status })
     const html = render(RoundScreen, { phase: 'open', pair: btc })
     assert.match(html, new RegExp(`role="status">${text}<`))
     assert.match(html, /class="price-now">\$46,377\.00</)

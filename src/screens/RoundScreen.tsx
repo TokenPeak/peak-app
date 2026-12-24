@@ -3,10 +3,11 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Pair, Phone, Sheet, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
-import type { ChartKind, ChartPoint } from '../ui/RoundChart.tsx'
+import type { ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
-import { chartRanges, formatDelta, formatPercent, formatUsd, getChangeAt, getTrend, trendTone } from '../market.ts'
+import { candlePeriods, chartRanges, formatDelta, formatPercent, formatUsd, getChangeAt, getTrend, trendTone } from '../market.ts'
+import type { ChartRange } from '../market.ts'
 import { Change, Ticker } from '../ui/market.tsx'
 import { useNav } from '../nav.tsx'
 import type { RoundPhase, Screen } from '../routes.ts'
@@ -92,31 +93,38 @@ function Chart({ phase }: { phase: RoundPhase }) {
 }
 
 /**
- * 时间范围控件和图表类型按钮，按钮显示切换后的类型（趋势图中为蜡烛图，蜡烛图中为趋势图）。
- * 示例图表不随范围变化，没有 onSelect、onToggle 时仅作展示。
+ * 时间控件和图表类型按钮：趋势图选展示的时间范围，蜡烛图选每根的周期，放不下时左右滑动，选中项滚到中间。
+ * 按钮显示切换后的类型，切换时保留同名的一项，没有时取第一项。示例图表不随范围变化，没有 onSelect 时仅作展示。
  */
-function Ranges({ seconds = 60, onSelect, kind = 'line', onToggle }: {
-  seconds?: number
-  onSelect?: (seconds: number) => void
-  kind?: ChartKind
-  onToggle?: () => void
-}) {
-  const icon = kind === 'line' ? <Icon src={assets.iconCandlestick} size={23} /> : <Icon src={assets.iconChartLine} size={14.3} />
+function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange; onSelect?: (range: ChartRange) => void }) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const isCandle = !!selected.barSeconds
+  const [ranges, others] = isCandle ? [candlePeriods, chartRanges] : [chartRanges, candlePeriods]
+  const icon = isCandle ? <Icon src={assets.iconChartLine} size={14.3} /> : <Icon src={assets.iconCandlestick} size={23} />
+
+  useEffect(() => {
+    const track = trackRef.current
+    const item = track?.querySelector<HTMLElement>('.on')
+    if (track && item) track.scrollTo({ left: item.offsetLeft - (track.clientWidth - item.offsetWidth) / 2 })
+  }, [selected])
+
   return (
     <div className="ranges">
-      <div className="ranges-track" role="group" aria-label="走势时间范围" aria-hidden={!onSelect}>
-        {chartRanges.map((range) => {
-          const isSelected = range.seconds === seconds
+      <div ref={trackRef} className={isCandle ? 'ranges-track scroll' : 'ranges-track'} role="group"
+        aria-label={isCandle ? '蜡烛周期' : '走势时间范围'} aria-hidden={!onSelect}>
+        {ranges.map((range) => {
+          const isSelected = range === selected
           const className = isSelected ? 'on' : undefined
           return onSelect ? (
-            <button key={range.label} type="button" className={className} aria-pressed={isSelected} onClick={() => onSelect(range.seconds)}>
+            <button key={range.label} type="button" className={className} aria-pressed={isSelected} onClick={() => onSelect(range)}>
               {range.label}
             </button>
           ) : <span key={range.label} className={className}>{range.label}</span>
         })}
       </div>
-      {onToggle ? (
-        <button type="button" className="ranges-k" aria-label={kind === 'line' ? '切换为蜡烛图' : '切换为趋势图'} onClick={onToggle}>{icon}</button>
+      {onSelect ? (
+        <button type="button" className="ranges-k" aria-label={isCandle ? '切换为趋势图' : '切换为蜡烛图'}
+          onClick={() => onSelect(others.find(({ label }) => label === selected.label) ?? others[0])}>{icon}</button>
       ) : <span className="ranges-k" aria-hidden="true">{icon}</span>}
     </div>
   )
@@ -128,17 +136,16 @@ function LiveMarket({ market, targetPrice, onPoint }: {
   targetPrice: string | null
   onPoint: (point: ChartPoint | undefined) => void
 }) {
-  const { selected, candles, shown, seconds, status, setSeconds } = market
-  const [kind, setKind] = useState<ChartKind>('line')
-  const label = chartRanges.find((range) => range.seconds === seconds)?.label
+  const { selected, candles, shown, range, status, setRange } = market
+  const { label } = range
   const note = { loading: '', ready: '', partial: `${label}走势暂不可用，现有行情不足${label}`, failed: `${label}走势暂不可用，正在重新获取` }[status]
   return (
     <>
       <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
-        <RoundChart key={selected?.code} candles={candles} seconds={shown} targetPrice={targetPrice} kind={kind} onPoint={onPoint} />
+        <RoundChart key={selected?.code} candles={candles} range={shown} targetPrice={targetPrice} onPoint={onPoint} />
         <p className="chart-note" role="status">{note}</p>
       </div>
-      <Ranges seconds={seconds} onSelect={setSeconds} kind={kind} onToggle={() => setKind(kind === 'line' ? 'candle' : 'line')} />
+      <Ranges selected={range} onSelect={setRange} />
     </>
   )
 }

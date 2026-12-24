@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { TonConnectUIContext, UserRejectsError, WalletWrongNetworkError } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
 import type { MemberSession, MemberState } from '../memberSession.ts'
+import { networkLabel } from '../network.ts'
+import { showToast } from '../toast.ts'
 import type { Challenge } from '../tonProof.ts'
 import { getTonLogin } from '../tonProof.ts'
 import { assets } from '../ui/assets.ts'
@@ -65,10 +67,10 @@ function resultNotice(status: MemberState['status'] = 'error') {
   return status === 'ready' ? '' : loginNotice(status) || '登录失败，请重试'
 }
 
-function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof') {
+function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof', network: ApiConfig['network'] = 'mainnet') {
   switch (status) {
     case 'wrongNetwork':
-      return '请在 TON 钱包中切换到当前网络后重试'
+      return `钱包不在 TON ${networkLabel[network]}，请切换网络或换用支持${networkLabel[network]}的钱包后重试`
     case 'expiredProof':
       return '钱包验证已过期，请重新连接钱包'
     default:
@@ -176,67 +178,68 @@ export function MemberAuthScreen({ status, session, config }: {
     setMessage(result)
   }, [])
 
-  /** 结束钱包登录：作废本次挑战，避免之后的普通连接再带上它。 */
-  const finishTon = useCallback((result = '') => {
-    challengeRef.current = null
-    ui?.setConnectRequestParameters(null)
-    finish(result)
-  }, [ui, finish])
-
+  // 开始其他操作时作废上一次钱包登录，之后才到的连接不再登录。SDK 里的连接参数留到下次打开钱包列表时再换（walletPrompt.ts）：
+  // 钱包连上后弹窗还在退场，此时改参数会让弹窗里的二维码重新发起连接并抛错，后面的提示全部丢失。
   function begin(next: Step) {
-    if (challengeRef.current) finishTon()
+    challengeRef.current = null
     stepRef.current = next
     setStep(next)
     setMessage('')
   }
 
   const submitTon = useCallback(async (wallet: unknown, challenge: Challenge) => {
-    if (!config?.domain || stepRef.current !== 'connecting') return
+    // 每个挑战只提交一次。
+    challengeRef.current = null
+    if (!config?.domain) return
     const proof = getTonLogin(wallet, { chain: config.chain, domain: config.domain, challenge }, Date.now())
     if (proof.status !== 'valid') {
-      finishTon(proofNotice(proof.status))
+      finish(proofNotice(proof.status, config.network))
       return
     }
     stepRef.current = 'verifying'
     setStep('verifying')
     const result = await session.loginTon(proof.binding)
-    finishTon(resultNotice(result?.status))
-    ui?.closeModal()
-  }, [config, session, ui, finishTon])
+    finish(resultNotice(result?.status))
+  }, [config, session, finish])
 
   useEffect(() => {
     if (!ui) return
-    return ui.onStatusChange((wallet) => {
+    // 直接订阅 connector：ui.onStatusChange 先查钱包名单，名单里没有这个钱包时抛错，已连接却不会通知。
+    return ui.connector.onStatusChange((wallet) => {
       if (wallet && challengeRef.current) void submitTon(wallet, challengeRef.current)
     }, (error) => {
-      if (stepRef.current !== 'connecting') return
-      finishTon(
+      if (!challengeRef.current) return
+      challengeRef.current = null
+      finish(
         error instanceof WalletWrongNetworkError
-          ? proofNotice('wrongNetwork')
+          ? proofNotice('wrongNetwork', config?.network)
           : error instanceof UserRejectsError ? '已取消钱包登录' : '钱包连接失败，请重试',
       )
       ui.closeModal()
     })
-  }, [ui, submitTon, finishTon])
+  }, [ui, config, submitTon, finish])
 
   useEffect(() => {
     if (!ui) return
     return ui.onModalStateChange((state) => {
       if (state.status !== 'closed' || state.closeReason !== 'action-cancelled') return
-      if (stepRef.current === 'connecting') finishTon('已取消钱包登录')
+      // 保留挑战：在钱包里确认后回到本页，用户常在结果送达前就关掉弹窗，随后到达的连接仍然登录。
+      if (stepRef.current === 'connecting') finish('已关闭钱包弹窗，在钱包中确认后仍会登录')
     })
-  }, [ui, finishTon])
+  }, [ui, finish])
 
   useEffect(() => () => {
     challengeRef.current = null
-    ui?.setConnectRequestParameters(null)
-  }, [ui])
+  }, [])
 
   async function sendCode(address: string) {
     begin('sending')
     const result = await session.sendEmailCode(address)
     if (result.status !== 'ok') {
-      finish(result.status === 'error' ? '验证码发送失败，请重试' : loginNotice(result.status))
+      const failure = result.status === 'error' ? '验证码发送失败，请重试' : loginNotice(result.status)
+      // 弹层打开时 Toast 在遮罩后面，重新发送的结果留在弹层里。
+      finish(isCodeOpen ? failure : '')
+      if (!isCodeOpen) showToast(failure)
       return
     }
     finish(isCodeOpen ? '验证码已重新发送' : '')
@@ -290,7 +293,8 @@ export function MemberAuthScreen({ status, session, config }: {
       setStep('connecting')
       await ui.openModal()
     } catch {
-      finishTon('无法打开钱包连接，请重试')
+      challengeRef.current = null
+      finish('无法打开钱包连接，请重试')
     }
   }
 

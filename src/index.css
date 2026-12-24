@@ -33,8 +33,6 @@
   --tooltip-label: #c2c2c2;
   --tooltip-value: #fff;
   --tooltip-shadow: 0 3px 5px #140f261f; /* 深浅色相同 */
-  --mint: #3ce29a; /* 浮层中蜡烛的涨幅，深浅色相同 */
-  --rose: #ff8394; /* 浮层中蜡烛的跌幅，深浅色相同；Figma 无此变量，取深色 --down，属推导值 */
   /* 以下不是 Peak 变量：Mini App 画板中的原始值，已标为未确认项。 */
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */

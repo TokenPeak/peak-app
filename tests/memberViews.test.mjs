@@ -51,6 +51,10 @@ function render(component, props, wrap) {
   return html
 }
 
+// No wallet is connected. The member shell reads the wallet to ask for one after a login.
+const walletUi = { connector: { wallet: null, onStatusChange: () => () => {} }, account: null, wallet: null, onStatusChange: () => () => {} }
+const withWallet = (tree) => createElement(TonConnectUIContext.Provider, { value: walletUi }, tree)
+
 function buttonText(value) {
   if (Array.isArray(value)) return value.map(buttonText).join('')
   if (typeof value === 'string') return value
@@ -90,7 +94,7 @@ test('a configured member service offers Email, Telegram and TON logins, not gue
   for (const hash of ['', '#/market', '#/me', '#/connect']) {
     globalThis.window = { location: new URL(origin + '/' + hash) }
     try {
-      const html = render(MemberShell, { config }, (tree) => createElement(NavProvider, null, tree))
+      const html = render(MemberShell, { config }, (tree) => withWallet(createElement(NavProvider, null, tree)))
       assert.ok(html.includes('placeholder="请输入电子邮箱"'))
       const labels = buttons.map(({ children, 'aria-label': name }) => name ?? buttonText(children))
       assert.deepEqual(labels, ['发送验证码', '使用 Telegram 登录', '使用 TON Connect 登录'])
@@ -119,7 +123,7 @@ test('Telegram login in a member build waits for the button and sends the launch
     },
   }
   t.after(() => { delete globalThis.window })
-  render(MemberShell, { config }, (tree) => createElement(NavProvider, null, tree))
+  render(MemberShell, { config }, (tree) => withWallet(createElement(NavProvider, null, tree)))
   assert.equal(requests.length, 0)
   const session = makeMemberSession(config)
   t.after(() => session.dispose())
@@ -186,8 +190,7 @@ test('member login statuses are explained without exposing server responses', ()
 test('TON login starts a challenge, prepares the proof and opens the wallet modal', async () => {
   const calls = []
   const ui = {
-    connector: { wallet: null }, account: null,
-    onStatusChange: () => () => {},
+    ...walletUi,
     onModalStateChange: () => () => {},
     setConnectRequestParameters: (value) => calls.push(['parameters', value]),
     openModal: async () => calls.push(['modal']),

@@ -145,8 +145,9 @@ test('Telegram login reads launch data once, calls only the login endpoint and r
   assert.equal(calls[0].headers.get('content-type'), 'application/json')
   assert.equal(await calls[0].text(), JSON.stringify({ initData: launch }))
   assert.deepEqual(session.states.map(({ status }) => status), ['signedOut', 'loading', 'ready'])
+  // Email and Telegram logins ask for a wallet afterwards; a TON login and a restored session do not.
   assert.deepEqual(session.current(), {
-    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000,
+    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000, needsWallet: true,
   })
   assert.equal(await session.loginTelegram(), null)
   assert.equal(calls.length, 1)
@@ -245,7 +246,7 @@ test('email code and login use their own endpoints and body shapes', async () =>
   assert.equal(login.status, 'ready')
   checkRequest(calls[1], '/api/auth/email/verify')
   assert.equal(await calls[1].text(), JSON.stringify({ email: 'a@example.invalid', code: '123456' }))
-  assert.equal(session.current().status, 'ready')
+  assert.deepEqual([session.current().status, session.current().needsWallet], ['ready', true])
 })
 
 test('email failures distinguish invalid codes, bad email and rate limits', async () => {

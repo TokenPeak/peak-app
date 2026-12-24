@@ -63,7 +63,8 @@ export type MemberStatus =
   | 'domainRejected' | 'challengeInvalid' | 'unknown' | 'error' | 'missingLaunch' | 'outside' | 'unconfirmed'
 
 export type MemberState =
-  | { status: 'ready'; nickname: string; expiresAt: number }
+  /** needsWallet：刚用邮箱或 Telegram 登录，进入首页后提示连接钱包。恢复的会话和 TON 登录没有这一项。 */
+  | { status: 'ready'; nickname: string; expiresAt: number; needsWallet?: true }
   | { status: Exclude<MemberStatus, 'ready'> }
 
 export function initialMemberState(contract: ApiConfig | null): MemberState {
@@ -140,7 +141,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
     update(initialMemberState(contract))
   }
 
-  async function runLogin(fetcher: (signal: AbortSignal) => Promise<LoginResult>) {
+  async function runLogin(fetcher: (signal: AbortSignal) => Promise<LoginResult>, needsWallet = false) {
     if (active || expiresAt !== undefined) return null
     const controller = new AbortController()
     active = controller
@@ -156,7 +157,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
           token: result.token, nickname: result.nickname, expiresAt: result.expiresAt,
         })
         scheduleExpiry()
-        update({ status: 'ready', nickname: result.nickname, expiresAt: result.expiresAt })
+        update({ status: 'ready', nickname: result.nickname, expiresAt: result.expiresAt, ...(needsWallet && { needsWallet }) })
       } else {
         update({ status: result.status })
       }
@@ -212,16 +213,17 @@ export function makeMemberSession(contract: ApiConfig | null) {
       update({ status: 'missingLaunch' })
       return null
     }
-    return runLogin((signal) => loginTelegram(memberContract, initData, signal))
+    return runLogin((signal) => loginTelegram(memberContract, initData, signal), true)
   }
 
   async function sendCode(email: string): Promise<CodeResult> {
     if (!hasMemberContract(contract)) return { status: 'error' }
-    return sendEmailCode(memberContract, email, AbortSignal.timeout(10_000))
+    // 服务端要等邮件服务商返回，单次最长 20 秒；提前放弃会把已发出的验证码说成发送失败。
+    return sendEmailCode(memberContract, email, AbortSignal.timeout(20_000))
   }
 
   async function emailLogin(email: string, code: string) {
-    return runLogin((signal) => loginEmail(memberContract, email, code, signal))
+    return runLogin((signal) => loginEmail(memberContract, email, code, signal), true)
   }
 
   async function tonChallenge(): Promise<ChallengeResult> {

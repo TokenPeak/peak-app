@@ -74,6 +74,7 @@
     const offline = {
       wallet: targetNetwork && { account: { address: '0:' + '0'.repeat(64), chain: toChain(targetNetwork) } },
       connectionRestored: Promise.resolve(true), modal: { state: { status: 'closed' } },
+      connector: { wallet: null, onStatusChange: () => () => {} },
       onStatusChange: () => () => {}, onModalStateChange: () => () => {}, setConnectRequestParameters() {},
     }
     const find = selector => doc.querySelector(selector)
@@ -131,7 +132,15 @@
           const line = find('.chart-line, .chart-full')?.getBoundingClientRect()
           const center = dot && dot.left + dot.width / 2
           const isLive = !!find('.chart.live')
-          if (tag && (tag.right !== chart.right || Math.abs(tag.left - grid.right) > 1)) failures.push(label + ' chart axis')
+          // Prices and tags start on the same line, 7px after the grid with the tag's 6px padding before it.
+          const text = doc.createRange()
+          text.selectNodeContents(find('.chart-y').lastChild)
+          const priceLeft = text.getBoundingClientRect().left
+          for (const box of doc.querySelectorAll('.chart-tag, .chart-price-tag')) {
+            const { left, right } = box.getBoundingClientRect()
+            if (Math.abs(left + 6 - priceLeft) > 1 || left < grid.right - 1 || right > chart.right + 1) failures.push(label + ' chart axis ' + box.className)
+          }
+          if (isLive && chart.height !== 194) failures.push(label + ' chart height ' + chart.height)
           if (line && (isLive ? center < line.left - 1 || center > line.right + 1 : line.width !== chart.width)) {
             failures.push(label + ' chart artwork')
           }

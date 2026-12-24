@@ -78,8 +78,12 @@ test('missing or malformed responses, account data, error replies and proof fiel
   }
 })
 
-test('the signing time must be within this challenge and the challenge must still be live', () => {
-  for (const timestamp of [proof.timestamp - 1, Math.floor(now / 1000) + 1, now]) {
+test('the signing time may differ by up to 60 seconds and the challenge must still be live', () => {
+  const [first, last] = [Math.floor(issuedAt / 1000) - 60, Math.floor(now / 1000) + 60]
+  for (const timestamp of [first, last]) {
+    assert.equal(getTonLogin(makeWallet({}, { timestamp }), expected, now).status, 'valid')
+  }
+  for (const timestamp of [first - 1, last + 1, now]) {
     assert.equal(getTonLogin(makeWallet({}, { timestamp }), expected, now).status, 'expiredProof')
   }
   assert.equal(getTonLogin(makeWallet(), expected, challenge.expiresAt - 1).status, 'valid')

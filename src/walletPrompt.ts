@@ -23,6 +23,8 @@ export function useWalletPrompt() {
     if (!(await confirmNative(prompt))) return
     // 提示打开期间，上次的钱包会话可能刚恢复完成。
     if (getWalletNetworkState(targetNetwork, ui.account, null).status === 'connected') return action()
+    // 普通连接不带上次钱包登录的验证请求。
+    ui.setConnectRequestParameters(null)
     if (network.status === 'disconnected') void ui.openModal()
     push({ kind: 'connect' })
   }
