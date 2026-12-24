@@ -8,8 +8,12 @@ import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
 import { networkLabel, useWalletNetwork } from '../network.ts'
 import type { TonNetwork } from '../network.ts'
+import { apiConfig } from '../api/apiConfig.ts'
+import { ping } from '../api/memberApi.ts'
+import type { Connection } from '../api/memberApi.ts'
 import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
+import { alertNative } from '../telegram.ts'
 import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
@@ -34,6 +38,61 @@ function useWalletBalances(wallet: { network: TonNetwork; address: string } | nu
   }, [network, address])
 
   return loaded && loaded.address === address ? loaded.balances : null
+}
+
+const pingMs = 10_000
+
+/** 停留在首页时每 10 秒检测一次连接质量；页面转到后台时停止，回到前台立即重新检测。 */
+function useConnection() {
+  const [connection, setConnection] = useState<Connection>('unknown')
+
+  useEffect(() => {
+    let controller: AbortController | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = () => {
+      controller?.abort()
+      clearTimeout(timer)
+    }
+    const check = async () => {
+      stop()
+      if (!apiConfig || document.hidden) return
+      const { signal } = controller = new AbortController()
+      const result = await ping(apiConfig, signal)
+      if (signal.aborted) return
+      setConnection(result)
+      timer = setTimeout(check, pingMs)
+    }
+    void check()
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
+
+  return connection
+}
+
+const connectionLabel: Record<Connection, string> = { unknown: '未知', stable: '稳定', unstable: '不稳定', poor: '极差' }
+// 设计只有三种状态；还没有检测结果时用稳定的图标去色显示（.signal-unknown）。
+const connectionIcon: Record<Connection, string> = {
+  unknown: assets.iconSignalStable, stable: assets.iconSignalStable, unstable: assets.iconSignalUnstable, poor: assets.iconSignalPoor,
+}
+
+/** 网络状态（Figma Control / Connection status 137:4017），点击说明它的作用。 */
+function ConnectionButton() {
+  const connection = useConnection()
+  const title = `网络状态：${connectionLabel[connection]}`
+  const explain = () => alertNative({
+    title,
+    message: '显示你的网络与 Peak 服务的连接情况，每 10 秒检测一次。\n\n绿色：稳定\n黄色：不稳定，行情和操作可能变慢\n红色：极差，请检查网络后再操作',
+    action: '我已知晓',
+  })
+  return (
+    <RoundButton label={title} large onClick={explain}>
+      <Icon className={connection === 'unknown' ? 'signal-unknown' : undefined} src={connectionIcon[connection]} size={22} />
+    </RoundButton>
+  )
 }
 
 export function MarketScreen() {
@@ -70,6 +129,7 @@ export function MarketScreen() {
         )}
         <h1 className="sr-only">市场</h1>
         <div className="top-actions">
+          <ConnectionButton />
           {/* Figma 原型中礼物与搜索都进入“选择交易对”。 */}
           <RoundButton label="活动" large onClick={openPairs}>
             <Icon src={assets.iconGift} size={22} />

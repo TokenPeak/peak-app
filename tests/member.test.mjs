@@ -443,20 +443,29 @@ test('dispose cancels in-flight requests and suppresses late failures', async ()
   assert.ok(!session.states.some(({ status }) => status === 'ready'))
 })
 
-test('ping is isolated, anonymous and requires a successful string response', async () => {
+test('ping is isolated, anonymous and grades the connection by a valid answer and its time', async (t) => {
   const session = setup()
-  assert.equal(await ping(null, new AbortController().signal), 'unconfirmed')
-  assert.equal(await ping({ ...contract, origin: 'http://api.tokenpeak.online' }, new AbortController().signal), 'unconfirmed')
+  assert.equal(await ping(null, new AbortController().signal), 'unknown')
+  assert.equal(await ping({ ...contract, origin: 'http://api.tokenpeak.online' }, new AbortController().signal), 'unknown')
   assert.equal(calls.length, 0)
   const { signal } = new AbortController()
-  sendPing = () => reply('ok')
-  assert.equal(await ping(contract, signal), 'responded')
-  checkRequest(calls.at(-1), '/api/ping', 'GET')
+  let clock = 0
+  t.mock.method(performance, 'now', () => clock)
+  for (const [elapsed, connection] of [[0, 'stable'], [800, 'stable'], [801, 'unstable'], [3000, 'unstable'], [3001, 'poor']]) {
+    sendPing = () => {
+      clock += elapsed
+      return reply('ok')
+    }
+    assert.equal(await ping(contract, signal), connection, `${elapsed} ms`)
+    checkRequest(calls.at(-1), '/api/ping', 'GET')
+  }
   sendPing = () => reply(null, 99)
-  assert.equal(await ping(contract, signal), 'error')
+  assert.equal(await ping(contract, signal), 'poor')
+  sendPing = () => { throw new TypeError('synthetic offline') }
+  assert.equal(await ping(contract, signal), 'poor')
   for (const data of [null, 'other', { status: 'ok' }]) {
     sendPing = () => reply(data)
-    assert.equal(await ping(contract, signal), 'error', JSON.stringify(data))
+    assert.equal(await ping(contract, signal), 'poor', JSON.stringify(data))
   }
   assert.equal(session.states.length, 1)
 })

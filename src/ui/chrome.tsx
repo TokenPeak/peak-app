@@ -181,7 +181,7 @@ export function WalletChip({ address, network, label, onClick }: {
   return (
     <button type="button" className="address-chip" aria-label={label} onClick={onClick}>
       <Icon src={assets.tokenTon} size={19} />
-      {shortAddress(address)}
+      <span className="address-text">{shortAddress(address)}</span>
       {network && <NetworkTag network={network} />}
       <Icon src={assets.iconCaretMuted} size={13} />
     </button>

@@ -51,8 +51,6 @@ export type ChartPoint = { price: string | null; time: string }
 
 /** 绘图区高度，趋势图和蜡烛图相同，与 peak.css 一致。 */
 const plotHeight = 145.2
-/** 蜡烛图的目标价在纵轴之外时，标签停在绘图区上方或下方这么远（一个标签高），不压住边上的刻度。 */
-const tagOffset = 16 / plotHeight
 /** 动画中画面最多比数据慢 2 秒。1 秒蜡烛的右端提前这么多，最新一根一出现就在图内。 */
 const leadSeconds = 2
 
@@ -69,10 +67,10 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
   const bars = useMemo(() => (isCandle ? groupCandles(candles, barSeconds, getRangeStart(candles[candles.length - 1].time, range)) : []),
     [isCandle, candles, barSeconds, range])
-  // 纵轴包含目标价，目标价线总在图内；1 秒蜡烛除外，30 秒的波动远小于与目标价的差距，包含它蜡烛只剩一条线。
+  // 纵轴包含目标价，目标价线和标签总在图内。趋势图把它放在中间；蜡烛图只保证包含它，其余高度都留给蜡烛。
   // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
   const target = useMemo(() => {
-    const include = targetPrice === null || barSeconds === 1 ? undefined : Number(targetPrice)
+    const include = targetPrice === null ? undefined : Number(targetPrice)
     if (!isCandle) return getChartTarget(candles, seconds, include)
     const candleTarget = getChartTarget(bars, seconds, include, true)
     return { ...candleTarget, to: candleTarget.last.time + (barSeconds === 1 ? 1 + leadSeconds : barSeconds), span: seconds, tickSeconds }
@@ -166,10 +164,7 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
   // 目标价虚线和标签与刻度同样逐帧定位，缩放途中移出绘图区时淡出。蜡烛图的最新价横线和标签同样定位。
   const fadeOut = (y: number) => clamp(1 - 10 * Math.max(-y, y - 1))
   const toLevel = (y: number) => ({ opacity: fadeOut(y), transform: `translateY(${y * plotHeight}px)` })
-  const targetY = targetPrice === null ? null : toY(Number(targetPrice))
-  const targetStyle = targetY === null ? undefined : toLevel(targetY)
-  const tagStyle = targetY !== null && isCandle
-    ? { transform: `translateY(${Math.min(1 + tagOffset, Math.max(-tagOffset, targetY)) * plotHeight}px)` } : targetStyle
+  const targetStyle = targetPrice === null ? undefined : toLevel(toY(Number(targetPrice)))
   const latestY = isCandle ? toY(origin) : null
   const latestTone = Number(last.close) < Number(last.open) ? 'down' : 'up'
   const selectedX = selected && toCenter(selected)
@@ -214,7 +209,7 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
       {targetStyle && (
         <>
           <span className="chart-target" style={targetStyle} />
-          <span className="chart-tag" style={tagStyle}>目标价</span>
+          <span className="chart-tag" style={targetStyle}>目标价</span>
         </>
       )}
       {latestY !== null && (

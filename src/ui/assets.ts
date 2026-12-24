@@ -93,8 +93,12 @@ import iconQr from '../assets/peak/icon-qr.svg'
 import iconRefund from '../assets/peak/icon-refund.svg'
 import iconSearch from '../assets/peak/icon-search.svg'
 import iconSearchMuted from '../assets/peak/icon-search-muted.svg'
+import iconSignalPoor from '../assets/peak/icon-signal-poor.svg'
+import iconSignalStable from '../assets/peak/icon-signal-stable.svg'
+import iconSignalUnstable from '../assets/peak/icon-signal-unstable.svg'
 import iconTarget from '../assets/peak/icon-target.svg'
 import iconWarning from '../assets/peak/icon-warning.svg'
+import iconX from '../assets/peak/icon-x.svg'
 import iconXCircle from '../assets/peak/icon-x-circle.svg'
 import iconWalletInk from '../assets/peak/icon-wallet-ink.svg'
 import avatar from '../assets/peak/avatar.svg'
@@ -189,8 +193,12 @@ export const assets = {
   iconRefund,
   iconSearch,
   iconSearchMuted,
+  iconSignalPoor,
+  iconSignalStable,
+  iconSignalUnstable,
   iconTarget,
   iconWarning,
+  iconX,
   iconXCircle,
   iconWalletInk,
   avatar,
@@ -228,11 +236,11 @@ export const assets = {
 }
 
 // 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
-// 未列出的多色或固定色素材（代币、头像、图表类型、提示三角、白色箭头和外链、浅色横幅上的深紫箭头、方向徽章、整幅走势图、探索插画等）按原图显示。
+// 未列出的多色或固定色素材（代币、头像、图表类型、网络状态、提示三角、白色箭头和外链、浅色横幅上的深紫箭头、方向徽章、整幅走势图、探索插画等）按原图显示。
 const colored: Record<string, string[]> = {
   ink: [
     logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy,
-    iconCaretRightInk, iconExternalInk, iconLogOut,
+    iconCaretRightInk, iconExternalInk, iconLogOut, iconX,
   ],
   brand: [
     logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,

@@ -66,6 +66,8 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+  /* 手机浏览器点按时默认叠加一块半透明底色；点按反馈用触感和按压缩放。 */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* 深色主题（「我的」页开关，见 src/theme.ts）：Figma Peak · Colors 的 Dark 模式；未列出的变量深浅色相同。 */

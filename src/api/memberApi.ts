@@ -188,8 +188,17 @@ export async function getMe(
 }
 
 /** 手动诊断 HTTP 服务，不检查数据库或登录状态。 */
-export async function ping(config: ApiConfig | null, signal: AbortSignal) {
-  if (!config || !isCurrentEnvironment(config)) return 'unconfirmed'
+export type Connection = 'unknown' | 'stable' | 'unstable' | 'poor'
+
+/**
+ * 到服务端的连接质量：0.8 秒内正常响应为稳定，3 秒内为不稳定，更慢、超时、断网或响应不正常为极差。没有配置服务时为未知。
+ * ponytail: 固定分界，只看最近一次；首次请求含建立连接的时间，所以稳定的上限放宽到 0.8 秒。
+ */
+export async function ping(config: ApiConfig | null, signal: AbortSignal): Promise<Connection> {
+  if (!config || !isCurrentEnvironment(config)) return 'unknown'
+  const startedAt = performance.now()
   const result = await request(config, { path: '/api/ping' }, anySignal(signal, AbortSignal.timeout(5_000)))
-  return result.status === 'ok' && result.data === 'ok' ? 'responded' : 'error'
+  const elapsed = performance.now() - startedAt
+  if (result.status !== 'ok' || result.data !== 'ok' || elapsed > 3_000) return 'poor'
+  return elapsed > 800 ? 'unstable' : 'stable'
 }

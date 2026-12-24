@@ -442,7 +442,7 @@
   }
 }
 
-.theme-row:is(:focus-visible, :active) .theme-switch::before {
+.theme-row:focus-visible .theme-switch::before {
   box-shadow: var(--switch-shadow), 0 0 0 6px color-mix(in srgb, var(--switch-feedback) 10%, transparent);
 }
 
@@ -496,6 +496,7 @@
   font-weight: 500;
   line-height: 20px;
   letter-spacing: -0.1px;
+  white-space: nowrap;
 }
 
 .address-chip::after {
@@ -596,7 +597,6 @@
 .link:focus-visible,
 .explore-dots:focus-visible,
 .recent:focus-visible,
-.sheet-close:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
 .ranges-track button:focus-visible,
@@ -954,11 +954,31 @@
 .market-top {
   height: 65px;
   padding: 0 14px;
+  container-type: inline-size;
+}
+
+/* 首页右侧有三个按钮，放不下整个地址胶囊时依次省去箭头、TON 标志，最窄时改留标志、省去地址；网络标签始终显示。 */
+@container (max-width: 364px) {
+  .address-chip > :last-child { display: none; }
+}
+
+@container (min-width: 321px) and (max-width: 345px) {
+  .address-chip > :first-child { display: none; }
+}
+
+@container (max-width: 320px) {
+  .address-text { display: none; }
 }
 
 .top-actions {
   display: flex;
   gap: 4px;
+}
+
+/* 还没有网络检测结果时去掉图标的颜色。 */
+.signal-unknown {
+  filter: grayscale(1);
+  opacity: 0.4;
 }
 
 .market-body { gap: 8px; }
@@ -1035,17 +1055,11 @@
   box-sizing: border-box;
   background: var(--paper);
   text-align: left;
-  transition: background-color 120ms ease-out;
 }
 
 .market-row {
   height: 64px;
   padding: 0 16px;
-}
-
-button.market-row:active,
-.order-row:active {
-  background: var(--soft);
 }
 
 .quote {
@@ -1156,12 +1170,17 @@ button.market-row:active,
 }
 
 /* 11 选择交易对 */
-.pairs-body {
-  padding-top: 8px;
+.pairs-body { padding-top: 8px; }
+
+.pairs-body,
+.pairs-list {
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 
 .search {
+  flex: none;
   height: 46px;
   display: flex;
   align-items: center;
@@ -1572,20 +1591,22 @@ button.market-row:active,
 .chart-plot.below .chart-dot::after,
 .chart-plot.below .chart-cross i { background: var(--down); }
 
+/* 目标价标签，各种图表都用蜡烛图的样式 `111:2795`。 */
 .chart-tag {
-  top: 130px;
+  top: 134px;
   left: calc(var(--label-left) - 6px);
-  height: 24px;
+  height: 16px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--soft);
-  font-size: 13px;
-  line-height: 24px;
+  color: var(--secondary);
+  font-size: 10px;
+  line-height: 16px;
   white-space: nowrap;
 }
 
 /* 行情图的目标价标签与目标价虚线同高，盖在价格刻度上，纵向位置由 RoundChart 逐帧给出。 */
-.chart.live .chart-tag { top: 3px; }
+.chart.live .chart-tag { top: 7px; }
 
 /* 目标价虚线 02 `75:13374`：1.1px 粗，线段和间隔各约 4px，与网格线同宽。 */
 .chart-target {
@@ -1651,15 +1672,6 @@ button.market-row:active,
   --dash: var(--chart-target);
   top: 14.5px;
   height: 1px;
-}
-
-/* 目标价标签 `111:2795`：16px 高。 */
-.chart.candles .chart-tag {
-  top: 7px;
-  height: 16px;
-  color: var(--secondary);
-  font-size: 10px;
-  line-height: 16px;
 }
 
 /* 最新价 `111:2797`、`111:2798`：最新一根蜡烛的颜色，横线 38% 不透明；纵向位置由 RoundChart 逐帧给出。 */
@@ -2209,14 +2221,7 @@ button.ranges-k::after {
 
 .sheet-head h2:focus { outline: none; }
 
-.sheet-close {
-  height: 44px;
-  color: var(--brand);
-  font-size: 15px;
-  line-height: 21px;
-}
-
-/* 交易对列表：高度固定，搜索结果变少时弹层不跳动；只有列表滚动，标题和关闭按钮留在原位。 */
+/* 交易对列表：高度固定，搜索结果变少时弹层不跳动；只有列表滚动，标题、关闭按钮和搜索框留在原位。 */
 .sheet.pairs-sheet {
   height: min(680px, 100% - 24px);
   overflow: hidden;
@@ -2230,12 +2235,19 @@ button.ranges-k::after {
 .pairs-sheet .pairs-body {
   flex: 1;
   min-height: 0;
-  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  padding-bottom: 0;
+}
+
+.pairs-sheet .pairs-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -16px;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.pairs-sheet .pairs-body > * { flex-shrink: 0; }
+.pairs-sheet .pairs-list > * { flex-shrink: 0; }
 
 .sheet-main {
   display: flex;
@@ -2781,10 +2793,7 @@ button.ranges-k::after {
   box-sizing: border-box;
   background: var(--paper);
   text-align: left;
-  transition: background-color 120ms ease-out;
 }
-
-button.activity-row:active { background: var(--soft); }
 
 /* 缩略图导出时带有列表卡片的底色，圆角裁掉四角。 */
 .activity-thumb {

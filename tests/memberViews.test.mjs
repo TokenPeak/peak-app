@@ -233,7 +233,7 @@ test('profile shows a verified member and logout, or a guest prompt without samp
     (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
   )
   assert.ok(html.includes('&lt;昵称&gt;'))
-  assert.ok(html.includes('检查服务连接'))
+  assert.ok(!html.includes('检查服务连接'), 'the connection status is on the market home')
   assert.ok(buttons.some(({ 'aria-label': name }) => name === '退出登录'))
   assert.ok(!html.includes(member))
   // A TON member has no nickname yet: the profile falls back to the default name.
@@ -242,13 +242,11 @@ test('profile shows a verified member and logout, or a guest prompt without samp
     (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
   )
   assert.match(unnamed, /<h1><span class="sr-only">我的设置，<\/span>昵称<\/h1>/)
-  assert.ok(unnamed.includes('检查服务连接'))
   const guest = render(
     MeScreen, { onLogout: async () => 'ok' },
     (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
   )
   assert.ok(guest.includes('连接钱包'))
-  assert.ok(!guest.includes('检查服务连接'))
   assert.doesNotMatch(guest, /示例钱包|钱包地址|UQ|EQ/)
 })
 

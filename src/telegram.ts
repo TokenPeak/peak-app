@@ -136,6 +136,17 @@ export function confirmNative({ title, message, action }: { title: string; messa
   })
 }
 
+/** 原生说明弹窗，只有一个按钮 action：Telegram 内用 showPopup，其他环境用浏览器的 alert（按钮文字由浏览器决定）。 */
+export function alertNative({ title, message, action }: { title: string; message: string; action: string }) {
+  const app = getTelegramApp()
+  if (!app?.isVersionAtLeast?.('6.2') || !app.showPopup) return window.alert(`${title}\n\n${message}`)
+  try {
+    app.showPopup({ title, message, buttons: [{ text: action }] })
+  } catch {
+    // 已有弹窗打开时 showPopup 会抛错，保留已打开的那个。
+  }
+}
+
 /** 注册一个返回处理，返回注销函数；重复注销不会移除其他处理。 */
 export function addBackHandler(handler: () => void) {
   handlers.push(handler)

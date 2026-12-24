@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Pair, Phone, Sheet, SidePill } from '../ui/chrome.tsx'
+import { Pair, Phone, RoundButton, Sheet, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
@@ -582,7 +582,9 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               <span className="slot" />
               <h2 id="pairs-title">选择交易对</h2>
               {/* 弹层打开时焦点落在这里，不落在搜索框，手机不会马上弹出键盘。 */}
-              <button type="button" className="slot sheet-close" onClick={() => setIsChoosingPair(false)}>关闭</button>
+              <RoundButton label="关闭" onClick={() => setIsChoosingPair(false)}>
+                <Icon src={assets.iconX} size={20} />
+              </RoundButton>
             </header>
             <PairPicker
               onPick={(next) => {

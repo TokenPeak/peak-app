@@ -139,10 +139,30 @@ test('the asset card shows unknown wallet values and the five original rows open
   assert.deepEqual(click(byClass('link')), [{ kind: 'pairs' }])
 })
 
+test('the connection button stays gray without a result and explains itself in a popup with one button', (t) => {
+  const html = render(MarketScreen)
+  assert.match(html, /<div class="top-actions"><button[^>]*aria-label="网络状态：未知"[^>]*><span><img class="signal-unknown" src="icon-signal-stable.svg"[^>]*><\/span><\/button><button[^>]*aria-label="活动"/)
+  const popups = []
+  globalThis.window = { alert: (text) => popups.push(text) }
+  t.after(() => delete globalThis.window)
+  const explain = () => click((props) => props['aria-label'] === '网络状态：未知')
+  explain()
+  assert.match(popups[0], /^网络状态：未知\n\n.*绿色：稳定\n黄色：不稳定.*\n红色：极差/s)
+  globalThis.window.Telegram = { WebApp: { platform: 'ios', isVersionAtLeast: () => true, showPopup: (params) => popups.push(params) } }
+  explain()
+  assert.equal(popups.length, 2)
+  const { title, message, buttons: actions } = popups[1]
+  assert.deepEqual(actions, [{ text: '我已知晓' }])
+  assert.ok(title.length <= 64 && message.length <= 256, 'the limits of Telegram popups')
+  // Telegram throws while another popup is open.
+  globalThis.window.Telegram.WebApp.showPopup = () => { throw new Error('synthetic') }
+  explain()
+})
+
 test('the testnet tag shows on the address chips and the asset card, and never on mainnet', () => {
   const address = 'sample-wallet-address'
   const tag = (network, label) => `<span class="network-tag ${network}">${label}</span>`
-  const chip = (network, label) => new RegExp(`class="address-chip" aria-label="[^"]*${address}，TON ${label}">.*?samp…ress${tag(network, label)}`)
+  const chip = (network, label) => new RegExp(`class="address-chip" aria-label="[^"]*${address}，TON ${label}">.*?samp…ress</span>${tag(network, label)}`)
   const cardTag = `<span class="summit-network">${tag('testnet', '测试网')}</span>`
   const show = (target, chain) => {
     globalThis.testWallet = { target, chain, address }
@@ -228,7 +248,7 @@ test('the pair button of the open round opens the pair list in a sheet and a cho
   globalThis.testSheet = { isChoosingPair: true }
   t.after(() => { globalThis.testSheet = undefined })
   const html = render(RoundScreen, { phase: 'open', pair: btc })
-  assert.match(html, /<dialog class="sheet pairs-sheet" aria-labelledby="pairs-title">.*<h2 id="pairs-title">选择交易对<\/h2>.*>关闭<.*aria-label="搜索币种或名称"/)
+  assert.match(html, /<dialog class="sheet pairs-sheet" aria-labelledby="pairs-title">.*<h2 id="pairs-title">选择交易对<\/h2>.*aria-label="关闭".*aria-label="搜索币种或名称".*<div class="pairs-list">.*全部市场/)
   assert.equal(getRows(html).length, 6)
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
 })
@@ -288,23 +308,26 @@ test('the chart type button uses the icon of the current theme', (t) => {
   }
 })
 
-test('1-second candles fill the chart height and a far target price keeps only its tag at the edge', () => {
+test('every candle period keeps the target price inside the chart and gives the candles the rest', () => {
   const second = (time, open, close) => ({ time: from + time, open, close, high: String(Math.max(open, close)), low: String(Math.min(open, close)) })
   const seconds = [second(0, '46370.00', '46390.00'), second(1, '46390.00', '46390.00'), second(2, '46390.00', '46377.00')]
   const draw = (range, targetPrice) => renderToStaticMarkup(createElement(RoundChart, { candles: seconds, range, targetPrice, onPoint() {} }))
   const getHeights = (html) => [...html.matchAll(/--body-height:([\d.]+)px/g)].map((match) => Number(match[1]))
-  const getTag = (html) => Number(html.match(/class="chart-tag" style="transform:translateY\((-?[\d.]+)px\)/)[1])
+  const getTag = (html) => Math.round(html.match(/class="chart-tag" style="opacity:(?:1|0\.9999\d*);transform:translateY\((-?[\d.]+)px\)/)[1] * 100) / 100
   const near = draw(candlePeriods[0], '46380.00')
   const far = draw(candlePeriods[0], '46423.00')
-  assert.deepEqual(getHeights(far), getHeights(near), 'the target does not stretch the axis')
-  assert.ok(getHeights(far)[0] > 145.2 / 3)
+  assert.ok(getHeights(near)[0] > 145.2 / 3)
+  // A centered target, as in the price line, would leave the candles half of this height.
+  assert.ok(getHeights(far)[0] >= 145.2 / 5 - 0.01)
   assert.equal(getHeights(far)[1], 2, 'a second without a price change stays a thin mark')
-  assert.ok(getTag(near) > 0 && getTag(near) < 145.2)
-  assert.equal(getTag(far), -16)
-  assert.equal(getTag(draw(candlePeriods[0], '46300.00')), 145.2 + 16)
-  // The longer periods keep the target inside the axis.
-  const tag = getTag(draw(candlePeriods[1], '46423.00'))
-  assert.ok(tag >= 0 && tag <= 145.2)
+  for (const range of candlePeriods.slice(0, 2)) {
+    for (const price of ['46300.00', '46380.00', '46423.00']) {
+      const html = draw(range, price)
+      assert.ok(getTag(html) >= 0 && getTag(html) <= 145.2, `${range.label} ${price}`)
+      // The dashed line and its tag share one position.
+      assert.equal(html.match(/class="chart-target" style="([^"]*)"/)[1], html.match(/class="chart-tag" style="([^"]*)"/)[1])
+    }
+  }
 })
 
 test('an unavailable range says so and shows no line from another range', () => {

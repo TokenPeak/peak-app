@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { apiConfig } from '../api/apiConfig.ts'
+import { useState } from 'react'
 import type { LogoutResult } from '../api/memberApi.ts'
-import { ping } from '../api/memberApi.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
@@ -57,31 +55,6 @@ function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; 
   )
 }
 
-function ServiceCheck() {
-  const [state, setState] = useState<'idle' | 'loading' | 'responded' | 'error'>('idle')
-  const request = useRef<AbortController | null>(null)
-  useEffect(() => () => request.current?.abort(), [])
-
-  async function checkService() {
-    if (request.current) return
-    const controller = new AbortController()
-    request.current = controller
-    setState('loading')
-    const result = await ping(apiConfig, controller.signal)
-    if (controller.signal.aborted) return
-    request.current = null
-    setState(result === 'responded' ? result : 'error')
-  }
-
-  const isBusy = state === 'loading'
-  const notice = { idle: '', loading: '检查中…', responded: '服务已响应', error: '未收到正常响应，可重试' }
-  return (
-    <button type="button" className="row" disabled={isBusy} aria-busy={isBusy} onClick={checkService}>
-      <span className="row-main">检查服务连接</span>
-      <span className="row-side" role="status">{notice[state]}</span>
-    </button>
-  )
-}
 
 /** 头像和名称取自 Telegram 启动数据（会员有昵称时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
 export function MeScreen({ member, onLogout }: {
@@ -202,7 +175,6 @@ export function MeScreen({ member, onLogout }: {
           <StaticRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" />
           <div className="divider" />
           <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
-          {member && <><div className="divider" /><ServiceCheck /></>}
         </section>
 
         {/* Draft disclaimer copy from the current design. */}
