@@ -2209,39 +2209,9 @@ button.ranges-k::after {
   background: var(--canvas);
 }
 
-:is(.pairs-sheet, .doc-sheet) .sheet-body { height: 100%; }
+.pairs-sheet .sheet-body { height: 100%; }
 
-:is(.pairs-sheet, .doc-sheet) :is(.sheet-handle, .sheet-head) { flex: none; }
-
-/* 文档：占满可用高度，页面在 iframe 里滚动。文档站跟随 iframe 的 color-scheme，与应用的深浅色一致。 */
-.sheet.doc-sheet {
-  height: calc(100% - 24px);
-  overflow: hidden;
-}
-
-.doc-frame {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
-.doc-frame [role='status'] {
-  position: absolute;
-  inset: 40px 0 auto;
-  color: var(--secondary);
-  text-align: center;
-}
-
-.doc-frame iframe {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] .doc-frame iframe { color-scheme: dark; }
+.pairs-sheet :is(.sheet-handle, .sheet-head) { flex: none; }
 
 .pairs-sheet .pairs-body {
   flex: 1;

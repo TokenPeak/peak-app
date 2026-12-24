@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { useTonConnectUI } from '@tonconnect/ui-react'
 import type { LogoutResult } from '../api/memberApi.ts'
 import { links } from '../links.ts'
-import type { Doc } from '../links.ts'
 import type { Member } from '../memberSession.ts'
 import { clearRecentPairs } from '../recentPairs.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { DocSheet, Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
+import { Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
 import { getTelegramUser, openLink } from '../telegram.ts'
@@ -60,16 +59,10 @@ function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; 
   )
 }
 
-/** 打开一页文档或官网的一行。 */
-function LinkRow({ icon, tone, size, label, onClick }: {
-  icon: string
-  tone: string
-  size?: number
-  label: string
-  onClick: () => void
-}) {
+/** 在外部浏览器里打开文档站或官网的一行。 */
+function LinkRow({ icon, tone, size, label, url }: { icon: string; tone: string; size?: number; label: string; url: string }) {
   return (
-    <button type="button" className="row" onClick={onClick}>
+    <button type="button" className="row" onClick={() => openLink(url)}>
       <span className="row-main">
         <RowIcon src={icon} tone={tone} size={size} />
         {label}
@@ -98,7 +91,6 @@ export function MeScreen({ member, onLogout }: {
   // 在 Telegram 里也可以用邮箱或钱包登录，这时启动数据里的头像和名称不属于当前会员。
   const hasTelegramProfile = !member || member.method === 'telegram'
   const telegramUser = hasTelegramProfile ? getTelegramUser() : null
-  const [doc, setDoc] = useState<Doc | null>(null)
   const [hasPhotoError, setHasPhotoError] = useState(false)
   const [logoutState, setLogoutState] = useState<'idle' | 'loading' | 'error'>('idle')
   const photo = hasPhotoError ? '' : telegramUser?.photo
@@ -186,20 +178,20 @@ export function MeScreen({ member, onLogout }: {
 
         <h2 className="section-label">帮助</h2>
         <section className="card">
-          <LinkRow icon={assets.iconBook} tone="tint" size={20} label={links.rules.title} onClick={() => setDoc(links.rules)} />
+          <LinkRow icon={assets.iconBook} tone="tint" size={20} label="预测规则" url={links.rules} />
           <div className="divider" />
-          <LinkRow icon={assets.iconShield} tone="wash" size={20} label={links.safety.title} onClick={() => setDoc(links.safety)} />
+          <LinkRow icon={assets.iconShield} tone="wash" size={20} label="安全与费用" url={links.safety} />
           <div className="divider" />
           <StaticRow icon={assets.iconSupport} tone="blush" label="联系客服" />
         </section>
 
         <h2 className="section-label">关于</h2>
         <section className="card">
-          <LinkRow icon={assets.iconAgreement} tone="tint" label={links.terms.title} onClick={() => setDoc(links.terms)} />
+          <LinkRow icon={assets.iconAgreement} tone="tint" label="用户协议" url={links.terms} />
           <div className="divider" />
-          <LinkRow icon={assets.iconPrivacy} tone="wash" label={links.privacy.title} onClick={() => setDoc(links.privacy)} />
+          <LinkRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" url={links.privacy} />
           <div className="divider" />
-          <LinkRow icon={assets.iconWebsite} tone="cream" label="官方网站" onClick={() => openLink(links.website)} />
+          <LinkRow icon={assets.iconWebsite} tone="cream" label="官方网站" url={links.website} />
         </section>
 
         {/* Draft disclaimer copy from the current design. */}
@@ -210,7 +202,6 @@ export function MeScreen({ member, onLogout }: {
         </p>
         <p className="profile-note">© 2026 TokenPeak · {peakVersionLabel}</p>
       </div>
-      {doc && <DocSheet doc={doc} onClose={() => setDoc(null)} />}
     </Phone>
   )
 }

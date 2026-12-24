@@ -233,7 +233,7 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/connect` | Connect wallet |
 | `#/learn`, `#/guide` | Explore activity details: 市场入门 (market basics) and 活动参与指南 (participation guide) |
 
-The rules, safety, terms and privacy rows of the profile show a page of the documentation in a sheet (`DocSheet`), and so do the terms and privacy links of the login page and the info buttons of the order pages and the round length tag, which show the rules. The website row opens outside the app. [links.ts](src/links.ts) holds the addresses: builds for `testnet` use `tokenpeak.online`, all others `tokenpeak.io`. The documentation paths start with the language, `zh-CN` for Simplified Chinese, the only one the app offers. The sheet embeds the page in an `<iframe>`, so the documentation site must allow framing and must not ask for a login: with Vercel's deployment protection on, the sheet stays blank. The app cannot see that failure, so the sheet always has a button that opens the page in a browser. `openLink` opens pages outside the app: inside Telegram through its own method, where the client chooses the browser, elsewhere in a new tab.
+The rules, safety, terms, privacy and website rows of the profile open pages outside the app, and so do the terms and privacy links of the login page, the info buttons of the order pages and the round length tag. [links.ts](src/links.ts) holds the addresses: builds for `testnet` use `tokenpeak.online`, all others `tokenpeak.io`. The documentation paths start with the language, `zh-CN` for Simplified Chinese, the only one the app offers. Inside Telegram `openLink` hands them to Telegram, which chooses between its own and the system browser and keeps the Mini App open; elsewhere they open in a new tab.
 
 The mapping from Figma frames to screens and order states is in [DESIGN.md](DESIGN.md#12-page-inventory).
 
@@ -283,7 +283,7 @@ src/
 
 ## Network access
 
-At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails or is slower, the app starts with its own back buttons. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`. Opening a rules or policy page loads it from the documentation site, which receives the app's origin as the referrer and nothing else. Production builds also load Vercel's monitoring scripts (see [Monitoring](#monitoring)).
+At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails or is slower, the app starts with its own back buttons. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`. Production builds also load Vercel's monitoring scripts (see [Monitoring](#monitoring)).
 
 ## Monitoring
 

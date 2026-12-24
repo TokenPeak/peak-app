@@ -156,7 +156,7 @@ export function alertNative({ title, message, action }: { title: string; message
 }
 
 /**
- * 打开站外网页，只能在点按时调用：Telegram 内交给外部浏览器，小程序保持打开；其他环境新开标签页。
+ * 打开站外网页，只能在点按时调用：Telegram 内交给 Telegram 打开，用内置还是系统浏览器由它决定，小程序保持打开；其他环境新开标签页。
  * https://core.telegram.org/bots/webapps#initializing-mini-apps
  */
 export function openLink(url: string) {

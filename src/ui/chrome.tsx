@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import type { Doc } from '../links.ts'
 import { getNetworkNotice, networkLabel, shortAddress } from '../network.ts'
 import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
@@ -8,7 +7,7 @@ import { Icon } from './Icon.tsx'
 import { getToken } from './tokens.ts'
 import { useNav } from '../nav.tsx'
 import type { TabName } from '../routes.ts'
-import { openLink, useTelegramBack } from '../telegram.ts'
+import { useTelegramBack } from '../telegram.ts'
 import { useToast } from '../toast.ts'
 
 export function Loading({ children }: { children: ReactNode }) {
@@ -63,39 +62,6 @@ export function Sheet({ titleId, className = '', isLocked = false, onClose, chil
     >
       {children}
     </dialog>
-  )
-}
-
-/**
- * 在底部弹层里显示文档站的一页，不离开应用。文档站是另一个来源，打不开时应用收不到通知，
- * 所以标题栏一直留着用浏览器打开的按钮。sandbox 不给顶层跳转权限，文档里的链接不会把整个应用换掉。
- */
-export function DocSheet({ doc, onClose }: { doc: Doc; onClose: () => void }) {
-  const [isLoading, setIsLoading] = useState(true)
-  return (
-    <Sheet titleId="doc-title" className="doc-sheet" onClose={onClose}>
-      <div className="sheet-body">
-        <span className="sheet-handle" />
-        <header className="sheet-head">
-          <RoundButton label="在浏览器中打开" onClick={() => openLink(doc.url)}>
-            <Icon src={assets.iconExternalInk} size={20} />
-          </RoundButton>
-          <h2 id="doc-title">{doc.title}</h2>
-          <RoundButton label="关闭" onClick={onClose}>
-            <Icon src={assets.iconX} size={20} />
-          </RoundButton>
-        </header>
-        <div className="doc-frame" aria-busy={isLoading}>
-          <Loading>{isLoading && '正在加载…'}</Loading>
-          <iframe
-            src={doc.url}
-            title={doc.title}
-            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-            onLoad={() => setIsLoading(false)}
-          />
-        </div>
-      </div>
-    </Sheet>
   )
 }
 
