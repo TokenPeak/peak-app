@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Pair, Phone, RoundButton, Sheet, SidePill } from '../ui/chrome.tsx'
+import { DocSheet, Pair, Phone, RoundButton, Sheet, SidePill } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
@@ -14,7 +14,7 @@ import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { saveRecentPair } from '../recentPairs.ts'
 import type { RoundPhase, Screen } from '../routes.ts'
-import { openLink, useTelegramBack } from '../telegram.ts'
+import { useTelegramBack } from '../telegram.ts'
 import { currentTheme } from '../theme.ts'
 import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
@@ -386,6 +386,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const { push, tab } = useNav()
   const [sheet, setSheet] = useState<Side | null>(null)
   const [isChoosingPair, setIsChoosingPair] = useState(false)
+  const [isReadingRules, setIsReadingRules] = useState(false)
   const withWallet = useWalletPrompt()
   const open = phase === 'open'
   const down = phase.endsWith('down')
@@ -413,15 +414,15 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
     if (code && selectedBase && selectedQuote) saveRecentPair({ code, base: selectedBase, quote: selectedQuote })
   }, [code, selectedBase, selectedQuote])
 
-  // 原型演示：按 Figma 原型的延时（封盘 10 秒、结算 5 秒）切换到下一状态。示例数据，不代表真实结算。
+  // 原型演示：按 Figma 原型的延时（封盘 10 秒、结算 5 秒）切换到下一状态，看规则时不切换。示例数据，不代表真实结算。
   useEffect(() => {
-    if (open) return
+    if (open || isReadingRules) return
     const next: Screen = settling
       ? { kind: 'order', id: down ? 'lost' : 'settled' }
       : { kind: 'round', phase: down ? 'settling-down' : 'settling' }
     const timer = window.setTimeout(() => push(next), settling ? 5000 : 10000)
     return () => window.clearTimeout(timer)
-  }, [open, settling, down, push])
+  }, [open, isReadingRules, settling, down, push])
 
   const dock = open ? (
     <div className="dock direction-dock">
@@ -465,7 +466,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               </span>
             </button>
           </h1>
-          <button type="button" className="chip" onClick={() => openLink(links.rules)}>
+          <button type="button" className="chip" onClick={() => setIsReadingRules(true)}>
             <Icon src={assets.iconClock} size={15} />
             <span>
               <span className="num">5</span> 分钟<span className="sr-only">一轮，查看规则</span>
@@ -596,6 +597,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </div>
         </Sheet>
       )}
+      {isReadingRules && <DocSheet doc={links.rules} onClose={() => setIsReadingRules(false)} />}
       {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} target={targetText} closesIn={closesIn} onClose={() => setSheet(null)} />}
     </Phone>
   )

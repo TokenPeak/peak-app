@@ -1,8 +1,8 @@
-import { InfoButton, Pair, Phone, TabBar } from '../ui/chrome.tsx'
+import { useState } from 'react'
+import { DocSheet, InfoButton, Pair, Phone, TabBar } from '../ui/chrome.tsx'
 import type { Tone } from '../ui/chrome.tsx'
 import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
-import { openLink } from '../telegram.ts'
 import type { OrderId } from '../routes.ts'
 
 type OrderRow = { id: OrderId; time: string; amount: string; status: string; tone: Tone }
@@ -45,13 +45,15 @@ function OrderList({ label, rows }: { label: string; rows: OrderRow[] }) {
 }
 
 export function OrdersScreen() {
+  const [isReadingRules, setIsReadingRules] = useState(false)
+
   return (
     <Phone dock={<TabBar current="orders" />}>
       <header className="topbar title-bar">
         <h1>订单</h1>
         <span className="title-side">
           <span>UTC</span>
-          <InfoButton onClick={() => openLink(links.rules)} />
+          <InfoButton onClick={() => setIsReadingRules(true)} />
         </span>
       </header>
       <div className="phone-body orders-body">
@@ -60,6 +62,7 @@ export function OrdersScreen() {
         <h2 className="section-label">其他订单</h2>
         <OrderList label="其他订单" rows={sampleHistory} />
       </div>
+      {isReadingRules && <DocSheet doc={links.rules} onClose={() => setIsReadingRules(false)} />}
     </Phone>
   )
 }

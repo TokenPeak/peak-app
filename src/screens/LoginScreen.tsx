@@ -1,10 +1,14 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { links } from '../links.ts'
+import type { Doc } from '../links.ts'
 import { assets } from '../ui/assets.ts'
-import { Phone } from '../ui/chrome.tsx'
+import { DocSheet, Phone } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
 
 /** 登录页外壳（Figma 175:6957）：插画、竖排标志和协议说明，中间放登录方式。 */
 export function LoginFrame({ children }: { children: ReactNode }) {
+  const [doc, setDoc] = useState<Doc | null>(null)
   return (
     <Phone>
       <main className="login">
@@ -18,11 +22,13 @@ export function LoginFrame({ children }: { children: ReactNode }) {
           <Icon src={assets.logoWord} size={150.222} height={45.333} />
         </h1>
         {children}
-        {/* 按设计只显示样式，不是链接；两份协议在“我的”页打开（links.ts）。 */}
         <p className="login-terms" id="login-terms">
-          继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
+          继续即表示你同意
+          <span>《<button type="button" onClick={() => setDoc({ ...links.terms, title: '服务条款' })}>服务条款</button>》</span>和
+          <span>《<button type="button" onClick={() => setDoc(links.privacy)}>隐私政策</button>》</span>
         </p>
       </main>
+      {doc && <DocSheet doc={doc} onClose={() => setDoc(null)} />}
     </Phone>
   )
 }

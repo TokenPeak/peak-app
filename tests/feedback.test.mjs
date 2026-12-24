@@ -90,3 +90,31 @@ test('a sheet closes from the backdrop or Escape, and a locked one only when the
   dialog.onClose({ currentTarget: { open: false } })
   assert.deepEqual(locked.closed, ['closed'], 'the page must learn that a locked sheet is gone')
 })
+
+test('inside Telegram the header and bottom bar take the brand color, only where the version supports it', async (t) => {
+  const { startTelegram } = await import('../src/telegram.ts')
+  const { document } = globalThis
+  t.after(() => {
+    globalThis.document = document
+    delete globalThis.getComputedStyle
+    delete globalThis.window
+  })
+  const start = async (minor, color = ' #6448e7') => {
+    const bars = {}
+    globalThis.window = { Telegram: { WebApp: {
+      platform: 'ios', isVersionAtLeast: (version) => version.split('.').reduce((total, part) => total * 100 + Number(part), 0) <= minor,
+      setHeaderColor: (value) => { bars.header = value }, setBottomBarColor: (value) => { bars.bottom = value },
+    } } }
+    globalThis.getComputedStyle = () => ({ getPropertyValue: (name) => (name === '--action' ? color : '') })
+    globalThis.document = {
+      documentElement: {}, addEventListener() {}, createElement: () => ({}), head: { append: (script) => script.onload() },
+    }
+    await startTelegram(0)
+    return bars
+  }
+  assert.deepEqual(await start(710), { header: '#6448e7', bottom: '#6448e7' })
+  assert.deepEqual(await start(709), { header: '#6448e7' })
+  // Telegram's script throws for a free color below 6.9 and for an empty one, which would stop the app from starting.
+  assert.deepEqual(await start(608), {})
+  assert.deepEqual(await start(900, ''), {})
+})
