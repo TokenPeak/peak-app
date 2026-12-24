@@ -140,6 +140,16 @@ test('chart labels match the grid lines and the axis covers only the closes insi
   }
 })
 
+test('the target price is centered in the price line and only kept inside the axis of candles', () => {
+  const candles = [flat(1000, '100'), flat(1001, '104')]
+  const line = getChartTarget(candles, 60, 120)
+  const wicks = getChartTarget(candles, 60, 120, true)
+  for (const { middle, height } of [line, wicks]) {
+    for (const price of [100, 104, 120]) assert.ok(Math.abs(price - middle) <= height / 2)
+  }
+  assert.ok(wicks.height < line.height)
+})
+
 test('up to one hour every candle is drawn; longer lines keep real candles and their extremes', () => {
   const candles = Array.from({ length: 14_400 }, (_, index) => flat(1_000_000 + index, String(1000 + (index * 7919) % 997)))
   assert.deepEqual(getLineCandles(candles, 3600).slice(-3600), candles.slice(-3600))

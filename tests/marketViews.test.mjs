@@ -20,8 +20,9 @@ const hooks = registerHooks({
       // Static rendering runs no state updates, so the sheet and its step start from test values.
       const loaded = next(url, context)
       const source = String(loaded.source)
-      const stepped = source.replace(/useState\((null|["']amount["'])\)/g, (_, initial) => `useState(globalThis.testSheet?.${initial === 'null' ? 'side' : 'step'} ?? ${initial})`)
-      assert.equal(stepped.split('testSheet').length, 3)
+      const names = { null: 'side', false: 'isChoosingPair' }
+      const stepped = source.replace(/useState\((null|false|["']amount["'])\)/g, (_, initial) => `useState(globalThis.testSheet?.${names[initial] ?? 'step'} ?? ${initial})`)
+      assert.equal(stepped.split('testSheet').length, 4)
       return { ...loaded, source: stepped }
     }
     if (url.endsWith('/src/network.ts')) {
@@ -49,15 +50,23 @@ after(() => {
   delete globalThis.document
   delete globalThis.testMarket
   delete globalThis.testSheet
+  delete globalThis.localStorage
   delete globalThis.testWallet
   delete globalThis.peakVersionLabel
 })
 globalThis.peakVersionLabel = 'offline'
+let stored = {}
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true, writable: true,
+  value: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value } },
+})
 const { NavContext } = await import('../src/nav.tsx')
 const { MarketScreen } = await import('../src/screens/MarketScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { PairsScreen } = await import('../src/screens/PairsScreen.tsx')
 const { RoundScreen } = await import('../src/screens/RoundScreen.tsx')
+const { RoundChart } = await import('../src/ui/RoundChart.tsx')
+const { readRecentPairs, saveRecentPair } = await import('../src/recentPairs.ts')
 const { candlePeriods, chartRanges } = await import('../src/market.ts')
 
 const updatedAt = 1_700_003_600 // 200 s into its 5-minute round
@@ -111,7 +120,10 @@ const getRows = (html) => [...html.matchAll(/class="market-row".*?<b>(.*?)<\/b><
   .map((row) => row.slice(1).join('|').replace(/<[^>]+>/g, ''))
 const down = 'down|↘ 24 小时下跌 1.28%'
 const up = 'up|↗ 24 小时上涨 0.03%'
-beforeEach(() => setMarket(ready([btc, eth, gram, unlisted])))
+beforeEach(() => {
+  stored = {}
+  setMarket(ready([btc, eth, gram, unlisted]))
+})
 
 test('the asset card shows unknown wallet values and the five original rows open their rounds', () => {
   const html = render(MarketScreen)
@@ -179,13 +191,46 @@ test('without data both lists keep the original rows and add no status, retry or
 
 test('choosing a pair with quotes opens the original round page for that pair', () => {
   const html = render(PairsScreen)
-  assert.match(html, /class="recent-name">--<i>\/<\/i>--/)
+  // Nothing was viewed yet: no heading and no placeholder.
+  assert.doesNotMatch(html, /最近浏览|class="recent/)
   assert.match(html, /class="section-note">本轮涨跌</)
   assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|muted|--', `BTC / USDT|Bitcoin|46,377.00|${down}`, `ETH / USDT|Ethereum|1,548.90|${up}`,
     'GRAM / USDT|Gram|--|muted|24 小时涨跌 --', 'BNB / USDT|BNB Chain|--|muted|--', 'XRP / USDT|XRP Ledger|--|muted|--'])
   // Rows without quotes are static, like the original rows that could not be opened.
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
-  assert.deepEqual(click(byClass('recent')), [{ kind: 'round', phase: 'open', pair: undefined }])
+})
+
+const toRecent = ({ code, base, quote }) => ({ code, base, quote })
+
+test('recently viewed pairs come only from valid records of this browser, newest first', () => {
+  for (const pair of [btc, eth, gram, btc]) saveRecentPair(pair)
+  assert.deepEqual(JSON.parse(stored['peak.recent']), [btc, gram, eth].map(toRecent), 'no price is stored')
+  const html = render(PairsScreen)
+  assert.deepEqual([...html.matchAll(/class="recent-name">(.*?)<\/span>/g)].map((match) => match[1].replace(/<[^>]+>/g, '')),
+    ['BTC/USDT', 'GRAM/USDT', 'ETH/USDT'])
+  assert.deepEqual(click(byClass('recent')), [btc, gram, eth].map((pair) => ({ kind: 'round', phase: 'open', pair: toRecent(pair) })))
+  for (const base of ['A', 'B', 'C']) saveRecentPair({ code: `${base}-USDT`, base, quote: 'USDT' })
+  assert.deepEqual(readRecentPairs().map(({ base }) => base), ['C', 'B', 'A', 'BTC'])
+
+  for (const value of ['', '{', 'null', '{"code":"BTC-USDT"}', '[null,1,"BTC-USDT",{}]',
+    JSON.stringify([{ code: '../me', base: 'BTC', quote: 'USDT' }, { code: 'BTC-USDT', base: '<b>', quote: 'USDT' }])]) {
+    stored = { 'peak.recent': value }
+    assert.deepEqual(readRecentPairs(), [], value)
+  }
+  globalThis.localStorage.setItem = () => { throw new Error('storage disabled') }
+  assert.doesNotThrow(() => saveRecentPair(btc))
+})
+
+test('the pair button of the open round opens the pair list in a sheet and a choice switches the round', (t) => {
+  setMarket(ready([btc, eth, gram]), live)
+  render(RoundScreen, { phase: 'open', pair: btc })
+  assert.deepEqual(click(byClass('round-pair')), [], 'the button no longer leaves the round')
+  globalThis.testSheet = { isChoosingPair: true }
+  t.after(() => { globalThis.testSheet = undefined })
+  const html = render(RoundScreen, { phase: 'open', pair: btc })
+  assert.match(html, /<dialog class="sheet pairs-sheet" aria-labelledby="pairs-title">.*<h2 id="pairs-title">选择交易对<\/h2>.*>关闭<.*aria-label="搜索币种或名称"/)
+  assert.equal(getRows(html).length, 6)
+  assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
 })
 
 test('the open round shows live values in the original price and chart positions', () => {
@@ -205,11 +250,10 @@ test('the open round shows live values in the original price and chart positions
   assert.deepEqual(events.slice(1), chartRanges)
   assert.match(html, /目标价<\/span><b>未知<\/b>/)
   assert.doesNotMatch(html, /SOL|104\.80|\$100\.00|NaN|Infinity/)
-  assert.deepEqual(click(byClass('round-pair')), [{ kind: 'pairs' }])
   assert.deepEqual(click((props) => props['aria-label'] === '返回'), ['market'])
 })
 
-test('the candlestick chart offers its own periods and the toggle keeps the period of the same name', () => {
+test('the candlestick chart offers its own periods and starts with 1-second candles', () => {
   const minute = candlePeriods[1]
   setMarket(ready([]), { ...live, range: minute, shown: minute })
   const html = render(RoundScreen, { phase: 'open', pair: btc })
@@ -225,11 +269,42 @@ test('the candlestick chart offers its own periods and the toggle keeps the peri
 
   setMarket(ready([]), { ...live, range: chartRanges[4], shown: chartRanges[4] })
   render(RoundScreen, { phase: 'open', pair: btc })
-  assert.deepEqual(click((props) => props['aria-label'] === '切换为蜡烛图').slice(-1), [candlePeriods[5]])
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为蜡烛图').slice(-1), [candlePeriods[0]])
   // The line chart has no 1-second range.
   setMarket(ready([]), { ...live, range: candlePeriods[0], shown: candlePeriods[0] })
   render(RoundScreen, { phase: 'open', pair: btc })
   assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图').slice(-1), [chartRanges[0]])
+})
+
+test('the chart type button uses the icon of the current theme', (t) => {
+  const { dataset } = globalThis.document.documentElement
+  t.after(() => delete dataset.theme)
+  for (const [theme, suffix] of [['light', ''], ['dark', '-dark']]) {
+    dataset.theme = theme
+    for (const [range, icon] of [[chartRanges[0], 'icon-candlestick'], [candlePeriods[0], 'icon-chart-line']]) {
+      setMarket(ready([]), { ...live, range, shown: range })
+      assert.ok(render(RoundScreen, { phase: 'open', pair: btc }).includes(`src="${icon}${suffix}.svg"`), `${theme} ${icon}`)
+    }
+  }
+})
+
+test('1-second candles fill the chart height and a far target price keeps only its tag at the edge', () => {
+  const second = (time, open, close) => ({ time: from + time, open, close, high: String(Math.max(open, close)), low: String(Math.min(open, close)) })
+  const seconds = [second(0, '46370.00', '46390.00'), second(1, '46390.00', '46390.00'), second(2, '46390.00', '46377.00')]
+  const draw = (range, targetPrice) => renderToStaticMarkup(createElement(RoundChart, { candles: seconds, range, targetPrice, onPoint() {} }))
+  const getHeights = (html) => [...html.matchAll(/--body-height:([\d.]+)px/g)].map((match) => Number(match[1]))
+  const getTag = (html) => Number(html.match(/class="chart-tag" style="transform:translateY\((-?[\d.]+)px\)/)[1])
+  const near = draw(candlePeriods[0], '46380.00')
+  const far = draw(candlePeriods[0], '46423.00')
+  assert.deepEqual(getHeights(far), getHeights(near), 'the target does not stretch the axis')
+  assert.ok(getHeights(far)[0] > 145.2 / 3)
+  assert.equal(getHeights(far)[1], 2, 'a second without a price change stays a thin mark')
+  assert.ok(getTag(near) > 0 && getTag(near) < 145.2)
+  assert.equal(getTag(far), -16)
+  assert.equal(getTag(draw(candlePeriods[0], '46300.00')), 145.2 + 16)
+  // The longer periods keep the target inside the axis.
+  const tag = getTag(draw(candlePeriods[1], '46423.00'))
+  assert.ok(tag >= 0 && tag <= 145.2)
 })
 
 test('an unavailable range says so and shows no line from another range', () => {

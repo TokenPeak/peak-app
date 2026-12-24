@@ -51,6 +51,10 @@ export type ChartPoint = { price: string | null; time: string }
 
 /** 绘图区高度，趋势图和蜡烛图相同，与 peak.css 一致。 */
 const plotHeight = 145.2
+/** 蜡烛图的目标价在纵轴之外时，标签停在绘图区上方或下方这么远（一个标签高），不压住边上的刻度。 */
+const tagOffset = 16 / plotHeight
+/** 动画中画面最多比数据慢 2 秒。1 秒蜡烛的右端提前这么多，最新一根一出现就在图内。 */
+const leadSeconds = 2
 
 type LiveChartProps = {
   candles: Candle[]
@@ -65,12 +69,13 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
   const bars = useMemo(() => (isCandle ? groupCandles(candles, barSeconds, getRangeStart(candles[candles.length - 1].time, range)) : []),
     [isCandle, candles, barSeconds, range])
-  // 纵轴包含目标价，目标价线总在图内。蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
+  // 纵轴包含目标价，目标价线总在图内；1 秒蜡烛除外，30 秒的波动远小于与目标价的差距，包含它蜡烛只剩一条线。
+  // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
   const target = useMemo(() => {
-    const include = targetPrice === null ? undefined : Number(targetPrice)
+    const include = targetPrice === null || barSeconds === 1 ? undefined : Number(targetPrice)
     if (!isCandle) return getChartTarget(candles, seconds, include)
     const candleTarget = getChartTarget(bars, seconds, include, true)
-    return { ...candleTarget, to: candleTarget.last.time + barSeconds, span: seconds, tickSeconds }
+    return { ...candleTarget, to: candleTarget.last.time + (barSeconds === 1 ? 1 + leadSeconds : barSeconds), span: seconds, tickSeconds }
   }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice])
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1；plotWidth 为当时绘图区的宽度（像素）。 */
@@ -163,9 +168,26 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
   const toLevel = (y: number) => ({ opacity: fadeOut(y), transform: `translateY(${y * plotHeight}px)` })
   const targetY = targetPrice === null ? null : toY(Number(targetPrice))
   const targetStyle = targetY === null ? undefined : toLevel(targetY)
+  const tagStyle = targetY !== null && isCandle
+    ? { transform: `translateY(${Math.min(1 + tagOffset, Math.max(-tagOffset, targetY)) * plotHeight}px)` } : targetStyle
   const latestY = isCandle ? toY(origin) : null
   const latestTone = Number(last.close) < Number(last.open) ? 'down' : 'up'
   const selectedX = selected && toCenter(selected)
+  // 蜡烛按目标画面定位，只在数据更新时重画；动画逐帧只移动和纵向缩放整层，不逐根重新排版。
+  const barLayer = useMemo(() => bars.map((bar) => {
+    // 影线从最高价到最低价，实体从开盘价到收盘价，纵向都以像素给出。
+    const [open, close, high, low] = [bar.open, bar.close, bar.high, bar.low]
+      .map((value) => (0.5 - (Number(value) - target.middle) / target.height) * plotHeight)
+    // 开盘价等于收盘价时实体仍有 2px 高，以价格为中心。
+    const body = Math.max(2, Math.abs(open - close))
+    return (
+      <span key={bar.time} className={Number(bar.close) < Number(bar.open) ? 'candle down' : 'candle'}
+        style={{
+          left: `${(bar.time + barSeconds / 2 - target.to + target.span) / target.span * 100}%`, top: high, height: low - high,
+          '--body-top': `${(open + close - body) / 2 - high}px`, '--body-height': `${body}px`,
+        } as CSSProperties} />
+    )
+  }), [bars, target, barSeconds])
 
   function followPointer(event: PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -192,7 +214,7 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
       {targetStyle && (
         <>
           <span className="chart-target" style={targetStyle} />
-          <span className="chart-tag" style={targetStyle}>目标价</span>
+          <span className="chart-tag" style={tagStyle}>目标价</span>
         </>
       )}
       {latestY !== null && (
@@ -205,17 +227,9 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
         onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
         {isCandle ? (
           <div className="candles">
-            {bars.map((bar) => {
-              // 影线从最高价到最低价，实体从开盘价到收盘价，纵向都以像素给出。
-              const [open, close, high, low] = [bar.open, bar.close, bar.high, bar.low].map((value) => toY(Number(value)) * plotHeight)
-              return (
-                <span key={bar.time} className={Number(bar.close) < Number(bar.open) ? 'candle down' : 'candle'}
-                  style={{
-                    left: `${toCenter(bar) * 100}%`, top: high, height: low - high,
-                    '--body-top': `${Math.min(open, close) - high}px`, '--body-height': `${Math.abs(open - close)}px`,
-                  } as CSSProperties} />
-              )
-            })}
+            <div className="candle-layer" style={{
+              transform: `translate(${(target.to - to) / span * 100}%, ${toY(target.middle + target.height / 2) * plotHeight}px) scaleY(${target.height / height})`,
+            }}>{barLayer}</div>
           </div>
         ) : (
         <svg className="chart-line" viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true">
@@ -288,7 +302,8 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
 export function RoundChart({ candles, range, ...props }: Omit<LiveChartProps, 'range'> & { range: ChartRange | null }) {
   return (
     <div className={range?.barSeconds ? 'chart live candles' : 'chart live'} role="img" aria-label="本轮价格走势示意图">
-      {candles.length && range ? <LiveChart candles={candles} range={range} {...props} /> : (
+      {/* 换图表类型或蜡烛周期时换新的画面，直接到位：两种画面的右端和时长不同，从旧画面过渡时线会先脱开圆点再追上来。 */}
+      {candles.length && range ? <LiveChart key={range.barSeconds} candles={candles} range={range} {...props} /> : (
         <>
           {[0, 1, 2, 3, 4].map((line) => (
             <span key={line} className="chart-y">

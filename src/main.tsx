@@ -4,7 +4,7 @@ import { TonConnect, TonConnectUI, TonConnectUIProvider } from '@tonconnect/ui-r
 import { apiConfig } from './api/apiConfig.ts'
 import App from './App.tsx'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
-import { startTelegram } from './telegram.ts'
+import { getWalletReturn, startTelegram } from './telegram.ts'
 import { currentTheme, tonConnectTheme } from './theme.ts'
 import './index.css'
 
@@ -37,8 +37,7 @@ function makeMemberWalletUi() {
     connector,
     eventDispatcher,
     restoreConnection: false,
-    // SDK 默认的返回方式可能把含 Telegram 登录数据的完整地址写进钱包链接。
-    actionsConfiguration: { returnStrategy: 'none' },
+    actionsConfiguration: { returnStrategy: getWalletReturn() },
     uiPreferences,
   })
 }

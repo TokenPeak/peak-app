@@ -282,7 +282,10 @@ export type ChartTarget = {
   yTicks: Tick[]
 }
 
-/** candles 不能为空。include 是纵轴必须包含并尽量居中的价格（目标价）。hasWicks 时纵轴按最高、最低价计算（蜡烛图）。 */
+/**
+ * candles 不能为空。include 是纵轴必须包含的价格（目标价），趋势图中尽量居中。hasWicks（蜡烛图）时纵轴按最高、最低价计算，
+ * include 不居中：居中会把纵轴拉长几倍，蜡烛只剩一条线。
+ */
 export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
@@ -293,7 +296,7 @@ export function getChartTarget(candles: Candle[], seconds: number, include?: num
     high = Math.max(high, Number(hasWicks ? candle.high : candle.close))
   }
   if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
-  const { step, top, digits } = getAxis(low, high, include)
+  const { step, top, digits } = getAxis(low, high, hasWicks ? undefined : include)
   return {
     candles, last, to, span: to - from, middle: top - 2 * step, height: 4 * step,
     tickSeconds: chartRanges.find((range) => range.seconds >= seconds)?.tickSeconds ?? seconds,

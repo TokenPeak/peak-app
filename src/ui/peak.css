@@ -57,8 +57,6 @@
 
 /* 00 / 登录（175:6957）。390 × 844 时各处留白与设计一致；屏幕变矮时留白按比例收紧，再缩小插画。 */
 .login {
-  --ink: var(--login-ink);
-  --brand: var(--action);
   box-sizing: border-box;
   min-height: 100svh;
   display: grid;
@@ -66,7 +64,6 @@
   padding-top: 8px;
   background: var(--login-background);
   color: var(--ink);
-  color-scheme: light;
 }
 
 /* 365px 是其余内容和最紧留白的高度：说明行至少 28px，其他留白随比例。 */
@@ -91,6 +88,7 @@
 }
 
 .login-logo {
+  --brand: var(--action);
   grid-row: 3;
   display: flex;
   flex-direction: column;
@@ -128,7 +126,7 @@
   height: 48px;
   display: flex;
   border-radius: 12px;
-  background: var(--white);
+  background: var(--paper);
 }
 
 /* 输入文字 16px：再小时 iOS 聚焦会放大页面，占位文字按设计为 14px。 */
@@ -189,7 +187,7 @@
   gap: 4px;
   padding-right: 9px;
   border-radius: 18px;
-  background: var(--white);
+  background: var(--paper);
   font: 500 12px/16px var(--sans);
 }
 
@@ -221,15 +219,8 @@
   text-decoration: underline;
 }
 
-/* 邮箱验证码弹层（268:3597），和登录页一样只有浅色。 */
-.sheet.code-sheet {
-  --ink: var(--login-ink);
-  --brand: var(--action);
-  border-radius: 24px 24px 0 0;
-  background: var(--white);
-  color: var(--ink);
-  color-scheme: light;
-}
+/* 邮箱验证码弹层（268:3597）。 */
+.sheet.code-sheet { border-radius: 24px 24px 0 0; }
 
 .sheet.code-sheet::backdrop { background: var(--login-scrim); }
 
@@ -290,11 +281,16 @@
   font-size: 16px;
 }
 
-.code-body .login-notice { margin: 7px 0; }
+/* 进度和结果写在“重新发送”下方（295:3705）。 */
+.code-body .login-notice {
+  margin-top: 10px;
+  text-align: left;
+}
 
 .code-resend {
   display: flex;
   justify-content: space-between;
+  margin-top: 34px;
 }
 
 .code-resend button {
@@ -600,6 +596,7 @@
 .link:focus-visible,
 .explore-dots:focus-visible,
 .recent:focus-visible,
+.sheet-close:focus-visible,
 .round-pair:focus-visible,
 .chip:focus-visible,
 .ranges-track button:focus-visible,
@@ -743,12 +740,11 @@
 .toast {
   max-width: 350px;
   display: inline-block;
-  padding: 9px 16px;
+  padding: 8px 15px;
   box-sizing: border-box;
   border: 1px solid var(--tooltip-border);
   border-radius: 12px;
   background: var(--tooltip-background);
-  box-shadow: var(--tooltip-shadow);
   color: var(--tooltip-value);
   font: 500 14px/20px var(--sans);
   overflow-wrap: anywhere;
@@ -1190,8 +1186,21 @@ button.market-row:active,
 
 .search input::placeholder { color: var(--secondary); }
 
+/* 一项时占满整行，多项时并排，放不下时左右滑动。 */
+.recent-list {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  margin: -4px -16px;
+  padding: 4px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.recent-list::-webkit-scrollbar { display: none; }
+
 .recent {
-  width: 100%;
+  flex: 1 0 auto;
   height: 64px;
   display: flex;
   align-items: center;
@@ -1576,10 +1585,7 @@ button.market-row:active,
 }
 
 /* 行情图的目标价标签与目标价虚线同高，盖在价格刻度上，纵向位置由 RoundChart 逐帧给出。 */
-.chart.live .chart-tag {
-  top: 3px;
-  border-radius: 6px;
-}
+.chart.live .chart-tag { top: 3px; }
 
 /* 目标价虚线 02 `75:13374`：1.1px 粗，线段和间隔各约 4px，与网格线同宽。 */
 .chart-target {
@@ -1651,7 +1657,6 @@ button.market-row:active,
 .chart.candles .chart-tag {
   top: 7px;
   height: 16px;
-  border-radius: 5px;
   color: var(--secondary);
   font-size: 10px;
   line-height: 16px;
@@ -1672,7 +1677,7 @@ button.market-row:active,
   left: calc(var(--label-left) - 6px);
   height: 19px;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: 999px;
   background: var(--wash);
   color: var(--up);
   font: 500 11px/19px var(--manrope);
@@ -1684,11 +1689,17 @@ button.market-row:active,
 
 .chart-price-tag.down { background: var(--blush); }
 
-/* 蜡烛 `111:2704`：7px 宽的实体（圆角 1.5px，开盘价等于收盘价时 1px 高）和 1px 影线，涨绿跌红。窗口前进时在绘图区左右边裁切。 */
+/* 蜡烛 `111:2704`：7px 宽的实体（圆角 1.5px，最矮 2px）和 1px 影线，涨绿跌红。窗口前进时在绘图区左右边裁切。 */
 .candles {
   inset: 0;
   clip-path: inset(-2px 0);
   animation: fade-in 200ms ease-out;
+}
+
+.candle-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
 }
 
 .candle {
@@ -1716,7 +1727,7 @@ button.market-row:active,
   top: var(--body-top);
   left: 0;
   right: 0;
-  height: max(1px, var(--body-height));
+  height: var(--body-height);
   border-radius: 1.5px;
 }
 
@@ -1763,7 +1774,7 @@ button.market-row:active,
   left: calc(11 * var(--chart-unit));
   min-width: 128px;
   box-sizing: border-box;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border: 1px solid var(--tooltip-border);
   border-radius: 12px;
   background: var(--tooltip-background);
@@ -1785,18 +1796,22 @@ button.market-row:active,
   font-weight: 500;
 }
 
-.chart-tooltip dl { margin: 3.5px 0 0; }
+.chart-tooltip dl {
+  margin: 0;
+  line-height: 16px;
+}
 
 .chart-tooltip dl > div {
   display: grid;
   grid-template-columns: 38px 1fr;
+  margin-top: 2.5px;
 }
 
 .chart-tooltip dd {
   margin: 0;
   text-align: right;
   color: var(--tooltip-value);
-  font: 500 11px/17px var(--manrope);
+  font: 500 11px/16px var(--manrope);
 }
 
 /* Peak / Chart time filter `78:1672`：36px 高。时间范围平分 294px 宽的轨道，选中项为 52 × 28 的胶囊；
@@ -1812,7 +1827,7 @@ button.market-row:active,
   inset: 0 45px 0 0;
   display: flex;
   align-items: center;
-  padding: 0 2px;
+  padding: 0 4px;
   border-radius: 18px;
   background: var(--soft);
   font-size: 14px;
@@ -1837,13 +1852,20 @@ button.market-row:active,
   inset: -11.5px 0;
 }
 
-/* 蜡烛图有 7 个周期，每项 52px，放不下时左右滑动，右侧露出半项。滑动区域会裁掉溢出的部分，因此上下各加 4px、
-   高 44px 作点击区域，底色仍为 36px 高。 */
+/* 蜡烛图有 7 个周期，每项 52px，放不下时左右滑动，右侧露出半项。底色固定不动，滑动区域左右各缩进 4px，
+   滑到哪里选中胶囊都不贴住底色边缘。滑动区域会裁掉溢出的部分，因此上下各加 4px、高 44px 作点击区域。 */
+.ranges.scroll::before {
+  content: '';
+  position: absolute;
+  inset: 0 45px 0 0;
+  border-radius: 18px;
+  background: var(--soft);
+}
+
 .ranges-track.scroll {
-  inset-block: -4px;
+  inset: -4px 49px -4px 4px;
   padding: 4px 0;
-  border-radius: 22px;
-  background-clip: content-box;
+  background: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -1853,9 +1875,11 @@ button.market-row:active,
 
 .ranges-track.scroll > * { flex: 1 0 52px; }
 
+.ranges-track.scroll > :is(:first-child, :last-child) { flex-basis: 48px; }
+
 .ranges-track.scroll button::after { inset: -7.5px 0; }
 
-/* 选中胶囊以文字居中，各项窄于 52px 时左右各最多超出 2px。 */
+/* 选中胶囊以文字居中，最宽 52px；各项更窄时左右各最多超出 2px，首尾两项不超出，与轨道两端保持 4px。 */
 .ranges-track > *::before {
   content: '';
   position: absolute;
@@ -1866,6 +1890,8 @@ button.market-row:active,
   opacity: 0;
   transition: opacity 200ms ease-out;
 }
+
+.ranges-track > :is(:first-child, :last-child)::before { inset-inline: max(0px, 50% - 26px); }
 
 .ranges-track > .on::before { opacity: 1; }
 
@@ -2182,6 +2208,34 @@ button.ranges-k::after {
 .sheet-head .slot { width: 44px; }
 
 .sheet-head h2:focus { outline: none; }
+
+.sheet-close {
+  height: 44px;
+  color: var(--brand);
+  font-size: 15px;
+  line-height: 21px;
+}
+
+/* 交易对列表：高度固定，搜索结果变少时弹层不跳动；只有列表滚动，标题和关闭按钮留在原位。 */
+.sheet.pairs-sheet {
+  height: min(680px, 100% - 24px);
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.pairs-sheet .sheet-body { height: 100%; }
+
+.pairs-sheet :is(.sheet-handle, .sheet-head) { flex: none; }
+
+.pairs-sheet .pairs-body {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pairs-sheet .pairs-body > * { flex-shrink: 0; }
 
 .sheet-main {
   display: flex;

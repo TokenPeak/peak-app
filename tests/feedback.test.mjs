@@ -39,6 +39,13 @@ test('a toast is announced, replaced by the next one and gone after 3 seconds', 
   assert.ok(readToast().includes('已保存'))
   t.mock.timers.tick(1)
   assert.equal(readToast(), region(''))
+  // A long message stays 150 ms per character.
+  const long = '字'.repeat(30)
+  showToast(long)
+  t.mock.timers.tick(4499)
+  assert.ok(readToast().includes(long))
+  t.mock.timers.tick(1)
+  assert.equal(readToast(), region(''))
 })
 
 test('the app mounts the toast region exactly once', () => {
