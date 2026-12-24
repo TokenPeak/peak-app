@@ -2,7 +2,9 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Detail, NavBar, Pair, PairName, Phone, PrimaryButton, SidePill } from '../ui/chrome.tsx'
 import type { Side, Tone } from '../ui/chrome.tsx'
+import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
+import { openLink } from '../telegram.ts'
 import type { OrderId, Screen } from '../routes.ts'
 
 type Row = { k: string; v: string; tone?: Tone }
@@ -241,7 +243,7 @@ export function OrderScreen({ id }: { id: OrderId }) {
         </PrimaryButton>
       }
     >
-      <NavBar title={order.title} onBack={() => tab('orders')} onInfo={() => push({ kind: 'rules' })} />
+      <NavBar title={order.title} onBack={() => tab('orders')} onInfo={() => openLink(links.rules)} />
       <div className="phone-body result-body">
         <section className="result" role="status">
           <span className="result-badge">

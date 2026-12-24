@@ -27,6 +27,7 @@ const { LoginScreen } = await import('../src/screens/LoginScreen.tsx')
 const { MemberAuthScreen } = await import('../src/screens/MemberAuthScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { makeMemberSession } = await import('../src/memberSession.ts')
+const { getLinks } = await import('../src/links.ts')
 const { Toast } = await import('../src/ui/chrome.tsx')
 
 const origin = 'https://app.tokenpeak.online'
@@ -41,13 +42,13 @@ const navigation = {
   back: () => events.push('back'),
 }
 
-function render(component, props, wrap) {
+function render(component, props, wrap, hasPhoto = false) {
   buttons.length = 0
   events.length = 0
   const tree = createElement(component, props)
   const html = renderToStaticMarkup(wrap ? wrap(tree) : tree)
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1)
-  assert.ok(!html.includes('https://'))
+  assert.ok(hasPhoto || !html.includes('https://'))
   assert.equal(events.length, 0)
   return html
 }
@@ -203,6 +204,7 @@ test('TON login starts a challenge, prepares the proof and opens the wallet moda
     onModalStateChange: () => () => {},
     setConnectRequestParameters: (value) => calls.push(['parameters', value]),
     openModal: async () => calls.push(['modal']),
+    getWallets: async () => [],
     closeModal: async () => {},
     disconnect: async () => {},
   }
@@ -226,33 +228,100 @@ test('TON login starts a challenge, prepares the proof and opens the wallet moda
   assert.equal(calls.length, 3, 'opening the modal must not cancel the proof request')
 })
 
-test('profile shows a verified member and logout, or a guest prompt without sample data', async () => {
-  const member = '0x' + '12'.repeat(32)
-  const html = render(
-    MeScreen, { member: { nickname: '<昵称>' }, onLogout: async () => 'ok' },
-    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
-  )
-  assert.ok(html.includes('&lt;昵称&gt;'))
-  assert.ok(!html.includes('检查服务连接'), 'the connection status is on the market home')
-  assert.ok(buttons.some(({ 'aria-label': name }) => name === '退出登录'))
-  assert.ok(!html.includes(member))
-  // A TON member has no nickname yet: the profile falls back to the default name.
-  const unnamed = render(
-    MeScreen, { member: { nickname: '' }, onLogout: async () => 'ok' },
-    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
-  )
-  assert.match(unnamed, /<h1><span class="sr-only">我的设置，<\/span>昵称<\/h1>/)
-  const guest = render(
-    MeScreen, { onLogout: async () => 'ok' },
-    (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
-  )
-  assert.ok(guest.includes('连接钱包'))
-  assert.doesNotMatch(guest, /示例钱包|钱包地址|UQ|EQ/)
+const inNavigation = (tree, ui = walletUi) => createElement(
+  TonConnectUIContext.Provider, { value: ui }, createElement(NavContext.Provider, { value: navigation }, tree),
+)
+
+test('profile shows the account of the login method, or a guest prompt without sample data', (t) => {
+  // The launch data stays the same for every login inside Telegram.
+  globalThis.window = {
+    Telegram: { WebApp: { platform: 'ios', initDataUnsafe: { user: { first_name: '启动数据', photo_url: 'https://t.me/photo.jpg' } } } },
+  }
+  t.after(() => { delete globalThis.window })
+  const show = (member) => {
+    const html = render(MeScreen, { member, onLogout: async () => 'ok' }, inNavigation, true)
+    assert.ok(!html.includes('检查服务连接'), 'the connection status is on the market home')
+    assert.ok(buttons.some(({ 'aria-label': name }) => name === '退出登录'))
+    return { name: html.match(/<h1><span class="sr-only">我的设置，<\/span><bdi>(.*?)<\/bdi><\/h1>/)[1], html }
+  }
+  const telegram = show({ nickname: '<昵称>', method: 'telegram', account: '' })
+  assert.equal(telegram.name, '&lt;昵称&gt;')
+  assert.ok(telegram.html.includes('src="https://t.me/photo.jpg"') && !telegram.html.includes('avatar-logo'))
+  assert.equal(show({ nickname: '', method: 'telegram', account: '' }).name, '启动数据')
+
+  for (const [member, name] of [
+    [{ nickname: '服务端昵称', method: 'email', account: 'someone@example.invalid' }, 'someone@example.invalid'],
+    [{ nickname: '', method: 'ton', account: 'Gram Wallet' }, '通过 Gram Wallet 登录'],
+    [{ nickname: '', method: 'ton', account: '' }, '通过 TON 钱包 登录'],
+  ]) {
+    const other = show(member)
+    assert.equal(other.name, name)
+    assert.ok(other.html.includes('class="avatar-logo"'))
+    assert.doesNotMatch(other.html, /t\.me|启动数据|avatar\.svg/)
+  }
+
+  delete globalThis.window
+  const guest = show(undefined)
+  assert.equal(guest.name, '昵称')
+  assert.ok(guest.html.includes('连接钱包'))
+  assert.doesNotMatch(guest.html, /示例钱包|钱包地址|UQ|EQ/)
+})
+
+test('help and policy rows open their documents outside the app', (t) => {
+  const opened = []
+  render(MeScreen, { onLogout: async () => 'ok' }, inNavigation)
+  globalThis.window = { open: (...params) => opened.push(params) }
+  t.after(() => { delete globalThis.window })
+  const labels = ['预测规则', '安全与费用', '用户协议', '隐私政策', '官方网站']
+  labels.forEach(click)
+  // Without a configured network, as in this test, the links lead to the public site.
+  const production = getLinks('mainnet')
+  assert.deepEqual(opened.map(([url]) => url), Object.values(production))
+  assert.ok(opened.every(([, target, features]) => target === '_blank' && features === 'noopener,noreferrer'))
+  // Telegram opens them in the outside browser and keeps the Mini App.
+  const inTelegram = []
+  globalThis.window.Telegram = { WebApp: { platform: 'ios', isVersionAtLeast: () => true, openLink: (url) => inTelegram.push(url) } }
+  labels.forEach(click)
+  assert.deepEqual(inTelegram, Object.values(production))
+  assert.equal(opened.length, labels.length)
+  assert.deepEqual(events, [], 'no page of the app opens')
+
+  assert.deepEqual(Object.values(production), [
+    'https://docs.tokenpeak.io/zh-CN/docs/rules/rounds', 'https://docs.tokenpeak.io/zh-CN/docs/safety/funds',
+    'https://docs.tokenpeak.io/zh-CN/docs/legal/terms', 'https://docs.tokenpeak.io/zh-CN/docs/legal/privacy', 'https://tokenpeak.io',
+  ])
+  assert.deepEqual(Object.values(getLinks('testnet')), Object.values(production).map((url) => url.replace('tokenpeak.io', 'tokenpeak.online')))
+})
+
+test('a completed logout removes the recent pairs and the wallet connection, a failed one keeps them', async (t) => {
+  const removed = []
+  // The SDK gives its hooks no instance without a window.
+  globalThis.window = {}
+  globalThis.localStorage = { removeItem: (key) => removed.push(key) }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.localStorage
+  })
+  const ui = { ...walletUi, connected: true, disconnect: async () => { removed.push('wallet') } }
+  const logout = async (result) => {
+    render(
+      MeScreen, { member: { nickname: 'n', method: 'telegram', account: '' }, onLogout: async () => result },
+      (tree) => inNavigation(tree, ui),
+    )
+    click('退出登录')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    return removed.splice(0)
+  }
+  assert.deepEqual(await logout('error'), [])
+  assert.deepEqual(await logout('ok'), ['peak.recent', 'wallet'])
+  assert.deepEqual(await logout('unauthorized'), ['peak.recent', 'wallet'])
+  ui.connected = false
+  assert.deepEqual(await logout('ok'), ['peak.recent'])
 })
 
 test('profile dispatches navigation and keeps a failed logout visible for retry', async () => {
   render(
-    MeScreen, { member: { nickname: 'n' }, onLogout: async () => 'error' },
+    MeScreen, { member: { nickname: 'n', method: 'telegram', account: '' }, onLogout: async () => 'error' },
     (tree) => createElement(NavContext.Provider, { value: navigation }, tree),
   )
   click('我的订单')

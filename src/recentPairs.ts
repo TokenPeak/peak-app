@@ -19,6 +19,15 @@ export function readRecentPairs(): RecentPair[] {
   }
 }
 
+/** 退出登录时调用，下一位用户不会看到之前的浏览记录。 */
+export function clearRecentPairs() {
+  try {
+    localStorage.removeItem(storageKey)
+  } catch {
+    // 存储不可用时没有可清除的内容。
+  }
+}
+
 export function saveRecentPair({ code, base, quote }: RecentPair) {
   const pairs = [{ code, base, quote }, ...readRecentPairs().filter((pair) => pair.code !== code)].slice(0, maxPairs)
   try {

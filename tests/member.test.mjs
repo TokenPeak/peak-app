@@ -147,7 +147,7 @@ test('Telegram login reads launch data once, calls only the login endpoint and r
   assert.deepEqual(session.states.map(({ status }) => status), ['signedOut', 'loading', 'ready'])
   // Email and Telegram logins ask for a wallet afterwards; a TON login and a restored session do not.
   assert.deepEqual(session.current(), {
-    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000, needsWallet: true,
+    status: 'ready', nickname: sampleLogin.nickname, method: 'telegram', account: '', expiresAt: now + 90_000, needsWallet: true,
   })
   assert.equal(await session.loginTelegram(), null)
   assert.equal(calls.length, 1)
@@ -243,6 +243,8 @@ test('email code and login use their own endpoints and body shapes', async () =>
   assert.equal(await calls[0].text(), JSON.stringify({ email: 'A@Example.INVALID' }))
   assert.equal(await calls[0].headers.keys().next().value, 'content-type')
   const login = await session.loginEmail('a@example.invalid', '123456')
+  const { method, account, needsWallet } = session.current()
+  assert.deepEqual({ method, account, needsWallet }, { method: 'email', account: 'a@example.invalid', needsWallet: true })
   assert.equal(login.status, 'ready')
   checkRequest(calls[1], '/api/auth/email/verify')
   assert.equal(await calls[1].text(), JSON.stringify({ email: 'a@example.invalid', code: '123456' }))
@@ -315,8 +317,10 @@ test('TON login failures map each documented code', async () => {
 test('a TON member without a nickname logs in, survives a reload and passes /api/me', async () => {
   sendTonLogin = () => reply({ ...sampleLogin, nickname: null })
   const first = setup()
-  const ready = { status: 'ready', nickname: '', expiresAt: now + 90_000 }
-  assert.equal((await first.loginTon(binding)).status, 'ready')
+  // The profile names the wallet, also after a reload; its address is never saved.
+  const ready = { status: 'ready', nickname: '', method: 'ton', account: 'Gram Wallet', expiresAt: now + 90_000 }
+  assert.equal((await first.loginTon(binding, 'Gram Wallet')).status, 'ready')
+  assert.ok(!localStore.getItem('peak.member').includes(binding.address))
   assert.deepEqual(first.current(), ready)
   first.unmount()
 
@@ -392,11 +396,11 @@ test('a saved session restores after reload and is validated through /api/me', a
   sendMe = () => reply({ memberId: 100000, nickname: '刷新后昵称', avatar: null, token: null, expiresAt: 0 })
   const second = setup()
   assert.deepEqual(second.current(), {
-    status: 'ready', nickname: sampleLogin.nickname, expiresAt: now + 90_000,
+    status: 'ready', nickname: sampleLogin.nickname, method: 'telegram', account: '', expiresAt: now + 90_000,
   })
   await settle()
   assert.deepEqual(second.current(), {
-    status: 'ready', nickname: '刷新后昵称', expiresAt: now + 90_000,
+    status: 'ready', nickname: '刷新后昵称', method: 'telegram', account: '', expiresAt: now + 90_000,
   })
   assert.equal(calls.length, 2)
   checkRequest(calls[1], '/api/me', 'GET')
@@ -405,14 +409,15 @@ test('a saved session restores after reload and is validated through /api/me', a
 })
 
 test('expired, malformed and other-origin saved sessions are ignored', () => {
-  localStore.setItem('peak.member', JSON.stringify({
-    origin, token: credential, nickname: '旧昵称', expiresAt: now - 1,
-  }))
-  assert.equal(setup().current().status, 'signedOut')
-  localStore.setItem('peak.member', JSON.stringify({
-    origin: 'https://api.invalid', token: credential, nickname: '旧昵称', expiresAt: now + 99_000,
-  }))
-  assert.equal(setup().current().status, 'signedOut')
+  const saved = { origin, token: credential, nickname: '旧昵称', method: 'telegram', account: '', expiresAt: now + 99_000 }
+  for (const change of [
+    { expiresAt: now - 1 }, { origin: 'https://api.invalid' }, { account: undefined },
+    // Sessions saved before the login method was recorded ask for one new login.
+    { method: undefined }, { method: 'other' },
+  ]) {
+    localStore.setItem('peak.member', JSON.stringify({ ...saved, ...change }))
+    assert.equal(setup().current().status, 'signedOut', JSON.stringify(change))
+  }
   localStore.setItem('peak.member', 'not json')
   assert.equal(setup().current().status, 'signedOut')
   assert.equal(calls.length, 0)

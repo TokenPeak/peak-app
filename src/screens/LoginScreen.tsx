@@ -18,7 +18,7 @@ export function LoginFrame({ children }: { children: ReactNode }) {
           <Icon src={assets.logoWord} size={150.222} height={45.333} />
         </h1>
         {children}
-        {/* 两份协议的地址尚未确认，先按设计显示样式，不做成链接。 */}
+        {/* 按设计只显示样式，不是链接；两份协议在“我的”页打开（links.ts）。 */}
         <p className="login-terms" id="login-terms">
           继续即表示你同意《<span>服务条款</span>》和《<span>隐私政策</span>》
         </p>

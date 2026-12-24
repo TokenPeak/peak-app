@@ -6,6 +6,7 @@ import type { ApiConfig } from './api/apiConfig.ts'
 import { hasMemberContract } from './api/memberApi.ts'
 import type { LogoutResult } from './api/memberApi.ts'
 import { makeMemberSession } from './memberSession.ts'
+import type { Member } from './memberSession.ts'
 import { routeOnly } from './monitoring.ts'
 import { NavProvider } from './NavProvider.tsx'
 import { screenId } from './routes.ts'
@@ -22,14 +23,13 @@ import { OrderScreen } from './screens/OrderScreen.tsx'
 import { OrdersScreen } from './screens/OrdersScreen.tsx'
 import { PairsScreen } from './screens/PairsScreen.tsx'
 import { RoundScreen } from './screens/RoundScreen.tsx'
-import { RulesScreen } from './screens/RulesScreen.tsx'
 import { Toast } from './ui/chrome.tsx'
 import { useWalletPrompt } from './walletPrompt.ts'
 import './ui/peak.css'
 
 /** 有会员时显示真实资料，否则显示静态示例。钱包在登录后不绑定，需要时再提示连接。 */
 function Page({ member, onLogout }: {
-  member?: { nickname: string }
+  member?: Member
   onLogout: () => Promise<LogoutResult>
 }) {
   const { screen } = useNav()
@@ -38,8 +38,6 @@ function Page({ member, onLogout }: {
       return <MeScreen member={member} onLogout={onLogout} />
     case 'connect':
       return <ConnectScreen />
-    case 'rules':
-      return <RulesScreen />
     case 'pairs':
       return <PairsScreen />
     case 'draft':
@@ -82,7 +80,7 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
   }, [isReady, needsWallet])
 
   if (member.status !== 'ready') return <MemberAuthScreen status={member.status} session={session} config={config} />
-  return <Page key={screenId(screen)} member={{ nickname: member.nickname }} onLogout={session.logout} />
+  return <Page key={screenId(screen)} member={member} onLogout={session.logout} />
 }
 
 /**

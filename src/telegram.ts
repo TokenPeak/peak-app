@@ -22,6 +22,7 @@ declare global {
         BackButton?: TelegramBackButton
         disableVerticalSwipes?: () => void
         HapticFeedback?: { impactOccurred: (style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft') => unknown }
+        openLink?: (url: string) => void
         initData?: string
         initDataUnsafe?: { user?: Record<string, unknown> }
         showPopup?: (
@@ -103,7 +104,7 @@ export function getWalletReturn(userAgent = navigator.userAgent): 'none' | `${st
 }
 
 /**
- * 启动数据里的 Telegram 名称和头像，只用于“我的”页显示：客户端未经校验，不参与登录和接口请求。
+ * 启动数据里的 Telegram 名称和头像，只用于用 Telegram 登录后的“我的”页：客户端未经校验，不参与登录和接口请求。
  * 普通浏览器里返回 null；头像只接受 https 地址。
  */
 export function getTelegramUser() {
@@ -145,6 +146,16 @@ export function alertNative({ title, message, action }: { title: string; message
   } catch {
     // 已有弹窗打开时 showPopup 会抛错，保留已打开的那个。
   }
+}
+
+/**
+ * 打开站外网页，只能在点按时调用：Telegram 内交给外部浏览器，小程序保持打开；其他环境新开标签页。
+ * https://core.telegram.org/bots/webapps#initializing-mini-apps
+ */
+export function openLink(url: string) {
+  const app = getTelegramApp()
+  if (app?.openLink) app.openLink(url)
+  else window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 /** 注册一个返回处理，返回注销函数；重复注销不会移除其他处理。 */

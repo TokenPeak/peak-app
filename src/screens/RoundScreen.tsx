@@ -10,10 +10,11 @@ import { candlePeriods, chartRanges, formatDelta, formatPercent, formatUsd, getC
 import type { ChartRange } from '../market.ts'
 import { Change, Ticker } from '../ui/market.tsx'
 import { PairPicker } from '../ui/PairPicker.tsx'
+import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { saveRecentPair } from '../recentPairs.ts'
 import type { RoundPhase, Screen } from '../routes.ts'
-import { useTelegramBack } from '../telegram.ts'
+import { openLink, useTelegramBack } from '../telegram.ts'
 import { currentTheme } from '../theme.ts'
 import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
@@ -464,7 +465,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               </span>
             </button>
           </h1>
-          <button type="button" className="chip" onClick={() => push({ kind: 'rules' })}>
+          <button type="button" className="chip" onClick={() => openLink(links.rules)}>
             <Icon src={assets.iconClock} size={15} />
             <span>
               <span className="num">5</span> 分钟<span className="sr-only">一轮，查看规则</span>
