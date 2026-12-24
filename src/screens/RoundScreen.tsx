@@ -9,9 +9,12 @@ import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { candlePeriods, chartRanges, formatDelta, formatPercent, formatUsd, getChangeAt, getTrend, trendTone } from '../market.ts'
 import type { ChartRange } from '../market.ts'
 import { Change, Ticker } from '../ui/market.tsx'
+import { PairPicker } from '../ui/PairPicker.tsx'
 import { useNav } from '../nav.tsx'
+import { saveRecentPair } from '../recentPairs.ts'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
+import { currentTheme } from '../theme.ts'
 import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
 import { useWalletPrompt } from '../walletPrompt.ts'
@@ -94,13 +97,18 @@ function Chart({ phase }: { phase: RoundPhase }) {
 
 /**
  * 时间控件和图表类型按钮：趋势图选展示的时间范围，蜡烛图选每根的周期，放不下时左右滑动，选中项滚到中间。
- * 按钮显示切换后的类型，切换时保留同名的一项，没有时取第一项。示例图表不随范围变化，没有 onSelect 时仅作展示。
+ * 按钮显示切换后的类型：蜡烛图总从第一项（1秒）开始，切回趋势图时恢复之前的范围。示例图表不随范围变化，没有 onSelect 时仅作展示。
  */
 function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange; onSelect?: (range: ChartRange) => void }) {
   const trackRef = useRef<HTMLDivElement>(null)
   const isCandle = !!selected.barSeconds
-  const [ranges, others] = isCandle ? [candlePeriods, chartRanges] : [chartRanges, candlePeriods]
-  const icon = isCandle ? <Icon src={assets.iconChartLine} size={14.3} /> : <Icon src={assets.iconCandlestick} size={23} />
+  const ranges = isCandle ? candlePeriods : chartRanges
+  const lineRangeRef = useRef(chartRanges[0])
+  // 双色图标不能用遮罩着色，深色主题用设计给的另一份素材。
+  const isDark = currentTheme() === 'dark'
+  const icon = isCandle
+    ? <Icon src={isDark ? assets.iconChartLineDark : assets.iconChartLine} size={14.3} />
+    : <Icon src={isDark ? assets.iconCandlestickDark : assets.iconCandlestick} size={23} />
 
   useEffect(() => {
     const track = trackRef.current
@@ -109,7 +117,7 @@ function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange
   }, [selected])
 
   return (
-    <div className="ranges">
+    <div className={isCandle ? 'ranges scroll' : 'ranges'}>
       <div ref={trackRef} className={isCandle ? 'ranges-track scroll' : 'ranges-track'} role="group"
         aria-label={isCandle ? '蜡烛周期' : '走势时间范围'} aria-hidden={!onSelect}>
         {ranges.map((range) => {
@@ -124,7 +132,10 @@ function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange
       </div>
       {onSelect ? (
         <button type="button" className="ranges-k" aria-label={isCandle ? '切换为趋势图' : '切换为蜡烛图'}
-          onClick={() => onSelect(others.find(({ label }) => label === selected.label) ?? others[0])}>{icon}</button>
+          onClick={() => {
+            if (!isCandle) lineRangeRef.current = selected
+            onSelect(isCandle ? lineRangeRef.current : candlePeriods[0])
+          }}>{icon}</button>
       ) : <span className="ranges-k" aria-hidden="true">{icon}</span>}
     </div>
   )
@@ -373,6 +384,7 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
 export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round' }>, 'kind'>) {
   const { push, tab } = useNav()
   const [sheet, setSheet] = useState<Side | null>(null)
+  const [isChoosingPair, setIsChoosingPair] = useState(false)
   const withWallet = useWalletPrompt()
   const open = phase === 'open'
   const down = phase.endsWith('down')
@@ -393,6 +405,12 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
   const isNativeBack = useTelegramBack(roundBack)
+
+  // 只记录真实行情中打开过的交易对；演示用的封盘和结算页没有 selected。
+  const { code, base: selectedBase, quote: selectedQuote } = selected ?? {}
+  useEffect(() => {
+    if (code && selectedBase && selectedQuote) saveRecentPair({ code, base: selectedBase, quote: selectedQuote })
+  }, [code, selectedBase, selectedQuote])
 
   // 原型演示：按 Figma 原型的延时（封盘 10 秒、结算 5 秒）切换到下一状态。示例数据，不代表真实结算。
   useEffect(() => {
@@ -436,7 +454,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             </button>
           )}
           <h1 className="round-title">
-            <button type="button" className="round-pair" onClick={() => push({ kind: 'pairs' })}>
+            <button type="button" className="round-pair" onClick={() => setIsChoosingPair(true)}>
               <Pair base={base} size={34} />
               <span className="round-name">
                 <span>
@@ -556,6 +574,25 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </button>
         )}
       </div>
+      {isChoosingPair && (
+        <Sheet titleId="pairs-title" className="pairs-sheet" onClose={() => setIsChoosingPair(false)}>
+          <div className="sheet-body">
+            <span className="sheet-handle" />
+            <header className="sheet-head">
+              <span className="slot" />
+              <h2 id="pairs-title">选择交易对</h2>
+              {/* 弹层打开时焦点落在这里，不落在搜索框，手机不会马上弹出键盘。 */}
+              <button type="button" className="slot sheet-close" onClick={() => setIsChoosingPair(false)}>关闭</button>
+            </header>
+            <PairPicker
+              onPick={(next) => {
+                setIsChoosingPair(false)
+                push({ kind: 'round', phase: 'open', pair: next })
+              }}
+            />
+          </div>
+        </Sheet>
+      )}
       {sheet && <TradeSheet side={sheet} base={base} quoteSymbol={quoteSymbol} target={targetText} closesIn={closesIn} onClose={() => setSheet(null)} />}
     </Phone>
   )

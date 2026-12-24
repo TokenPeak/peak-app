@@ -45,8 +45,9 @@ function loginNotice(status: LoginStatus) {
     case 'disabled':
       return '账号已停用，无法登录'
     case 'unavailable':
-    case 'domainRejected': // 服务端没有允许本站域名，重新连接钱包也不会通过。
       return '登录服务暂不可用，请稍后重试'
+    case 'domainRejected': // 重新连接钱包也不会通过，需要服务端把本站域名加入允许名单。
+      return '登录服务未允许本站域名，暂不能用钱包登录'
     case 'invalidCode':
       return '验证码错误或已失效，请重新获取'
     case 'badEmail':
@@ -55,8 +56,9 @@ function loginNotice(status: LoginStatus) {
       return '操作过于频繁，请稍后再试'
     case 'invalidProof':
     case 'badAddress':
+      return '钱包签名未通过验证，请重新连接钱包'
     case 'challengeInvalid':
-      return '钱包验证未通过，请重新连接钱包'
+      return '钱包验证已失效，请重新连接钱包'
     default:
       return '登录失败，请重试'
   }
@@ -83,9 +85,12 @@ function maskEmail(email: string) {
   return email.replace(/^(.{1,2}).*(@.*)$/, '$1...$2')
 }
 
-/** 验证码弹层（Figma 268:3597）：输满 6 位自动提交。真正的输入框透明地盖在 6 个格子上，粘贴、自动填充和删除都由浏览器处理。 */
-function CodeSheet({ email, notice, isBusy, onSubmit, onResend, onClose }: {
+const resentNotice = '验证码已重新发送'
+
+/** 验证码弹层（Figma 268:3597，重新发送失败 295:3660）：输满 6 位自动提交。真正的输入框透明地盖在 6 个格子上，粘贴、自动填充和删除都由浏览器处理。 */
+function CodeSheet({ email, busyNotice, notice, isBusy, onSubmit, onResend, onClose }: {
   email: string
+  busyNotice: string
   notice: string
   isBusy: boolean
   onSubmit: (code: string) => Promise<void>
@@ -133,7 +138,6 @@ function CodeSheet({ email, notice, isBusy, onSubmit, onResend, onClose }: {
             </span>
           ))}
         </div>
-        <p className="login-notice"><Loading>{notice}</Loading></p>
         <div className="code-resend">
           未收到验证码？
           <button
@@ -148,6 +152,9 @@ function CodeSheet({ email, notice, isBusy, onSubmit, onResend, onClose }: {
             重新发送
           </button>
         </div>
+        <p className={busyNotice || notice === resentNotice ? 'login-notice' : 'login-notice tone-down'}>
+          <Loading>{busyNotice || notice}</Loading>
+        </p>
       </div>
     </Sheet>
   )
@@ -159,24 +166,42 @@ export function MemberAuthScreen({ status, session, config }: {
   session: MemberSession
   config: ApiConfig | null
 }) {
-  // 打开本页时说明为什么需要重新登录，之后只显示用户操作的结果。
-  const [message, setMessage] = useState(() => loginNotice(status))
+  /** 打开本页时说明为什么需要重新登录，之后只提示用户操作的结果。 */
+  const [entryNotice] = useState(() => loginNotice(status))
+  /** 验证码弹层里的结果；弹层没打开时用 Toast。 */
+  const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState('')
   const [isCodeOpen, setIsCodeOpen] = useState(false)
+  const isCodeOpenRef = useRef(false)
   const [step, setStep] = useState<Step>('idle')
   const stepRef = useRef<Step>('idle')
   const challengeRef = useRef<Challenge | null>(null)
   const ui = useContext(TonConnectUIContext)
   // 等待钱包时有钱包弹窗；弹窗关掉后仍可改用其他方式。
   const isBusy = step !== 'idle' && step !== 'connecting'
-  const notice = progress[step] || message
+
+  useEffect(() => {
+    if (entryNotice) showToast(entryNotice)
+  }, [entryNotice])
+
+  // 弹层打开时 Toast 在遮罩后面，结果写在弹层里。
+  const report = useCallback((result: string) => {
+    if (isCodeOpenRef.current) setMessage(result)
+    else if (result) showToast(result)
+  }, [])
 
   const finish = useCallback((result = '') => {
     stepRef.current = 'idle'
     setStep('idle')
-    setMessage(result)
-  }, [])
+    report(result)
+  }, [report])
+
+  function toggleCode(isOpen: boolean) {
+    isCodeOpenRef.current = isOpen
+    setIsCodeOpen(isOpen)
+    setMessage('')
+  }
 
   // 开始其他操作时作废上一次钱包登录，之后才到的连接不再登录。SDK 里的连接参数留到下次打开钱包列表时再换（walletPrompt.ts）：
   // 钱包连上后弹窗还在退场，此时改参数会让弹窗里的二维码重新发起连接并抛错，后面的提示全部丢失。
@@ -236,15 +261,13 @@ export function MemberAuthScreen({ status, session, config }: {
     begin('sending')
     const result = await session.sendEmailCode(address)
     if (result.status !== 'ok') {
-      const failure = result.status === 'error' ? '验证码发送失败，请重试' : loginNotice(result.status)
-      // 弹层打开时 Toast 在遮罩后面，重新发送的结果留在弹层里。
-      finish(isCodeOpen ? failure : '')
-      if (!isCodeOpen) showToast(failure)
+      const failure = isCodeOpenRef.current ? '验证码重新发送失败，请重试' : '验证码发送失败，请重试'
+      finish(result.status === 'error' ? failure : loginNotice(result.status))
       return
     }
-    finish(isCodeOpen ? '验证码已重新发送' : '')
+    finish(isCodeOpenRef.current ? resentNotice : '')
     setSentTo(address)
-    setIsCodeOpen(true)
+    if (!isCodeOpenRef.current) toggleCode(true)
   }
 
   function submitEmail(event: FormEvent<HTMLFormElement>) {
@@ -252,11 +275,10 @@ export function MemberAuthScreen({ status, session, config }: {
     if (isBusy) return
     const address = email.trim()
     if (!event.currentTarget.checkValidity()) {
-      setMessage(address ? '邮箱格式不正确' : '请输入电子邮箱')
+      report(address ? '邮箱格式不正确' : '请输入电子邮箱')
     } else if (address === sentTo) {
       // 弹层误关后直接回到输入，不重复发信；需要新验证码时在弹层里重新发送。
-      setMessage('')
-      setIsCodeOpen(true)
+      toggleCode(true)
     } else {
       void sendCode(address)
     }
@@ -276,7 +298,7 @@ export function MemberAuthScreen({ status, session, config }: {
 
   async function startTon() {
     if (!ui || !config?.domain || !config.payloadField) {
-      setMessage('当前环境未配置 TON Connect 登录')
+      report('当前环境未配置 TON Connect 登录')
       return
     }
     begin('preparing')
@@ -300,7 +322,7 @@ export function MemberAuthScreen({ status, session, config }: {
 
   return (
     <LoginFrame>
-      <p className="login-notice"><Loading>{isCodeOpen ? '' : notice}</Loading></p>
+      <p className="login-notice"><Loading>{isCodeOpen ? '' : progress[step]}</Loading></p>
       <div className="login-actions">
         <form className="login-email" noValidate onSubmit={submitEmail}>
           <input
@@ -346,14 +368,12 @@ export function MemberAuthScreen({ status, session, config }: {
       {isCodeOpen && (
         <CodeSheet
           email={sentTo}
-          notice={notice}
+          busyNotice={progress[step]}
+          notice={message}
           isBusy={isBusy}
           onSubmit={submitCode}
           onResend={() => void sendCode(sentTo)}
-          onClose={() => {
-            setIsCodeOpen(false)
-            setMessage('')
-          }}
+          onClose={() => toggleCode(false)}
         />
       )}
     </LoginFrame>

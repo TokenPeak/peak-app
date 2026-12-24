@@ -30,7 +30,7 @@ export type MarketResult<T> =
 export const maxCandles = 3600
 
 /** 交易对代码会放进请求路径，只接受安全的短代码，例如 BTC-USDT。 */
-function isPairCode(value: unknown): value is string {
+export function isPairCode(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(value)
 }
 

@@ -92,6 +92,17 @@ export async function startTelegram(timeout = telegramTimeout) {
 }
 
 /**
+ * 用户在钱包应用里授权后回到哪里（TON Connect 的 returnStrategy）。只传能把应用切回前台的固定地址：
+ * SDK 默认的 back 可能把含 Telegram 登录数据的完整地址写进钱包链接，none 则让 Gram Wallet 等钱包停在原处。
+ * 其他浏览器没有这样的地址，打开本站网址会新开一页、丢掉等待中的登录，因此由用户自己切回。
+ */
+export function getWalletReturn(userAgent = navigator.userAgent): 'none' | `${string}://${string}` {
+  if (getTelegramApp()) return 'tg://resolve'
+  if (userAgent.includes('CriOS')) return 'googlechrome://'
+  return userAgent.includes('FxiOS') ? 'firefox://' : 'none'
+}
+
+/**
  * 启动数据里的 Telegram 名称和头像，只用于“我的”页显示：客户端未经校验，不参与登录和接口请求。
  * 普通浏览器里返回 null；头像只接受 https 地址。
  */

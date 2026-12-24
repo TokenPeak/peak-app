@@ -27,6 +27,7 @@ const { LoginScreen } = await import('../src/screens/LoginScreen.tsx')
 const { MemberAuthScreen } = await import('../src/screens/MemberAuthScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { makeMemberSession } = await import('../src/memberSession.ts')
+const { Toast } = await import('../src/ui/chrome.tsx')
 
 const origin = 'https://app.tokenpeak.online'
 const config = {
@@ -162,7 +163,7 @@ test('a successful login makes the member session ready', async (t) => {
   assert.equal(session.getState().status, 'ready')
 })
 
-test('member login statuses are explained without exposing server responses', () => {
+test('member login results are toasts and never expose server responses', async () => {
   const notices = {
     outside: '请在 Telegram 小程序内使用 Telegram 登录',
     missingLaunch: '登录信息无效或已过期，请重新打开小程序',
@@ -171,20 +172,28 @@ test('member login statuses are explained without exposing server responses', ()
     unauthorized: '登录已失效，请重新登录',
     incomplete: '无法确认登录结果，请重试',
     unavailable: '登录服务暂不可用，请稍后重试',
-    domainRejected: '登录服务暂不可用，请稍后重试',
+    domainRejected: '登录服务未允许本站域名，暂不能用钱包登录',
     disabled: '账号已停用，无法登录',
     invalidCode: '验证码错误或已失效，请重新获取',
     badEmail: '邮箱格式不正确',
     rateLimited: '操作过于频繁，请稍后再试',
-    invalidProof: '钱包验证未通过，请重新连接钱包',
-    challengeInvalid: '钱包验证未通过，请重新连接钱包',
+    invalidProof: '钱包签名未通过验证，请重新连接钱包',
+    badAddress: '钱包签名未通过验证，请重新连接钱包',
+    challengeInvalid: '钱包验证已失效，请重新连接钱包',
     error: '登录失败，请重试',
   }
   for (const [status, notice] of Object.entries(notices)) {
-    const html = render(MemberAuthScreen, { status, session: noopSession, config })
-    assert.ok(html.includes(notice), status)
-    assert.ok(!html.includes('synthetic response'))
+    const session = { ...noopSession, loginTelegram: async () => ({ status, message: 'synthetic response' }) }
+    const html = render(MemberAuthScreen, { status, session, config })
+    assert.ok(!html.includes(notice), 'the page itself shows only progress')
+    await click('使用 Telegram 登录')
+    const toast = renderToStaticMarkup(createElement(Toast))
+    assert.ok(toast.includes(`<span class="toast">${notice}</span>`), status)
+    assert.ok(!toast.includes('synthetic response'))
   }
+  render(MemberAuthScreen, { status: 'signedOut', session: noopSession, config: { ...config, domain: '' } })
+  await click('使用 TON Connect 登录')
+  assert.ok(renderToStaticMarkup(createElement(Toast)).includes('当前环境未配置 TON Connect 登录'))
 })
 
 test('TON login starts a challenge, prepares the proof and opens the wallet modal', async () => {

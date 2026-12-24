@@ -74,7 +74,9 @@ import iconArrowUpWhite from '../assets/peak/icon-arrow-up-white.svg'
 import iconArrowDownWhite from '../assets/peak/icon-arrow-down-white.svg'
 import iconArrowDownRed from '../assets/peak/icon-arrow-down-red.svg'
 import iconCandlestick from '../assets/peak/icon-candlestick.svg'
+import iconCandlestickDark from '../assets/peak/icon-candlestick-dark.svg'
 import iconChartLine from '../assets/peak/icon-chart-line.svg'
+import iconChartLineDark from '../assets/peak/icon-chart-line-dark.svg'
 import iconCaretDown from '../assets/peak/icon-caret-down.svg'
 import iconCaretRight from '../assets/peak/icon-caret-right.svg'
 import iconCaretMuted from '../assets/peak/icon-caret-muted.svg'
@@ -168,7 +170,9 @@ export const assets = {
   iconArrowDownWhite,
   iconArrowDownRed,
   iconCandlestick,
+  iconCandlestickDark,
   iconChartLine,
+  iconChartLineDark,
   iconCaretDown,
   iconCaretRight,
   iconCaretMuted,
@@ -224,11 +228,11 @@ export const assets = {
 }
 
 // 单色图标由 Icon 以原 SVG 为遮罩、按其原色对应的颜色变量填色，深色主题随变量切换（素材文件不改）。
-// 未列出的多色或固定色素材（代币、头像、K 线、提示三角、白色箭头和外链、浅色横幅上的深紫箭头、方向徽章、整幅走势图、探索插画等）按原图显示。
+// 未列出的多色或固定色素材（代币、头像、图表类型、提示三角、白色箭头和外链、浅色横幅上的深紫箭头、方向徽章、整幅走势图、探索插画等）按原图显示。
 const colored: Record<string, string[]> = {
   ink: [
     logoWord, iconArrowLeft, iconInfo, iconReceipt, iconSearch, iconWalletInk, iconCompass, iconGift, iconMarket, iconOrders, iconCopy,
-    iconCaretRightInk, iconExternalInk, iconChartLine, iconLogOut,
+    iconCaretRightInk, iconExternalInk, iconLogOut,
   ],
   brand: [
     logoMark, iconAgreement, iconBook, iconCaretRight, iconCheck, iconCheckBrand, iconClipboard, iconClock, iconCompassBrand,
