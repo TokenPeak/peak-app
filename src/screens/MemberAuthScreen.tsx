@@ -1,6 +1,7 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { TonConnectUIContext, UserRejectsError, WalletWrongNetworkError } from '@tonconnect/ui-react'
+import type { Wallet, WalletInfo } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
 import type { MemberSession, MemberState } from '../memberSession.ts'
 import { networkLabel } from '../network.ts'
@@ -83,6 +84,14 @@ function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof', n
 /** 邮箱只露出前两位和域名，例如 sa...@example.com。 */
 function maskEmail(email: string) {
   return email.replace(/^(.{1,2}).*(@.*)$/, '$1...$2')
+}
+
+/** 钱包名单里的显示名称，例如 gramwallet 显示为 Gram Wallet；名单里没有时用钱包自报的名称。 */
+function getWalletName(wallet: Wallet, wallets: WalletInfo[]) {
+  const appName: unknown = wallet.device?.appName
+  if (typeof appName !== 'string') return ''
+  const isSame = (name: string) => name.toLowerCase() === appName.toLowerCase()
+  return wallets.find((info) => isSame(info.appName) || isSame(info.name))?.name ?? appName.slice(0, 64)
 }
 
 const resentNotice = '验证码已重新发送'
@@ -177,6 +186,7 @@ export function MemberAuthScreen({ status, session, config }: {
   const [step, setStep] = useState<Step>('idle')
   const stepRef = useRef<Step>('idle')
   const challengeRef = useRef<Challenge | null>(null)
+  const walletsRef = useRef<WalletInfo[]>([])
   const ui = useContext(TonConnectUIContext)
   // 等待钱包时有钱包弹窗；弹窗关掉后仍可改用其他方式。
   const isBusy = step !== 'idle' && step !== 'connecting'
@@ -212,7 +222,7 @@ export function MemberAuthScreen({ status, session, config }: {
     setMessage('')
   }
 
-  const submitTon = useCallback(async (wallet: unknown, challenge: Challenge) => {
+  const submitTon = useCallback(async (wallet: Wallet, challenge: Challenge) => {
     // 每个挑战只提交一次。
     challengeRef.current = null
     if (!config?.domain) return
@@ -223,7 +233,7 @@ export function MemberAuthScreen({ status, session, config }: {
     }
     stepRef.current = 'verifying'
     setStep('verifying')
-    const result = await session.loginTon(proof.binding)
+    const result = await session.loginTon(proof.binding, getWalletName(wallet, walletsRef.current))
     finish(resultNotice(result?.status))
   }, [config, session, finish])
 
@@ -313,6 +323,10 @@ export function MemberAuthScreen({ status, session, config }: {
       ui.setConnectRequestParameters({ state: 'ready', value: { tonProof: result.challenge.payload } })
       stepRef.current = 'connecting'
       setStep('connecting')
+      // 弹窗用的同一份名单，只为登录后显示钱包名称；拿不到也不影响登录。
+      void ui.getWallets().then((wallets) => {
+        walletsRef.current = wallets
+      }, () => {})
       await ui.openModal()
     } catch {
       challengeRef.current = null

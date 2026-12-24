@@ -28,7 +28,7 @@ test('unknown, incomplete and malformed hashes fall back to market', () => {
   for (const hash of [
     '', '#', '#/', '#/receipt', '#/other', '#/me/', '#/me?amount=10', '#/order', '#/order/',
     '#/order/unknown', '#/round', '#/round/unknown', '#/round/open/', '#/order%2Freceipt',
-    '#/order/receipt/extra', '#/settings/extra', '#tgWebAppData=sample',
+    '#/order/receipt/extra', '#/settings/extra', '#/rules', '#tgWebAppData=sample',
   ]) {
     assert.deepEqual(screenFromHash(hash), { kind: 'tab', tab: 'market' }, hash)
   }

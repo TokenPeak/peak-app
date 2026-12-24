@@ -7,7 +7,12 @@ import type { TonLoginBinding } from './tonProof.ts'
 
 const storageKey = 'peak.member'
 
-type StoredMember = { origin: string; token: string; nickname: string; expiresAt: number }
+const loginMethods = ['telegram', 'email', 'ton'] as const
+
+/** “我的”页显示的会员资料。account 是登录用的邮箱地址或钱包名称，Telegram 登录时为空。 */
+export type Member = { nickname: string; method: (typeof loginMethods)[number]; account: string }
+
+type StoredMember = Member & { origin: string; token: string; expiresAt: number }
 
 function browserStorage(): Storage | undefined {
   try {
@@ -26,12 +31,15 @@ function readStoredMember(contract: ApiConfig): StoredMember | null {
     if (!raw) return null
     const value: unknown = JSON.parse(raw)
     if (!value || typeof value !== 'object') return null
-    const { origin, token, nickname, expiresAt } = value as Record<string, unknown>
+    const { origin, token, nickname, method: storedMethod, account, expiresAt } = value as Record<string, unknown>
     if (origin !== contract.origin) return null
     if (typeof token !== 'string' || !token || /[^\x21-\x7e]/.test(token)) return null
     if (typeof nickname !== 'string' || nickname.includes(token)) return null
+    // 旧版本保存的会话没有登录方式，重新登录一次。
+    const method = loginMethods.find((name) => name === storedMethod)
+    if (!method || typeof account !== 'string') return null
     if (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null
-    return { origin, token, nickname: nickname.trim(), expiresAt }
+    return { origin, token, nickname: nickname.trim(), method, account, expiresAt }
   } catch {
     return null
   }
@@ -64,7 +72,7 @@ export type MemberStatus =
 
 export type MemberState =
   /** needsWallet：刚用邮箱或 Telegram 登录，进入首页后提示连接钱包。恢复的会话和 TON 登录没有这一项。 */
-  | { status: 'ready'; nickname: string; expiresAt: number; needsWallet?: true }
+  | Member & { status: 'ready'; expiresAt: number; needsWallet?: true }
   | { status: Exclude<MemberStatus, 'ready'> }
 
 export function initialMemberState(contract: ApiConfig | null): MemberState {
@@ -90,7 +98,10 @@ export function makeMemberSession(contract: ApiConfig | null) {
   const storedMember = readStoredMember(memberContract)
   const listeners: Array<(state: MemberState) => void> = []
   let state: MemberState = storedMember
-    ? { status: 'ready', nickname: storedMember.nickname, expiresAt: storedMember.expiresAt }
+    ? {
+        status: 'ready', nickname: storedMember.nickname, method: storedMember.method, account: storedMember.account,
+        expiresAt: storedMember.expiresAt,
+      }
     : initialMemberState(contract)
   let token: string | undefined = storedMember?.token
   let expiresAt: number | undefined = storedMember?.expiresAt
@@ -141,7 +152,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
     update(initialMemberState(contract))
   }
 
-  async function runLogin(fetcher: (signal: AbortSignal) => Promise<LoginResult>, needsWallet = false) {
+  async function runLogin(method: Member['method'], account: string, fetcher: (signal: AbortSignal) => Promise<LoginResult>) {
     if (active || expiresAt !== undefined) return null
     const controller = new AbortController()
     active = controller
@@ -153,11 +164,10 @@ export function makeMemberSession(contract: ApiConfig | null) {
       if (result.status === 'ready') {
         token = result.token
         expiresAt = result.expiresAt
-        writeStoredMember(memberContract, {
-          token: result.token, nickname: result.nickname, expiresAt: result.expiresAt,
-        })
+        const member = { nickname: result.nickname, method, account, expiresAt: result.expiresAt }
+        writeStoredMember(memberContract, { token: result.token, ...member })
         scheduleExpiry()
-        update({ status: 'ready', nickname: result.nickname, expiresAt: result.expiresAt, ...(needsWallet && { needsWallet }) })
+        update({ status: 'ready', ...member, ...(method !== 'ton' && { needsWallet: true }) })
       } else {
         update({ status: result.status })
       }
@@ -171,7 +181,8 @@ export function makeMemberSession(contract: ApiConfig | null) {
   }
 
   async function validateStored() {
-    if (!token || expiresAt === undefined || active) return
+    if (!storedMember || !token || expiresAt === undefined || active) return
+    const { method, account } = storedMember
     const currentToken = token
     const currentExpiresAt = expiresAt
     const controller = new AbortController()
@@ -181,10 +192,9 @@ export function makeMemberSession(contract: ApiConfig | null) {
       const result = await getMe(memberContract, currentToken, controller.signal)
       if (active !== controller || token !== currentToken) return
       if (result.status === 'ready') {
-        writeStoredMember(memberContract, {
-          token: currentToken, nickname: result.nickname, expiresAt: currentExpiresAt,
-        })
-        update({ status: 'ready', nickname: result.nickname, expiresAt: currentExpiresAt })
+        const member = { nickname: result.nickname, method, account, expiresAt: currentExpiresAt }
+        writeStoredMember(memberContract, { token: currentToken, ...member })
+        update({ status: 'ready', ...member })
       } else if (result.status === 'unauthorized') {
         dispose()
         update({ status: 'unauthorized' })
@@ -213,7 +223,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
       update({ status: 'missingLaunch' })
       return null
     }
-    return runLogin((signal) => loginTelegram(memberContract, initData, signal), true)
+    return runLogin('telegram', '', (signal) => loginTelegram(memberContract, initData, signal))
   }
 
   async function sendCode(email: string): Promise<CodeResult> {
@@ -223,7 +233,7 @@ export function makeMemberSession(contract: ApiConfig | null) {
   }
 
   async function emailLogin(email: string, code: string) {
-    return runLogin((signal) => loginEmail(memberContract, email, code, signal), true)
+    return runLogin('email', email, (signal) => loginEmail(memberContract, email, code, signal))
   }
 
   async function tonChallenge(): Promise<ChallengeResult> {
@@ -231,8 +241,8 @@ export function makeMemberSession(contract: ApiConfig | null) {
     return requestTonChallenge(memberContract, AbortSignal.timeout(10_000))
   }
 
-  async function tonLogin(binding: TonLoginBinding) {
-    return runLogin((signal) => loginTon(memberContract, binding, signal))
+  async function tonLogin(binding: TonLoginBinding, walletName: string) {
+    return runLogin('ton', walletName, (signal) => loginTon(memberContract, binding, signal))
   }
 
   async function signOut(): Promise<LogoutResult> {

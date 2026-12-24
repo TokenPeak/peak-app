@@ -1,11 +1,15 @@
 import { useState } from 'react'
+import { useTonConnectUI } from '@tonconnect/ui-react'
 import type { LogoutResult } from '../api/memberApi.ts'
+import { links } from '../links.ts'
+import type { Member } from '../memberSession.ts'
+import { clearRecentPairs } from '../recentPairs.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
-import { getTelegramUser } from '../telegram.ts'
+import { getTelegramUser, openLink } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
 import { useWalletPrompt } from '../walletPrompt.ts'
 
@@ -55,27 +59,54 @@ function StaticRow({ icon, tone, label, detail }: { icon: string; tone: string; 
   )
 }
 
+/** 在外部浏览器里打开文档站或官网的一行。 */
+function LinkRow({ icon, tone, size, label, url }: { icon: string; tone: string; size?: number; label: string; url: string }) {
+  return (
+    <button type="button" className="row" onClick={() => openLink(url)}>
+      <span className="row-main">
+        <RowIcon src={icon} tone={tone} size={size} />
+        {label}
+      </span>
+      <span className="row-side">
+        <Icon src={assets.iconChevron} size={15} />
+      </span>
+    </button>
+  )
+}
 
-/** 头像和名称取自 Telegram 启动数据（会员有昵称时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
+/** Telegram 登录显示头像和名称；邮箱、钱包登录显示平台标志，名称处是邮箱地址或“通过某钱包登录”。 */
+function getProfileName(member: Member | undefined, telegramName: string | undefined) {
+  if (member?.method === 'email') return member.account
+  if (member?.method === 'ton') return `通过 ${member.account || 'TON 钱包'} 登录`
+  return member?.nickname || telegramName || '昵称'
+}
+
 export function MeScreen({ member, onLogout }: {
-  member?: { nickname: string }
+  member?: Member
   onLogout: () => Promise<LogoutResult>
 }) {
   const { push, tab } = useNav()
+  const [ui] = useTonConnectUI()
   const network = useWalletNetwork()
-  const telegramUser = getTelegramUser()
+  // 在 Telegram 里也可以用邮箱或钱包登录，这时启动数据里的头像和名称不属于当前会员。
+  const hasTelegramProfile = !member || member.method === 'telegram'
+  const telegramUser = hasTelegramProfile ? getTelegramUser() : null
   const [hasPhotoError, setHasPhotoError] = useState(false)
   const [logoutState, setLogoutState] = useState<'idle' | 'loading' | 'error'>('idle')
   const photo = hasPhotoError ? '' : telegramUser?.photo
-  const nickname = member?.nickname || telegramUser?.name
   const withWallet = useWalletPrompt()
-  const openRules = () => push({ kind: 'rules' })
   const openWallet = () => withWallet(() => push({ kind: 'connect' }))
 
   async function logout() {
     setLogoutState('loading')
     const result = await onLogout()
-    if (result !== 'ok' && result !== 'unauthorized') setLogoutState('error')
+    if (result !== 'ok' && result !== 'unauthorized') {
+      setLogoutState('error')
+      return
+    }
+    // 会话由 onLogout 清除，这里清除这位用户留在本机的浏览记录和钱包连接。深色模式是设备偏好，保留。
+    clearRecentPairs()
+    if (ui.connected) ui.disconnect().catch(() => {})
   }
 
   return (
@@ -98,10 +129,12 @@ export function MeScreen({ member, onLogout }: {
               referrerPolicy="no-referrer"
               onError={() => setHasPhotoError(true)}
             />
-          ) : (
+          ) : hasTelegramProfile ? (
             <Icon src={assets.avatar} size={64} />
+          ) : (
+            <span className="avatar-logo"><Icon src={assets.logoMark} size={40} height={24.286} /></span>
           )}
-          <h1><span className="sr-only">我的设置，</span>{nickname ? <bdi>{nickname}</bdi> : '昵称'}</h1>
+          <h1><span className="sr-only">我的设置，</span><bdi>{getProfileName(member, telegramUser?.name)}</bdi></h1>
           {network.status === 'connected' ? (
             <WalletChip
               address={network.address}
@@ -145,36 +178,20 @@ export function MeScreen({ member, onLogout }: {
 
         <h2 className="section-label">帮助</h2>
         <section className="card">
-          <button type="button" className="row" onClick={openRules}>
-            <span className="row-main">
-              <RowIcon src={assets.iconBook} tone="tint" size={20} />
-              预测规则
-            </span>
-            <span className="row-side">
-              <Icon src={assets.iconChevron} size={15} />
-            </span>
-          </button>
+          <LinkRow icon={assets.iconBook} tone="tint" size={20} label="预测规则" url={links.rules} />
           <div className="divider" />
-          <button type="button" className="row" onClick={openRules}>
-            <span className="row-main">
-              <RowIcon src={assets.iconShield} tone="wash" size={20} />
-              安全与费用
-            </span>
-            <span className="row-side">
-              <Icon src={assets.iconChevron} size={15} />
-            </span>
-          </button>
+          <LinkRow icon={assets.iconShield} tone="wash" size={20} label="安全与费用" url={links.safety} />
           <div className="divider" />
           <StaticRow icon={assets.iconSupport} tone="blush" label="联系客服" />
         </section>
 
         <h2 className="section-label">关于</h2>
         <section className="card">
-          <StaticRow icon={assets.iconAgreement} tone="tint" label="用户协议" />
+          <LinkRow icon={assets.iconAgreement} tone="tint" label="用户协议" url={links.terms} />
           <div className="divider" />
-          <StaticRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" />
+          <LinkRow icon={assets.iconPrivacy} tone="wash" label="隐私政策" url={links.privacy} />
           <div className="divider" />
-          <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
+          <LinkRow icon={assets.iconWebsite} tone="cream" label="官方网站" url={links.website} />
         </section>
 
         {/* Draft disclaimer copy from the current design. */}
