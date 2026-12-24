@@ -46,6 +46,10 @@ UI strings are quoted in the original Simplified Chinese, followed by an English
   - Brand assets (`logo-*`, `token-*`) are never modified.
   - In dark mode `Lockup` paints the symbol in `--brand` (`#AA9AFE`, as in the dark primary lockup) and the wordmark in `--ink` (`#F6F6FF`, close to white) through `Icon`'s mask; the files stay unchanged.
 
+### Sharing image
+
+`public/og.jpg`, 1200 × 630, flat shapes only, approved by the project owner on 2026-12-25. Five candles, one for each minute of a round; the dashed line is the target price and the white candle is the result. It is an illustration and shows no price, amount or return.
+
 ## 2. Color
 
 Light and dark modes. Values come from the Peak Design collection Peak · Colors (modes Light and Dark), nodes `8:45`, `7:2`, `9:69`.

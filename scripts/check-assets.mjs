@@ -85,6 +85,7 @@ function checkPage() {
     requirePublicAsset(icon.src, icon.sizes)
   }
   requirePublicAsset('/apple-touch-icon.png', '180x180')
+  requirePublicAsset('/og.jpg')
   return modules
 }
 

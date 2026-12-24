@@ -28,6 +28,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - Each coin on the market home opens its open round. The 我的资产 (my assets) card shows the connected wallet's GRAM and USD₮ total and 24-hour change, with balances read from TON Center and GRAM valued at the market service's GRAM price. On testnet the card is marked 测试网 and its amount is not real value.
 - Version label in the profile footer and `version.json` in each build.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.
+- Links to the app show a card with a title, a description and an image when shared. The image needs `VITE_APP_URL`.
 - The source code is available under the MIT License.
 
 ### Changed

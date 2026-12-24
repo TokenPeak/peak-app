@@ -65,8 +65,9 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Target TON network (`VITE_TON_NETWORK`), wallet chain recognition, wrong-network state and notice copy | `src/network.ts` (applied to TON Connect in `src/main.tsx`) |
 | Design specification (Figma sources, tokens, components, states, page inventory) | `DESIGN.md` |
 | Brand icons and token images | `src/assets/peak/` |
-| Static files published as-is (favicon set and `site.webmanifest` from RealFaviconGenerator, `apple-touch-icon.png` is also the TON Connect manifest icon) | `public/` |
-| Build-time plugins (such as the TonConnect manifest) | `vite.config.ts` |
+| Static files published as-is (favicon set and `site.webmanifest` from RealFaviconGenerator, `apple-touch-icon.png` is also the TON Connect manifest icon; `og.jpg` is the sharing image) | `public/` |
+| Build-time plugins (such as the TonConnect manifest and the sharing card URLs) | `vite.config.ts` |
+| Search description and sharing card text | `index.html` |
 | Approved environments, response mappings, market origin | `src/api/apiConfig.ts` |
 | Request options and response envelope shared by all API modules | `src/api/http.ts` |
 | Public market data: requests and validation; formatting and chart geometry; React hooks | `src/api/marketApi.ts`; `src/market.ts`; `src/useMarket.ts` |
@@ -209,7 +210,7 @@ Scripts available in this project (see `package.json`):
 | `npm run lint` | ESLint for application code, scripts and tests |
 | `npm test` | Offline Node tests for amounts, routes, monitoring, wallet networks, release coordination and the PR gate |
 | `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
-| `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest and icons |
+| `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest, icons and sharing image |
 | `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format. On GitHub pull requests, also require a changelog entry for published changes |
 | `npm run check:dist` | Validate the existing `dist/` HTML, JS/CSS links, manifests, icons and version against the build inputs |
 | `npm run dev` | Dev server (`--host 0.0.0.0`, default port 5173) |
