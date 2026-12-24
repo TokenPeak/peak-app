@@ -46,7 +46,7 @@ Configuration is read from environment variables. Copy `.env.example` to `.env` 
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VITE_APP_URL` | empty | Public app URL, without a trailing slash, used for the TON Connect manifest. When empty, the current page origin is used, which suits a browser-extension wallet on the same machine. Wallets on a real phone need a public HTTPS URL, for example `https://peak.example.com`. |
+| `VITE_APP_URL` | empty | Public app URL, without a trailing slash, used for the TON Connect manifest and the [sharing card](#sharing-card). When empty, the manifest uses the current page origin and the card has no image, which suits a browser-extension wallet on the same machine. Wallets on a real phone need a public HTTPS URL, for example `https://peak.example.com`. |
 | `VITE_TON_NETWORK` | none (wallet connection disabled) | The only TON network a wallet may connect on: `mainnet` or `testnet`. See [Wallet network](#wallet-network). |
 | `VITE_PEAK_ENV` | empty | Explicit `test` or `production` target |
 | `VITE_API_ORIGIN` | empty | Exact approved HTTPS API origin without a trailing slash. On its own it turns on public quotes only; member login also needs the other values |
@@ -130,6 +130,10 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 - `npm run build` writes `dist/tonconnect-manifest.json` with `url` set to `VITE_APP_URL`, falling back to `http://localhost:4173`. Set `VITE_APP_URL` before building anything a phone wallet should reach.
 - The manifest's `name` is `Peak`, and `iconUrl` is `<url>/apple-touch-icon.png` (the 180×180 PNG `public/apple-touch-icon.png` from the favicon set; TON Connect does not accept SVG or ICO).
 
+### Sharing card
+
+Links to the app show a title, a description and the image `public/og.jpg` (1200 × 630). The text is in `index.html`. Crawlers need full addresses, so a plugin in `vite.config.ts` adds the page and image URLs from `VITE_APP_URL`; without it the card has no image. Every page shares the same card, because crawlers do not see the part of the address after `#`.
+
 ## Scripts
 
 | Command | What it does |
@@ -141,7 +145,7 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 | `npm run lint` | ESLint for application code, scripts and tests |
 | `npm test` | Offline Node tests for amounts, routes, monitoring, wallet networks, release coordination and the PR gate |
 | `npm run check:privacy` | Check monitoring imports and filters, public variable names and static wallet boundaries |
-| `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest and icons |
+| `npm run check:assets` | Validate the source asset registry, favicon links, Web Manifest, icons and sharing image |
 | `npm run check:docs` | Compare commands, routes and public variable names with the docs, check local links and the changelog format. On GitHub pull requests, also require a [changelog entry](CONTRIBUTING.md#changelog) for published changes |
 | `npm run check:dist` | Validate the existing `dist/` HTML, JS/CSS links, manifests, icons and version against the build inputs |
 | `npm run preview` | Serves the existing `dist/` build, default port 4173 (run `npm run build` first) |
@@ -241,12 +245,12 @@ The mapping from Figma frames to screens and order states is in [DESIGN.md](DESI
 
 ```text
 index.html            Entry HTML; loads the Google Fonts used by the UI and preloads Telegram's Mini App script
-vite.config.ts        Vite config and the TON Connect manifest plugin
+vite.config.ts        Vite config, the TON Connect manifest and the sharing card URLs
 CHANGELOG.md          Notable changes by version
 LICENSE               MIT License
 release.config.json   Starting release series and example for local builds
 .env.example          Environment variable reference
-public/               Files published as-is (favicon set, site.webmanifest, TON Connect icon)
+public/               Files published as-is (favicon set, site.webmanifest, TON Connect icon, sharing image)
 scripts/              Verification, build versions and Git release coordination
 tests/                Node test suites
 vercel.json           Vercel source build command

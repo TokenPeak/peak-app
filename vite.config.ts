@@ -72,6 +72,24 @@ function tonconnectManifest(appUrl: string): Plugin {
   }
 }
 
+/** 分享卡片的网址和图片。抓取方只认完整地址，所以没有 VITE_APP_URL 时不加。 */
+function shareTags(appUrl: string): Plugin {
+  return {
+    name: 'share-tags',
+    transformIndexHtml() {
+      if (!appUrl) return []
+      return Object.entries({
+        'og:url': `${appUrl}/`,
+        'og:image': `${appUrl}/og.jpg`,
+        'og:image:type': 'image/jpeg',
+        'og:image:width': '1200',
+        'og:image:height': '630',
+        'og:image:alt': 'Peak：五分钟，判断涨跌',
+      }).map(([property, content]) => ({ tag: 'meta', attrs: { property, content }, injectTo: 'head' }))
+    },
+  }
+}
+
 /**
  * Vercel 构建的钱包网络必须与部署环境对应：Production 只能 mainnet，其他环境只能 testnet，错配时构建失败。
  * 值的判断与 src/network.ts 的 parseNetwork 相同。缺失或无效值不在这里拦截，运行时禁止连接钱包；
@@ -100,6 +118,7 @@ export default defineConfig(async ({ mode }) => {
     plugins: [
       react(),
       tonconnectManifest(appUrl),
+      shareTags(appUrl),
       hasMemberApi && { name: 'tonconnect-privacy', enforce: 'pre', transform: protectTonConnect },
       {
         name: 'peak-build-version',
