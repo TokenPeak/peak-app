@@ -1,0 +1,41 @@
+import { useSyncExternalStore } from 'react'
+
+type ToastMessage = { id: number; text: string }
+
+// ponytail: 一次只显示一条，固定 3 秒；需要排队或带按钮时再扩展。
+const visibleMs = 3000
+
+let current: ToastMessage | null = null
+let lastId = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+const listeners = new Set<() => void>()
+
+function publish(next: ToastMessage | null) {
+  current = next
+  listeners.forEach((listener) => listener())
+}
+
+/**
+ * 在页面底部显示一条短提示，3 秒后自动消失，新提示替换旧提示。任何地方都可以直接调用：showToast('已复制')。
+ * 只用于看漏也没关系的结果。需要重试、需要用户处理的错误留在页面上；弹层打开时写在弹层里（见 AGENTS.md）。
+ */
+export function showToast(text: string) {
+  clearTimeout(timer)
+  lastId += 1
+  publish({ id: lastId, text })
+  timer = setTimeout(() => publish(null), visibleMs)
+}
+
+const getToast = () => current
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** 只供 Toast 组件（ui/chrome.tsx）使用。 */
+export function useToast() {
+  return useSyncExternalStore(subscribe, getToast, getToast)
+}

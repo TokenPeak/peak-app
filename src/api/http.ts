@@ -2,7 +2,7 @@
 
 export type Envelope =
   | { status: 'ok'; code: number; data: unknown }
-  | { status: 'unauthorized' | 'failed' }
+  | { status: 'unauthorized' | 'badRequest' | 'failed' }
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -54,6 +54,7 @@ export async function fetchEnvelope(
     const response = await send(url, signal, init)
     signal.throwIfAborted()
     if (response.status === 401) return { status: 'unauthorized' }
+    if (response.status === 400) return { status: 'badRequest' }
     if (response.status !== 200 || response.redirected) return { status: 'failed' }
     const body: unknown = await response.json()
     signal.throwIfAborted()

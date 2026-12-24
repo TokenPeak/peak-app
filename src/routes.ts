@@ -59,10 +59,3 @@ export function screenFromHash(hash = window.location.hash): Screen {
   }
   return { kind: 'tab', tab: 'market' }
 }
-
-/** 会员账号相关页面：未登录访问时回到欢迎页，市场与钱包页允许游客浏览。 */
-export function isMemberScreen(screen: Screen) {
-  if (screen.kind === 'order') return true
-  if (screen.kind === 'tab') return screen.tab === 'orders' || screen.tab === 'me'
-  return screen.kind === 'settings' || screen.kind === 'draft'
-}

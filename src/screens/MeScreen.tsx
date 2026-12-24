@@ -4,7 +4,7 @@ import type { LogoutResult } from '../api/memberApi.ts'
 import { ping } from '../api/memberApi.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { InfoButton, Lockup, Phone, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
+import { Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
 import { getTelegramUser } from '../telegram.ts'
@@ -83,10 +83,10 @@ function ServiceCheck() {
   )
 }
 
-/** 头像和名称取自 Telegram 启动数据（有会员时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
+/** 头像和名称取自 Telegram 启动数据（会员有昵称时名称用会员昵称）；Telegram 之外显示默认头像和“昵称”。 */
 export function MeScreen({ member, onLogout }: {
   member?: { nickname: string }
-  onLogout?: () => Promise<LogoutResult>
+  onLogout: () => Promise<LogoutResult>
 }) {
   const { push, tab } = useNav()
   const network = useWalletNetwork()
@@ -100,7 +100,6 @@ export function MeScreen({ member, onLogout }: {
   const openWallet = () => withWallet(() => push({ kind: 'connect' }))
 
   async function logout() {
-    if (!onLogout || logoutState === 'loading') return
     setLogoutState('loading')
     const result = await onLogout()
     if (result !== 'ok' && result !== 'unauthorized') setLogoutState('error')
@@ -110,7 +109,9 @@ export function MeScreen({ member, onLogout }: {
     <Phone dock={<TabBar current={null} />}>
       <header className="topbar">
         <Lockup />
-        <InfoButton onClick={openRules} />
+        <RoundButton label="退出登录" busy={logoutState === 'loading'} onClick={() => void logout()}>
+          <Icon src={assets.iconLogOut} size={21.818} />
+        </RoundButton>
       </header>
       <div className="phone-body profile-body">
         <section className="profile">
@@ -143,6 +144,8 @@ export function MeScreen({ member, onLogout }: {
             </button>
           )}
         </section>
+        <span className="sr-only"><Loading>{logoutState === 'loading' ? '正在退出…' : ''}</Loading></span>
+        {logoutState === 'error' && <p className="network-notice" role="alert">退出失败，请重试</p>}
         <WalletNetworkNotice state={network} />
 
         <h2 className="section-label">设置</h2>
@@ -150,6 +153,7 @@ export function MeScreen({ member, onLogout }: {
           <StaticRow icon={assets.iconLanguage} tone="tint" label="语言" detail="简体中文" />
           <div className="divider" />
           <StaticRow icon={assets.iconCurrency} tone="cream" label="默认货币" detail="USD" />
+          <div className="divider" />
           <DarkModeSwitch />
         </section>
 
@@ -200,26 +204,6 @@ export function MeScreen({ member, onLogout }: {
           <StaticRow icon={assets.iconWebsite} tone="cream" label="官方网站" />
           {member && <><div className="divider" /><ServiceCheck /></>}
         </section>
-
-        {member && onLogout && (
-          <>
-            <h2 className="section-label">账号</h2>
-            <section className="card">
-              <button
-                type="button"
-                className="row"
-                disabled={logoutState === 'loading'}
-                aria-busy={logoutState === 'loading'}
-                onClick={() => void logout()}
-              >
-                <span className="row-main">{logoutState === 'loading' ? '正在退出…' : '退出登录'}</span>
-                <span className="row-side" role="status">
-                  {logoutState === 'error' ? '退出失败，请重试' : ''}
-                </span>
-              </button>
-            </section>
-          </>
-        )}
 
         {/* Draft disclaimer copy from the current design. */}
         <p className="profile-note">

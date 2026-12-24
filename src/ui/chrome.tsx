@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { getNetworkNotice, networkLabel, shortAddress } from '../network.ts'
 import type { TonNetwork, WalletNetworkState } from '../network.ts'
@@ -7,9 +8,61 @@ import { getToken } from './tokens.ts'
 import { useNav } from '../nav.tsx'
 import type { TabName } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
+import { useToast } from '../toast.ts'
 
 export function Loading({ children }: { children: ReactNode }) {
   return <span role="status" aria-atomic="true">{children}</span>
+}
+
+/** 全局短提示，由 Shell 挂载一次，内容来自 showToast（toast.ts）。容器一直存在，读屏才会播报新提示。 */
+export function Toast() {
+  const toast = useToast()
+  return (
+    <div className="toast-region">
+      <Loading>{toast && <span key={toast.id} className="toast">{toast.text}</span>}</Loading>
+    </div>
+  )
+}
+
+/**
+ * 底部弹层的公用外壳：原生 <dialog> 提供遮罩、焦点约束和 Esc。渲染即打开，卸载即关闭，焦点回到打开它的按钮。
+ * 点遮罩、按 Esc 都调用 onClose，由调用方卸载；弹层里的关闭按钮也直接调用同一个函数。titleId 是弹层标题的 id。
+ * isLocked 时点遮罩和 Esc 不关闭；连按 Esc 时浏览器仍会强制关闭，此时同样调用 onClose。
+ */
+export function Sheet({ titleId, className = '', isLocked = false, onClose, children }: {
+  titleId: string
+  className?: string
+  isLocked?: boolean
+  onClose: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      className={`sheet ${className}`.trim()}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        if (isLocked) event.preventDefault()
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !isLocked) onClose()
+      }}
+      // 关闭事件是异步的：StrictMode 重新挂载后弹层已再次打开，不能当作关闭。
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose()
+      }}
+    >
+      {children}
+    </dialog>
+  )
 }
 
 export function Phone({
@@ -40,15 +93,24 @@ export function RoundButton({
   label,
   onClick,
   large,
+  busy,
   children,
 }: {
   label: string
   onClick?: () => void
   large?: boolean
+  busy?: boolean
   children: ReactNode
 }) {
   return (
-    <button type="button" className={large ? 'icon-button lg' : 'icon-button'} aria-label={label} onClick={onClick}>
+    <button
+      type="button"
+      className={large ? 'icon-button lg' : 'icon-button'}
+      aria-label={label}
+      aria-busy={busy}
+      disabled={busy}
+      onClick={onClick}
+    >
       <span>{children}</span>
     </button>
   )

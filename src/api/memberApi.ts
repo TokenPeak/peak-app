@@ -6,7 +6,7 @@ import type { Challenge } from '../tonProof.ts'
 
 type FailureStatus =
   | 'unauthorized' | 'launchRejected' | 'unavailable' | 'invalidProof' | 'badAddress' | 'domainRejected'
-  | 'challengeInvalid' | 'invalidCode' | 'badEmail' | 'rateLimited' | 'incomplete' | 'expired' | 'error' | 'unknown'
+  | 'challengeInvalid' | 'invalidCode' | 'badEmail' | 'disabled' | 'rateLimited' | 'incomplete' | 'expired' | 'error' | 'unknown'
 
 type Operation =
   | { path: '/api/auth/telegram'; initData: string }
@@ -19,6 +19,7 @@ type Operation =
   | { path: '/api/ping' }
 
 type Failure = { status: FailureStatus }
+/** nickname 为空字符串表示会员没有昵称，例如 TON 登录的新会员。 */
 export type LoginResult = { status: 'ready'; nickname: string; token: string; expiresAt: number } | Failure
 export type CodeResult = { status: 'ok' } | Failure
 export type ChallengeResult = { status: 'ok'; challenge: Challenge } | Failure
@@ -58,35 +59,44 @@ async function request(
   if (body) headers.set('Content-Type', 'application/json')
   const result = await fetchEnvelope(config.origin + operation.path, signal, { method, headers, body })
   if (result.status === 'unauthorized') return { status: 'unauthorized' }
+  // 服务端先校验邮箱格式，不合格时是 HTTP 400，不是 40132。
+  if (result.status === 'badRequest' && operation.path === '/api/auth/email/code') return { status: 'badEmail' }
   if (result.status !== 'ok') return { status: 'error' }
   if (result.code === 0) return { status: 'ok', data: result.data }
   if (result.code === 40103) return { status: 'unauthorized' }
+  if (result.code === 40110) return { status: 'disabled' }
   if (operation.path === '/api/auth/telegram') {
     if (result.code === 40102) return { status: 'launchRejected' }
-    if (result.code === 40101 || result.code === 40104 || result.code === 40110) return { status: 'unavailable' }
+    if (result.code === 40101 || result.code === 40104) return { status: 'unavailable' }
   }
   if (operation.path === '/api/auth/email/code') {
-    if (result.code === 40104 || result.code === 40131 || result.code === 40110) return { status: 'unavailable' }
+    if (result.code === 40104 || result.code === 40131) return { status: 'unavailable' }
     if (result.code === 40132) return { status: 'badEmail' }
   }
   if (operation.path === '/api/auth/email/verify') {
     if (result.code === 40130) return { status: 'invalidCode' }
     if (result.code === 40132) return { status: 'badEmail' }
-    if (result.code === 40104 || result.code === 40131 || result.code === 40110) return { status: 'unavailable' }
+    if (result.code === 40104 || result.code === 40131) return { status: 'unavailable' }
   }
   if (operation.path === '/api/auth/ton/challenge') {
-    if (result.code === 40108) return { status: 'challengeInvalid' }
-    if (result.code === 40104) return { status: 'unavailable' }
+    // 这里的 40108 是服务端网络与本应用不一致，此时还没有连接钱包。
+    if (result.code === 40108 || result.code === 40104) return { status: 'unavailable' }
   }
   if (operation.path === '/api/auth/ton/verify') {
     if (result.code === 40105) return { status: 'invalidProof' }
     if (result.code === 40106) return { status: 'badAddress' }
     if (result.code === 40107) return { status: 'domainRejected' }
     if (result.code === 40108) return { status: 'challengeInvalid' }
-    if (result.code === 40104 || result.code === 40110) return { status: 'unavailable' }
+    if (result.code === 40104) return { status: 'unavailable' }
   }
   if (result.code === 42901) return { status: 'rateLimited' }
   return { status: 'error' }
+}
+
+/** TON 登录的新会员没有昵称，服务端返回 null。字段缺失、不是文字或混入令牌时返回 undefined。 */
+function parseNickname(data: Record<string, unknown>, key: string, token: string) {
+  const nickname = data[key] === null ? '' : data[key]
+  return typeof nickname === 'string' && !nickname.includes(token) ? nickname.trim() : undefined
 }
 
 function parseLogin(config: ApiConfig, data: unknown): LoginResult {
@@ -99,11 +109,9 @@ function parseLogin(config: ApiConfig, data: unknown): LoginResult {
   const [idKey, nicknameKey] = config.profileFields
   if (!Object.hasOwn(data, idKey) || !Object.hasOwn(data, nicknameKey)) return { status: 'incomplete' }
   const id = data[idKey]
-  const nickname = data[nicknameKey]
-  if (!(hasText(id) || Number.isSafeInteger(id)) || !hasText(nickname) || nickname.includes(token)) {
-    return { status: 'incomplete' }
-  }
-  return { status: 'ready', nickname: nickname.trim(), token, expiresAt }
+  const nickname = parseNickname(data, nicknameKey, token)
+  if (!(hasText(id) || Number.isSafeInteger(id)) || nickname === undefined) return { status: 'incomplete' }
+  return { status: 'ready', nickname, token, expiresAt }
 }
 
 async function login(config: ApiConfig, operation: Operation, signal: AbortSignal): Promise<LoginResult> {
@@ -175,14 +183,13 @@ export async function getMe(
   if (result.status !== 'ok') return result
   const data = result.data
   if (!config.profileFields || !isObject(data)) return { status: 'incomplete' }
-  const nickname = data[config.profileFields[1]]
-  if (!hasText(nickname) || nickname.includes(token)) return { status: 'incomplete' }
-  return { status: 'ready', nickname: nickname.trim() }
+  const nickname = parseNickname(data, config.profileFields[1], token)
+  return nickname === undefined ? { status: 'incomplete' } : { status: 'ready', nickname }
 }
 
 /** 手动诊断 HTTP 服务，不检查数据库或登录状态。 */
 export async function ping(config: ApiConfig | null, signal: AbortSignal) {
   if (!config || !isCurrentEnvironment(config)) return 'unconfirmed'
   const result = await request(config, { path: '/api/ping' }, anySignal(signal, AbortSignal.timeout(5_000)))
-  return result.status === 'ok' ? 'responded' : 'error'
+  return result.status === 'ok' && result.data === 'ok' ? 'responded' : 'error'
 }

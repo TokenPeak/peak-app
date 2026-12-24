@@ -1,7 +1,7 @@
 import { anySignal, fetchEnvelope, hasText, isObject } from './http.ts'
 
-// 公开只读行情，不带身份信息。契约（/v3/api-docs）没有定义 data 的字段，
-// 以下字段取自 2026-12-20 的公开响应，只读取界面用到的字段并逐项校验；不符时整体按错误处理。
+// 公开只读行情，不带身份信息。字段以契约（/v3/api-docs，2026-12-24）为准，
+// 只读取界面用到的字段并逐项校验；不符时整体按错误处理。
 
 /** 价格保持服务端的十进制字符串；没有采集数据时为 null，界面显示为未知。 */
 export type MarketPair = {
@@ -13,7 +13,7 @@ export type MarketPair = {
   changePercent: string | null
   high: string | null
   low: string | null
-  /** 最新一根 K 线的时间，Unix 秒。 */
+  /** 最新一根 K 线的时间，Unix 秒；没有行情时为 null。 */
   updatedAt: number | null
 }
 
@@ -52,7 +52,9 @@ function isNullOr<T>(value: unknown, check: (value: unknown) => value is T): val
 
 function parsePair(value: unknown): MarketPair | null {
   if (!isObject(value)) return null
-  const { code, baseSymbol, quoteSymbol, latestPrice, change, changePercent, high24h, low24h, latestCandleAt } = value
+  const { code, baseSymbol, quoteSymbol, latestPrice, change, changePercent, high24h, low24h } = value
+  // 契约用 0 表示还没有行情，与价格的 null 含义相同。
+  const latestCandleAt = value.latestCandleAt === 0 ? null : value.latestCandleAt
   if (!isPairCode(code) || !hasText(baseSymbol) || !hasText(quoteSymbol)
     || !isNullOr(latestPrice, isPrice) || !isNullOr(change, isSigned) || !isNullOr(changePercent, isSigned)
     || !isNullOr(high24h, isPrice) || !isNullOr(low24h, isPrice) || !isNullOr(latestCandleAt, isTime)) return null
