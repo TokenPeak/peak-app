@@ -103,7 +103,7 @@ function setMarket(pairs, round = {}) {
   }
 }
 // A ticker reads its full text to screen readers and draws one cell per character; checks read the text.
-const ticker = /<span class="ticker"><span class="sr-only">([^<]*)<\/span><span class="ticker-digits" aria-hidden="true">((?:<span class="ticker-cell"><span>[^<]<\/span><\/span>)*)<\/span><\/span>/g
+const ticker = /<span class="ticker fit" style="--chars:[\d.]+"><span class="sr-only">([^<]*)<\/span><span class="ticker-digits" aria-hidden="true">((?:<span class="ticker-cell"><span>[^<]<\/span><\/span>)*)<\/span><\/span>/g
 function render(component, props) {
   buttons.length = 0
   events = []

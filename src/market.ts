@@ -1,10 +1,12 @@
 import type { Activity, Candle, CandleWindow, MarketPair } from './api/marketApi.ts'
 import type { WalletBalances } from './api/walletApi.ts'
 import { formatCents } from './amount.ts'
+import { currentCurrency } from './currency.ts'
 import { currentLanguage } from './language.ts'
 import type { TextKey } from './language.ts'
 
-// 行情展示用的纯函数。价格文字始终来自服务端字符串；浮点数只用于图形坐标和涨跌幅取整，不参与金额或结算。
+// 行情展示用的函数。价格文字来自服务端的美元价字符串，按所选货币的汇率用 bigint 换算；
+// 浮点数只用于图形坐标、汇率和涨跌幅取整，不参与金额或结算。
 
 export type Trend = 'up' | 'down' | 'flat' | 'unknown'
 
@@ -173,11 +175,6 @@ export function getExtremes(candles: Candle[]) {
   return { high, low }
 }
 
-/** 带 $ 的价格，与原设计一致；报价币种为 USDT。 */
-export function formatUsd(value: string | null | undefined) {
-  return value == null ? '--' : `$${formatPrice(value)}`
-}
-
 /** 价格字符串（最多 18 位小数，可带负号）放大 10^18 倍。 */
 function toAtto(value: string) {
   const [whole, fraction = ''] = value.replace('-', '').split('.')
@@ -254,11 +251,60 @@ export function getChangeAt(price: string | null, pair: { price: string | null; 
   }
 }
 
-/** 带符号的涨跌额，例如 +$4.80。 */
+/** 货币符号加数字。字母结尾的符号（Rp、kr、BTC）后留一个不换行空格；从右往左书写的符号会打乱数字的位置，改用货币代码。 */
+function withUnit(text: string) {
+  const { code, unit } = currentCurrency()
+  if (/\p{Script=Arabic}/u.test(unit)) return `${code.toUpperCase()}\u00a0${text}`
+  return /\p{Sc}$/u.test(unit) ? unit + text : `${unit}\u00a0${text}`
+}
+
+/**
+ * 数字加千位分隔，atto 为金额的 10^18 倍，以 10^power 为单位。decimals 是换算单位之前的小数位，精确到十位、百位等时为负。
+ */
+function formatAtto(atto: bigint, decimals: number, power: 0 | 6 | 12 = 0, maxDigits = 18) {
+  const digits = Math.min(maxDigits, Math.max(0, decimals + power))
+  return formatPrice(toFixedText(divideRounded(atto, 10n ** BigInt(18 + power - digits)), digits)) + { 0: '', 6: 'M', 12: 'T' }[power]
+}
+
+/** 不带正负号的美元价换算成所选货币，结果为金额的 10^18 倍。 */
+function toCurrencyAtto(value: string) {
+  return divideRounded(toAtto(value) * toAtto(currentCurrency().rate.toFixed(18)), 10n ** 18n)
+}
+
+/**
+ * 不带正负号的美元价按所选货币显示。有效数字与原价相近：小数位按汇率的数量级增减，例如 $1.2345 为 ¥199.82（日元）或
+ * BTC 0.000024886。十亿以上（越南盾等的 BTC 价格）写成 2,261.13M，否则手机上放不下。汇率为 1 时原样显示。
+ */
+function formatConverted(value: string) {
+  const { rate } = currentCurrency()
+  if (rate === 1) return withUnit(formatPrice(value))
+  const atto = toCurrencyAtto(value)
+  const shift = -Math.log10(rate)
+  const decimals = (value.split('.')[1]?.length ?? 0) + (shift > 1 ? Math.ceil(shift) : Math.trunc(shift))
+  // 货币不写一位小数，补到两位。
+  return withUnit(atto < 10n ** 27n ? formatAtto(atto, decimals === 1 ? 2 : decimals) : formatAtto(atto, decimals, 6, 2))
+}
+
+/** 图表右侧只有几十像素：刻度和最新价标签在百万以上缩写，例如 ₩116.04M。 */
+const getChartPower = (atto: bigint) => (atto < 10n ** 24n ? 0 : atto < 10n ** 30n ? 6 : 12)
+
+/** 蜡烛图的最新价标签。缩写时比刻度多一位，digits 是刻度的小数位。 */
+export function formatLatest(value: string, digits: number) {
+  const atto = toCurrencyAtto(value)
+  const power = getChartPower(atto)
+  return power ? withUnit(formatAtto(atto, digits + 1, power)) : formatUsd(value)
+}
+
+/** 美元价按所选货币显示，带货币符号，例如 $87,000.12 或 ¥581,770.80；报价币种为 USDT，按 1 美元计。 */
+export function formatUsd(value: string | null | undefined) {
+  return value == null ? '--' : formatConverted(value)
+}
+
+/** 带符号的涨跌额，例如 +$4.80，按所选货币显示。 */
 export function formatDelta(value: string | null | undefined) {
   if (value == null) return '--'
   const sign = { up: '+', down: '-', flat: '', unknown: '' }[getTrend(value)]
-  return `${sign}$${formatPrice(value.replace('-', ''))}`
+  return sign + formatConverted(value.replace('-', ''))
 }
 
 /** 图表横轴的长度和时间刻度的间隔；barSeconds 只有蜡烛图有，为一根蜡烛的时长。 */
@@ -311,7 +357,7 @@ export function getRangeStart(now: number, { seconds, barSeconds }: ChartRange) 
 }
 
 /**
- * 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致。有 center 时中间一条网格线取最接近 center 的刻度，
+ * 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致；digits 是刻度的小数位，间隔为十、百等时为负。有 center 时中间一条网格线取最接近 center 的刻度，
  * center 离图表正中不超过半格。
  */
 function getAxis(low: number, high: number, center?: number) {
@@ -320,7 +366,7 @@ function getAxis(low: number, high: number, center?: number) {
       const step = factor * 10 ** power
       const bottom = center === undefined ? Math.floor(low / step) * step : Math.round(center / step) * step - 2 * step
       if ((center === undefined || bottom <= low) && bottom + 4 * step >= high) {
-        return { step, top: bottom + 4 * step, digits: Math.max(0, -power) }
+        return { step, top: bottom + 4 * step, digits: -power }
       }
     }
   }
@@ -347,13 +393,15 @@ export type ChartTarget = {
   height: number
   tickSeconds: number
   yTicks: Tick[]
+  /** 纵轴刻度在所选货币中的小数位，间隔为十、百等时为负。 */
+  digits: number
 }
 
 /**
  * candles 不能为空。include 是纵轴必须包含的价格（目标价），趋势图中尽量居中。hasWicks（蜡烛图）时纵轴按最高、最低价计算，
- * include 不居中：居中会把纵轴拉长几倍，蜡烛只剩一条线。
+ * include 不居中：居中会把纵轴拉长几倍，蜡烛只剩一条线。坐标始终是美元价，刻度按 rate 换算后在所选货币中取整。
  */
-export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false): ChartTarget {
+export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false, rate = 1): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
   let [low, high] = [Infinity, -Infinity]
@@ -363,13 +411,13 @@ export function getChartTarget(candles: Candle[], seconds: number, include?: num
     high = Math.max(high, Number(hasWicks ? candle.high : candle.close))
   }
   if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
-  const { step, top, digits } = getAxis(low, high, hasWicks ? undefined : include)
+  const { step, top, digits } = getAxis(low * rate, high * rate, hasWicks || include === undefined ? undefined : include * rate)
   return {
-    candles, last, to, span: to - from, middle: top - 2 * step, height: 4 * step,
+    candles, last, to, span: to - from, middle: (top - 2 * step) / rate, height: 4 * step / rate, digits,
     tickSeconds: chartRanges.find((range) => range.seconds >= seconds)?.tickSeconds ?? seconds,
     yTicks: [0, 1, 2, 3, 4].map((line) => {
-      const value = Number(Math.abs(top - line * step).toFixed(digits))
-      return { value, label: formatUsd(value.toFixed(digits)) }
+      const text = Math.abs(top - line * step).toFixed(Math.min(18, Math.max(0, digits)))
+      return { value: Number(text) / rate, label: withUnit(formatAtto(toAtto(text), digits, getChartPower(toAtto(text)))) }
     }),
   }
 }

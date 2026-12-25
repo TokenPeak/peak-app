@@ -115,7 +115,10 @@ export function MarketScreen() {
   // 折算要等余额和行情都有结果；任何一个失败时显示 --。
   const isWalletRestoring = useIsWalletRestoring() && !wallet
   const isWorthLoading = isWalletRestoring || (!!wallet && (balances === undefined || (!!balances && !result)))
-  const [whole, fraction] = formatUsd(worth?.total).split('.')
+  // 只在数字里的小数点处分开，货币符号本身可能带点。
+  const total = formatUsd(worth?.total)
+  const pointIndex = total.search(/\.\d+$/)
+  const [whole, fraction] = pointIndex < 0 ? [total] : [total.slice(0, pointIndex), total.slice(pointIndex + 1)]
   const trend = worth?.trend ?? 'unknown'
   const changeLabel = worth?.change == null ? translate('market.assetsChangeUnknown')
     : translate('market.assetsChange', { trend: translate(trendWord[trend]), percent: formatPercent(worth.percent), delta: formatDelta(worth.change) })
@@ -153,7 +156,7 @@ export function MarketScreen() {
         <section
           className="summit"
           aria-busy={isWorthLoading}
-          aria-label={worth ? translate('market.assets', { total: formatUsd(worth.total), change: changeLabel })
+          aria-label={worth ? translate('market.assets', { total, change: changeLabel })
             : isWorthLoading ? translate('market.assetsLoading') : wallet ? translate('market.assetsUnknown') : translate('market.assetsNoWallet')}
         >
           {wallet?.network === 'testnet' && (

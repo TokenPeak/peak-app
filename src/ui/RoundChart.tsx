@@ -3,8 +3,9 @@ import type { CSSProperties, PointerEvent } from 'react'
 import { flushSync } from 'react-dom'
 import type { Candle } from '../api/marketApi.ts'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../chartMotion.ts'
+import { currentCurrency } from '../currency.ts'
 import {
-  chartRanges, formatCandleTime, formatTick, formatTime, formatUsd, getChartTarget, getLineCandles, getRangeStart, groupCandles, holdPrices, toSmoothPath,
+  chartRanges, formatCandleTime, formatLatest, formatTick, formatTime, formatUsd, getChartTarget, getLineCandles, getRangeStart, groupCandles, holdPrices, toSmoothPath,
 } from '../market.ts'
 import { playTap } from '../telegram.ts'
 import type { ChartRange, ChartTarget, Point } from '../market.ts'
@@ -68,6 +69,8 @@ type LiveChartProps = {
 
 function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveChartProps) {
   const { seconds, tickSeconds, barSeconds = 0 } = range
+  // 坐标都是美元价，只有刻度按所选货币取整，文字由 formatUsd 换算。
+  const { rate } = currentCurrency()
   const isCandle = barSeconds > 0
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
   const bars = useMemo(() => (isCandle ? groupCandles(trades, barSeconds, getRangeStart(now, range), now) : []), [isCandle, trades, barSeconds, range, now])
@@ -76,10 +79,10 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
   // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
   const target = useMemo(() => {
     const include = targetPrice === null ? undefined : Number(targetPrice)
-    if (!isCandle) return getChartTarget(candles, seconds, include)
-    const candleTarget = getChartTarget(bars, seconds, include, true)
+    if (!isCandle) return getChartTarget(candles, seconds, include, false, rate)
+    const candleTarget = getChartTarget(bars, seconds, include, true, rate)
     return { ...candleTarget, to: candleTarget.last.time + (barSeconds === 1 ? 1 + leadSeconds : barSeconds), span: seconds, tickSeconds }
-  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice])
+  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice, rate])
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1；plotWidth 为当时绘图区的宽度（像素）。 */
   const [hover, setHover] = useState<number | null>(null)
@@ -121,7 +124,7 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
 
   // 价格刻度和蜡烛图最新价标签的文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --grid-width）。
   const plotRef = useRef<HTMLDivElement>(null)
-  const latestLabel = formatUsd(last.close)
+  const latestLabel = formatLatest(last.close, target.digits)
   const labels = [isCandle, latestLabel, ...frame.yTicks.map(({ label }) => label)].join()
   useLayoutEffect(() => {
     const chart = plotRef.current?.parentElement

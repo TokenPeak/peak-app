@@ -97,6 +97,14 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 - GRAM is valued at the market API's GRAM/USDT price and its 24-hour change, USD₮ at 1:1, in `bigint` ([market.ts](src/market.ts) `getWalletWorth`). The change percentage compares with the total 24 hours earlier. The triangle follows the exact change, so it stays right when the amount rounds to $0.00. A wallet holding GRAM shows dashes while that pair has no price; a malformed or failed response also shows dashes, never 0.
 - On testnet, by the project owner's decision, testnet GRAM is valued at the same price and the card shows a “测试网” (testnet) tag in its top-right corner. That amount is not real value.
 
+### Display currency
+
+The market service quotes in USDT, shown as US dollars. The 默认货币 (currency) row of the profile lets the user show every price in any currency of [CoinGecko's exchange rates](https://docs.coingecko.com/reference/exchange-rates), 97 on 2026-12-25: fiat, coins and precious metals. The list, the English names and the symbols come from that one response, so new currencies appear by themselves.
+
+- [currency.ts](src/currency.ts) keeps the choice with its last rate in this browser (`peak.currency`) as a device preference that stays after a logout. With US dollars nothing is requested until the list opens. Another currency reads the rates when the app starts and every 5 minutes on a visible page. After a failure the next tries wait 1, 2, 4, 8 and then 16 minutes, and a rate older than one hour is dropped: prices, symbols and the row then show US dollars until a rate arrives.
+- [ratesApi.ts](src/api/ratesApi.ts) validates the response and sends nothing about the user. The endpoint works without a key for about 5 calls a minute per IP address. A key would be public in a `VITE_` variable, so none is used. CoinGecko calls keyless access unsuitable for production and asks for a [paid plan](https://support.coingecko.com/articles/1043089972-what-are-the-differences-between-commercial-and-custom-licenses) for commercial use; such a key belongs in a backend that passes the rates on. Its [terms](https://www.coingecko.com/en/api_terms) require the attribution shown above the list.
+- [market.ts](src/market.ts) converts the service's price text in `bigint` and adapts the decimals to the size of the rate. Prices from one billion up, and chart labels from one million up, are written in millions (`₫2,262.00M`). Percentages, order amounts, pools and balances in USDT do not change, and a converted price never feeds an order.
+
 ### Member login
 
 1. Confirm the environment first. Without a complete configuration the app uses the static sample pages from the start page, as described in [Welcome, login and wallet request](#welcome-login-and-wallet-request). With one, the app shows `MemberAuthScreen` with the three login methods until the service accepts a login. A successful login opens the market home. Signing in with one method does not bind the others to the same member. [src/telegram.ts](src/telegram.ts) loads `Telegram.WebApp` before React mounts. In an ordinary browser the Telegram method is unavailable and sends no login request.
@@ -175,10 +183,12 @@ To release, fetch `origin` and run `node scripts/release-prepare.mjs` on `dev`. 
 | --- | --- |
 | Local development and ordinary CI | `v<localVersion>-local（本地）` |
 | Preview from a feature branch | `v<planned>-preview.g<short-sha>（预览）` |
-| Preview from `dev` | `v<planned>-dev.g<short-sha>（测试）` |
+| Preview from `dev` | `v<planned>-dev.<update>（测试）` |
 | Production from `main` | `v<major.minor.patch>`. **Blocked**, see below |
 
-`<planned>` is the version the pending `Unreleased` entries would release: `initialVersion` before the first release (`localVersion` if it is unset), the newest release if nothing is pending. It is a label, never a release.
+`<planned>` is the version the pending `Unreleased` entries would release: `initialVersion` before the first release (`localVersion` if it is unset), the newest release if nothing is pending. It stays the same until that release is on `main`, so it does not tell two `dev` builds apart. It is a label, never a release.
+
+`<update>` does: it is the number of commits on `dev`'s first-parent line, so every branch merged into `dev` raises it by one (`fetchUpdates` in [site-version.mjs](scripts/site-version.mjs)). Vercel clones only the newest 10 commits, so the build first reads the missing history from the public GitHub repository, without credentials. If that fails, the label shows `g<short-sha>` instead of a wrong number.
 
 **Production builds stay blocked.** A `main` build checks that `Unreleased` is empty and that the newest version follows from its entries, then fails with `Production x.y.z is blocked until the Codex code review and the verification run of its exact commit are enforced`. A release needs both, and nothing enforces either today. Vercel assigns production domains automatically when a build is ready, so lifting this block would publish every merge to `main` with no dual code review, no verified commit and no artifact check before traffic. Lift it only in a reviewed change that enforces them. `dev` builds fail while the Preview setting `PEAK_LEDGER_READ_TOKEN` exists. Removing it is a separate, authorized settings change.
 
@@ -267,8 +277,9 @@ src/
   theme.ts            Light/dark theme switching and persistence
   telegram.ts         Telegram login check, native back button and popup, vertical swipes, bar colors, tap haptics, outside links, profile name
   language.ts         Languages, the saved choice and translate()
+  currency.ts         Display currency, the saved choice and its exchange rate
   locales/            UI texts, one file per language with the same keys
-  links.ts            Addresses of the documentation and the website for each environment
+  links.ts            Addresses of the documentation and the website for each environment, and of CoinGecko
   monitoring.ts       Event filter for Vercel Web Analytics and Speed Insights
   sample.ts           Shared sample data
   amount.ts           Amount validation and cents conversion
@@ -281,6 +292,7 @@ src/
   chartMotion.ts      Chart animation
   quoteFlight.ts      Open round price moving into the header on scroll
   marketApi.ts        Public market endpoints and response validation
+  ratesApi.ts         Exchange rates from CoinGecko and response validation
   useMarket.ts        Market loading, refresh and cancellation hooks
   memberApi.ts        HTTPS member and TON endpoints
   memberSession.ts    Saved member session, validation, cancellation and expiry
@@ -296,7 +308,7 @@ src/
 
 ## Network access
 
-At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails, the app starts with its own back buttons; if it is slower, Telegram's features take over once it arrives. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`. Production builds also load Vercel's monitoring scripts (see [Monitoring](#monitoring)).
+At runtime the app loads fonts from Google Fonts (`fonts.googleapis.com`, `fonts.gstatic.com`) and Telegram's Mini App script from `telegram.org`, in every browser. The first render waits for the Telegram script for at most 3 seconds; if it fails, the app starts with its own back buttons; if it is slower, Telegram's features take over once it arrives. When the TON Connect modal is used, `@tonconnect/ui-react` contacts TON Connect services and the selected wallet; the installed SDK loads its wallet list from `https://config.ton.org/wallets-v2.json`. Exchange rates come from `api.coingecko.com`, only while the currency list is open or another currency than US dollars is chosen (see [Display currency](#display-currency)). Production builds also load Vercel's monitoring scripts (see [Monitoring](#monitoring)).
 
 ## Monitoring
 

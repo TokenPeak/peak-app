@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { TonConnect, TonConnectUI, TonConnectUIProvider } from '@tonconnect/ui-react'
 import { apiConfig } from './api/apiConfig.ts'
 import App from './App.tsx'
+import { startCurrency } from './currency.ts'
 import { watchKeyboard } from './keyboard.ts'
 import { startLanguage } from './language.ts'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
@@ -18,6 +19,7 @@ const manifestUrl = new URL('/tonconnect-manifest.json', appUrl).href
 // 首次渲染前确定是否在 Telegram 内使用顶栏原生返回（最多等 3 秒）。
 await startTelegram()
 startLanguage(getTelegramUser()?.language || navigator.language)
+startCurrency()
 
 const uiPreferences = { theme: tonConnectTheme(currentTheme()), borderRadius: 's' } as const
 

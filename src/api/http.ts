@@ -1,4 +1,4 @@
-// 会员接口、行情接口和 TON Center 共用的传输层：统一请求选项。Peak 自己的接口只认 ApiResult 信封，业务含义由各接口模块解释。
+// 会员接口、行情接口、TON Center 和 CoinGecko 共用的传输层：统一请求选项。Peak 自己的接口只认 ApiResult 信封，业务含义由各接口模块解释。
 
 export type Envelope =
   | { status: 'ok'; code: number; data: unknown }
@@ -33,7 +33,7 @@ function send(url: string, signal: AbortSignal, init: Pick<RequestInit, 'method'
   }))
 }
 
-/** 没有信封的公开接口（TON Center）：只接受 HTTP 200 的 JSON，失败或取消时为 null。 */
+/** 没有信封的公开接口（TON Center、CoinGecko）：只接受 HTTP 200 的 JSON，失败或取消时为 null。 */
 export async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
   try {
     const response = await send(url, signal)
