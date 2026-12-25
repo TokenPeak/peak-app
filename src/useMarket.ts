@@ -2,10 +2,21 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExter
 import { marketOrigin } from './api/apiConfig.ts'
 import { anySignal } from './api/http.ts'
 import { chartRanges, getCandleWindow, getSampleTarget, maxHistorySeconds, sortPairs } from './market.ts'
-import { getServiceTime, loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from './api/marketApi.ts'
+import { loadCandles, loadPair, loadPairs, loadTrades } from './api/marketApi.ts'
 import type { Activity, MarketPair, MarketResult } from './api/marketApi.ts'
 import type { ChartRange } from './market.ts'
+import { emptyMarket, makeMarketStore } from './marketStore.ts'
+import { openMarketStream } from './marketStream.ts'
 import { emptyRound, makeRoundFeed } from './roundFeed.ts'
+
+/** 全应用唯一的行情状态。 */
+export const market = makeMarketStore({
+  loadPairs: (signal) => loadPairs(marketOrigin, signal),
+  loadTrades: (code, window, signal) => loadTrades(marketOrigin, code, window, signal),
+  openStream: (handlers) => marketOrigin ? openMarketStream(marketOrigin, handlers) : null,
+})
+
+const stayIdle = () => () => {}
 
 type Load<T> = (signal: AbortSignal) => Promise<MarketResult<T>>
 
@@ -38,25 +49,15 @@ function useMarketQuery<T>(load: Load<T> | null): MarketQuery<T> {
   }
 }
 
-const loadAll = (signal: AbortSignal) => loadPairs(marketOrigin, signal)
+/** 没有推送时列表读取报价的间隔。 */
+const watchPairs = (listener: () => void) => market.subscribe(listener, 3000)
+const getNoMarket = () => emptyMarket
 
-// ponytail: 固定间隔轮询；需要更快或按需推送时再换。
-const pairsRefreshMs = 3000
-
-/** 全部交易对的报价：上一次请求结束 3 秒后再取一次，停留期间持续更新。 */
-export function usePairs(isEnabled = true) {
-  const query = useMarketQuery(isEnabled ? loadAll : null)
-  const { result, isLoading, reload } = query
-  const isUnconfigured = result?.status === 'unconfigured'
-  useEffect(() => {
-    if (!isEnabled || isLoading || isUnconfigured) return
-    const timer = setTimeout(reload, pairsRefreshMs)
-    return () => clearTimeout(timer)
-  }, [isEnabled, isLoading, isUnconfigured, reload])
-  return query
+/** 全部交易对的报价，停留期间持续更新；第一次读取完成前为 null。 */
+function usePairs(isEnabled = true) {
+  return useSyncExternalStore(isEnabled ? watchPairs : stayIdle, isEnabled ? market.getState : getNoMarket).result
 }
 
-const activitySeconds = 300
 const activityRefreshMs = 60_000
 const activityTimeoutMs = 3000
 const noPairs: MarketPair[] = []
@@ -66,20 +67,20 @@ let lastActivityAt = 0
 
 /**
  * 首页、交易对页面和弹层的币种列表：报价同 usePairs，按最近 5 分钟的成交笔数、成交额和涨跌幅排序（sortPairs）。
- * 每分钟重新统计一次。读取失败的交易对沿用上次的统计。第一次统计完成前 isWaiting 为 true，最多等 3 秒。
- * ponytail: 列表接口没有成交笔数和成交量，每次为每个交易对读一次秒级 K 线（共约 26 KB）；接口在列表里提供后改用它。
+ * 每分钟重新统计一次，推送可用时不需要请求（loadActivity）。读取失败的交易对沿用上次的统计。
+ * 第一次统计完成前 isWaiting 为 true，最多等 3 秒。
+ * ponytail: 列表接口没有成交笔数和成交量，没有推送时每次为每个交易对读一次秒级 K 线（共约 26 KB）；接口在列表里提供后改用它。
  */
 export function useRankedPairs() {
-  const { result } = usePairs()
+  const result = usePairs()
   const isReady = result?.status === 'ready'
   const pairs = isReady ? result.data : noPairs
   const [activity, setActivity] = useState(lastActivity)
 
   const refresh = useEffectEvent(async (signal: AbortSignal) => {
-    const to = getServiceTime(pairs)
     const next = new Map(lastActivity)
     await Promise.all(pairs.map(async ({ code }) => {
-      const answer = await loadActivity(marketOrigin, code, { from: to - activitySeconds + 1, to }, anySignal(signal, AbortSignal.timeout(activityTimeoutMs)))
+      const answer = await market.loadActivity(code, anySignal(signal, AbortSignal.timeout(activityTimeoutMs)))
       if (answer.status === 'ready') next.set(code, answer.data)
     }))
     if (signal.aborted) return
@@ -138,26 +139,24 @@ export function useSampleTarget(code: string | undefined, roundStart: number) {
   return close ? getSampleTarget(close, roundStart % 600 === 0) : null
 }
 
-const stayIdle = () => () => {}
 const getEmptyRound = () => emptyRound
 
-/** 本轮走势的行情：未指定交易对时取列表第一个，停留期间每秒更新；离开页面或更换交易对后停止。 */
+/** 本轮走势的行情：未指定交易对时取列表第一个，停留期间持续更新；离开页面或更换交易对后停止。 */
 export function useRoundMarket(chosen: { code: string; base: string; quote: string } | undefined, isEnabled: boolean) {
   const pairs = usePairs(isEnabled && !chosen)
-  const selected = chosen ?? (pairs.result?.status === 'ready' ? pairs.result.data[0] : undefined)
+  const selected = chosen ?? (pairs?.status === 'ready' ? pairs.data[0] : undefined)
   const code = selected?.code
   // 图表类型留在页面里，更换交易对时保持；具体范围由行情流按这个币种的成交疏密选择。
   const [ranges, setRanges] = useState(chartRanges)
   const feed = useMemo(() => (isEnabled && code && marketOrigin ? makeRoundFeed(
-    (signal) => loadQuote(marketOrigin, code, signal),
-    (window, signal) => loadCandles(marketOrigin, code, window, signal),
+    market, code, (window, signal) => loadCandles(marketOrigin, code, window, signal),
   ) : null), [isEnabled, code])
   const state = useSyncExternalStore(feed?.subscribe ?? stayIdle, feed?.getState ?? getEmptyRound)
   useEffect(() => feed?.setRanges(ranges), [feed, ranges])
   return {
     selected, data: state.pair, candles: state.candles, now: state.now, range: state.range, shown: state.shown, status: state.status,
     /** 第一次读取还没有结果；没有接口配置时不会有结果，不算加载。 */
-    isLoading: isEnabled && !!marketOrigin && (code ? state.status === 'loading' && !state.candles.length : !pairs.result),
+    isLoading: isEnabled && !!marketOrigin && (code ? state.status === 'loading' && !state.candles.length : !pairs),
     ranges, setRanges, setRange: (range: ChartRange) => feed?.setRange(range),
   }
 }

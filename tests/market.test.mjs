@@ -3,11 +3,12 @@ import { afterEach, mock, test } from 'node:test'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
 import {
   candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getDefaultRange, getLineCandles, getRangeStart,
-  getTrend, getWalletWorth, groupCandles, holdPrices, sortPairs,
+  getTrend, getWalletWorth, groupCandles, holdPrices, sortPairs, sumTrades,
 } from '../src/market.ts'
 import { translate } from '../src/language.ts'
+import { makeMarketStore } from '../src/marketStore.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
-import { loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
+import { getServiceTime, loadCandles, loadPair, loadPairs, loadTrades } from '../src/api/marketApi.ts'
 import { loadWalletBalances } from '../src/api/walletApi.ts'
 
 // Synthetic values only. Field names match the schemas published at /v3/api-docs on 2026-12-24.
@@ -109,12 +110,9 @@ test('candles must belong to the pair, stay in the window and ascend', async () 
 
 test('the service clock is the newest candle of any pair, so a quiet pair still moves on', async () => {
   respond([{ ...pair, latestCandleAt: 400 }, { ...pair, code: 'BBB-USDT', latestCandleAt: 1000 }, { ...pair, code: 'CCC-USDT', latestCandleAt: 0 }])
-  const { data } = await loadQuote(origin, pair.code, signal)
-  assert.deepEqual([data.pair.code, data.pair.updatedAt, data.now], [pair.code, 400, 1000])
-  assert.equal(requests[0].url, origin + '/api/market/pairs')
-  assert.equal((await loadQuote(origin, 'ZZZ-USDT', signal)).status, 'notFound')
-  respond(null, { status: 500 })
-  assert.equal((await loadQuote(origin, pair.code, signal)).status, 'error')
+  const { data } = await loadPairs(origin, signal)
+  assert.deepEqual([data[0].updatedAt, data[2].updatedAt, getServiceTime(data)], [400, null, 1000])
+  assert.equal(getServiceTime([]), 0)
   // More candles than asked for are not trusted.
   respond({ code: pair.code, candles: [candle(941), candle(942)] })
   assert.equal((await loadCandles(origin, pair.code, { ...window, limit: 1 }, signal)).status, 'error')
@@ -214,20 +212,25 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
 
 /**
  * Service with one close per second from `start`, except seconds without trades (`quiet`). The cursor is the service clock.
- * Like the real endpoint, a window returns its newest `limit` candles.
+ * Like the real endpoint, a window returns its newest `limit` candles. There is no stream, so the real store polls.
  */
 function makeService({ start, cursor, quiet = () => false }) {
   const closes = new Map()
   const service = { cursor, closes, polls: [], windows: [], hold: null, reported: null, isBroken: false }
   const fill = () => { for (let time = start; time <= service.cursor; time++) if (!quiet(time) && !closes.has(time)) closes.set(time, String(time)) }
-  const feed = makeRoundFeed(
-    async () => {
+  const market = makeMarketStore({
+    async loadPairs() {
       fill()
       service.polls.push(Date.now())
       if (service.isDown) return { status: 'error' }
       const updatedAt = service.reported ?? Math.max(...closes.keys())
-      return { status: 'ready', data: { pair: { code: 'AAA-USDT', price: closes.get(updatedAt), updatedAt }, now: service.reported ?? service.cursor } }
+      // Another pair that trades every second moves the service clock.
+      return { status: 'ready', data: [{ code: 'AAA-USDT', price: closes.get(updatedAt), updatedAt }, { code: 'BBB-USDT', updatedAt: service.reported ?? service.cursor }] }
     },
+    loadTrades: assert.fail,
+    openStream: () => null,
+  })
+  const feed = makeRoundFeed(market, 'AAA-USDT',
     async ({ from, to, limit = 3600 }, signal) => {
       service.windows.push([from, to])
       if (to < service.cursor - 60) await service.hold
@@ -338,7 +341,8 @@ test('a first request that fails or finds no quote ends the loading state, and a
   await nextSecond()
   assert.deepEqual([service.feed.getState().status, service.feed.getState().shown], ['ready', lineRange(60)])
 
-  const empty = makeRoundFeed(async () => ({ status: 'ready', data: { pair: { code: 'AAA-USDT', price: null, updatedAt: null }, now: 0 } }), assert.fail)
+  const quiet = makeMarketStore({ loadPairs: async () => ({ status: 'ready', data: [{ code: 'AAA-USDT', price: null, updatedAt: null }] }), loadTrades: assert.fail, openStream: () => null })
+  const empty = makeRoundFeed(quiet, 'AAA-USDT', assert.fail)
   empty.subscribe(() => {})
   await settle()
   assert.deepEqual([empty.getState().status, empty.getState().candles, empty.getState().shown], ['ready', [], null])
@@ -417,16 +421,18 @@ test('both chart types show the history that exists', async () => {
   assert.equal(service.windows.length, requests, 'history that is already loaded needs no request')
 })
 
-test('activity adds up the trades of a window and refuses anything malformed', async () => {
-  const second = (tradeCount, volume, close) => ({ ...candle(941), tradeCount, volume, close })
-  respond({ code: pair.code, candles: [second(3, '0.5', '100.00'), second(2, '1.25', '102.00')] })
-  assert.deepEqual(await loadActivity(origin, pair.code, window, signal), { status: 'ready', data: { trades: 5, turnover: 177.5 } })
+test('trades of a window add up and anything malformed is refused', async () => {
+  const second = (tradeCount, volume, close, time = 941) => ({ ...candle(time), tradeCount, volume, close })
+  respond({ code: pair.code, candles: [second(3, '0.5', '100.00'), second(2, '1.25', '102.00', 942)] })
+  const { data } = await loadTrades(origin, pair.code, window, signal)
+  assert.deepEqual(data, [{ time: 941, trades: 3, turnover: 50 }, { time: 942, trades: 2, turnover: 127.5 }])
+  assert.deepEqual([sumTrades(data, 941), sumTrades(data, 942)], [{ trades: 5, turnover: 177.5 }, { trades: 2, turnover: 127.5 }])
   assert.equal(requests[0].url, origin + '/api/market/pairs/AAA-USDT/candles?limit=60&from=941&to=1000')
   respond({ code: pair.code, candles: [] })
-  assert.deepEqual((await loadActivity(origin, pair.code, window, signal)).data, { trades: 0, turnover: 0 })
+  assert.deepEqual((await loadTrades(origin, pair.code, window, signal)).data, [])
   for (const item of [candle(941), second(-1, '1', '1'), second(1.5, '1', '1'), second('3', '1', '1'), second(1, '-1', '1'), second(1, null, '1'), null]) {
     respond({ code: pair.code, candles: [item] })
-    assert.equal((await loadActivity(origin, pair.code, window, signal)).status, 'error', JSON.stringify(item))
+    assert.equal((await loadTrades(origin, pair.code, window, signal)).status, 'error', JSON.stringify(item))
   }
 })
 
