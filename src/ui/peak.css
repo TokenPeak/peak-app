@@ -222,14 +222,14 @@
 /* 换行时书名号不和名称分开。 */
 .login-terms span { white-space: nowrap; }
 
-.login-terms button {
+:is(.login-terms, .currency-source) button {
   position: relative;
   color: var(--brand);
   text-decoration: underline;
 }
 
 /* 文字行高 18px，点按区域补足 44px。 */
-.login-terms button::after {
+:is(.login-terms, .currency-source) button::after {
   content: '';
   position: absolute;
   inset: -13px 0;
@@ -621,7 +621,7 @@
 .icon-button:focus-visible,
 .address-chip:focus-visible,
 .login-actions button:focus-visible,
-.login-terms button:focus-visible,
+:is(.login-terms, .currency-source) button:focus-visible,
 .login-email:has(input:focus-visible),
 .code-resend button:focus-visible,
 .copy-address:focus-visible,
@@ -996,9 +996,12 @@
   background: linear-gradient(180deg, var(--summit-from), var(--summit-to));
   color: var(--white);
   text-align: center;
+  container-type: inline-size;
 }
 
 .summit-price {
+  /* 左右各留 16px，小数部分约 60px。 */
+  --fit: 100cqi - 92px;
   position: absolute;
   top: 21.5px;
   left: 0;
@@ -1098,6 +1101,9 @@
 }
 
 .quote {
+  /* 名称至少留 56px，价格再长也不超过其余宽度。 */
+  --fit: 100cqi - 56px;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -1125,7 +1131,18 @@
 }
 
 .quote small { font: 400 14px/20px var(--inter); }
-.quote > span:first-child { flex: 1; }
+/* 价格很长时名称省略，不与价格重叠。 */
+.quote > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.quote > span:first-child b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 全称不参与左栏宽度，只占交易对名称和价格之间的空间；放不下时单行截断，不撑高 64 的行。 */
 .quote > span:first-child small {
   color: var(--secondary);
@@ -1453,9 +1470,11 @@
   align-items: flex-end;
   justify-content: space-between;
   column-gap: 8px;
+  container-type: inline-size;
 }
 
 .price-now {
+  --fit: 100cqi;
   font: 700 36px/44px var(--manrope);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
@@ -2039,6 +2058,8 @@ button.ranges-k::after {
 }
 
 .summary p {
+  --fit: 100cqi;
+  container-type: inline-size;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -2363,6 +2384,17 @@ button.ranges-k::after {
 }
 
 .sheet-main p { margin: 0; }
+
+/* 货币选择：汇率来源在搜索框下，列表按法币和其他货币分两组。符号可能是任何文字，单独隔开，不打乱代码的位置。 */
+.currency-source {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.currency-group .row-main { line-height: 22px; }
 
 /* 语言选择：每行一面国旗和这种语言自己的名称。国旗是系统的表情符号，宽度固定，名称对齐。 */
 .language-list { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
@@ -3088,6 +3120,10 @@ button.ranges-k::after {
 
 .token-skeleton.pair { width: 56px; }
 .summit .skeleton { opacity: 0.35; }
+
+/* 价格文字：默认与所在位置同样大小，数字太长（如印尼盾）时缩小到放得下。--fit 是可用宽度，--chars 是字符数，每个约 0.6em 宽。
+   不支持容器单位的旧版 WebView 保持原大小。 */
+.fit { font-size: min(1em, (var(--fit, 1000px)) / (0.6 * var(--chars))); }
 
 /* 数值滚动（Ticker）：每个字符一格，只有变了的字符滚入，越过原位一点再弹回；格子只裁切，不改变文字基线。 */
 .ticker { white-space: nowrap; }

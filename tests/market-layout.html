@@ -14,6 +14,7 @@
   import { createRoot } from 'react-dom/client'
   import { TonConnectUIContext } from '@tonconnect/ui-react'
   import App from '../src/App.tsx'
+  import { setCurrency } from '../src/currency.ts'
   import { languages, setLanguage, useLanguage } from '../src/language.ts'
   import { NavProvider } from '../src/NavProvider.tsx'
   import { targetNetwork, toChain } from '../src/network.ts'
@@ -36,8 +37,16 @@
     makePair('BTC', '1234567.89', '-12345.67', '-1.2751'), makePair('ETH', '1548.90', '0.40', '0.0258'),
     makePair('GRAM', '0.0000123456', '0.00', '0.00'), makePair('XRP', null, null, null),
   ]
+  // Synthetic CoinGecko rates per BTC: the longest prices (IDR, VEF), a letter unit with many decimals (BTC) and a right-to-left unit (LBP).
+  const rate = (name, unit, value, type = 'fiat') => ({ name, unit, value, type })
+  const rates = {
+    btc: rate('Bitcoin', 'BTC', 1, 'crypto'), usd: rate('US Dollar', '$', 50_000), idr: rate('Indonesian Rupiah', 'Rp', 921_000_000),
+    vef: rate('Venezuelan bolívar fuerte', 'Bs.F', 4_728_500_000_000), lbp: rate('Lebanese Pound', 'ل.ل', 4_478_000_000),
+  }
+  const longCurrencies = ['idr', 'vef', 'btc', 'lbp']
   window.fetch = async (request) => {
     const url = new URL(request.url)
+    if (url.pathname.endsWith('/exchange_rates')) return new Response(JSON.stringify({ rates }))
     if (marketMode === 'loading') return new Promise(() => {})
     if (marketMode === 'error') return new Response('{}', { status: 500 })
     // TON Center: a large GRAM balance, so the asset card shows a long total. No USD₮.
@@ -140,6 +149,15 @@
           if (chip.getBoundingClientRect().right > find('.top-actions').getBoundingClientRect().left || text.offsetHeight > 20) failures.push(label + ' wallet chip')
           if (!chip.querySelector('.network-tag').offsetWidth) failures.push(label + ' wallet network')
         }
+        for (const quote of doc.querySelectorAll('.market-row .quote')) {
+          // A long price shortens the name with an ellipsis; at least "BTC" stays, and the price never covers it.
+          const name = quote.querySelector('b').getBoundingClientRect()
+          if (name.width < 40 || name.right > quote.querySelector('.end').getBoundingClientRect().left) failures.push(label + ' price covers ' + quote.querySelector('b').textContent)
+        }
+        for (const price of doc.querySelectorAll('.fit')) {
+          const { fontSize } = frame.contentWindow.getComputedStyle(price)
+          if (parseFloat(fontSize) < 11) failures.push(label + ' tiny price ' + fontSize + ' ' + price.firstChild.textContent)
+        }
         if (find('.dock')) checkBox('.dock')
         if (tabNames.includes(name) || name === 'settings') checkBox('.tabs', 20)
         if (find('.phone-body > .card')) checkBox('.phone-body > .card', 16)
@@ -196,7 +214,7 @@
           const content = frame.contentWindow.getComputedStyle(find('.sheet-main'))
           if (content.paddingLeft !== '20px' || content.paddingRight !== '20px') failures.push(label + ' sheet padding')
         }
-        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row, .summit-price, .primary, .tab, .chip, .row, .detail, .sheet-rows div:not(.confirm-address), .my-order-head, .order-main, .login-email, .code-resend')) {
+        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row, .summit-price, .price-now, .summary p, .primary, .tab, .chip, .row, .detail, .sheet-rows div:not(.confirm-address), .my-order-head, .order-main, .login-email, .code-resend')) {
           if (item.scrollWidth > item.clientWidth + 1) failures.push(label + ' overflow ' + (item.className || item.tagName))
         }
         count++
@@ -280,6 +298,25 @@
       }
     }
     marketMode = 'ready'
+    for (const code of longCurrencies) {
+      const { name, unit, value, type } = rates[code]
+      flushSync(() => setCurrency({ code, name, unit, isFiat: type === 'fiat', rate: value / rates.usd.value }))
+      for (const route of ['market', 'pairs', 'round/open', 'round/locked', 'settings']) {
+        render(route)
+        if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
+        if (route === 'market') for (let i = 0; i < 500 && !find('.summit-price .ticker'); i++) await nextTask()
+        const dollars = [...doc.querySelectorAll('#root :not(.skeleton)')].filter(el => !el.children.length && el.textContent.includes('$'))
+        if (dollars.length) failures.push(route + ' shows $ in ' + code + ': ' + dollars.map(el => el.className + ' ' + el.textContent))
+        checkLayout(route + '/' + code)
+      }
+    }
+    // The list itself: every currency, the search and the check on the current one.
+    click('.row:nth-of-type(2)')
+    for (let i = 0; i < 100 && !find('.currency-group'); i++) await nextTask()
+    if (doc.querySelectorAll('.currency-group .row').length !== Object.keys(rates).length) failures.push('Currency list is incomplete')
+    if (!find('.currency-group .row[aria-current]')?.textContent.includes('LBP')) failures.push('Currency list does not mark the current one')
+    checkLayout('currencies')
+    flushSync(() => setCurrency({ code: 'usd', name: 'US Dollar', unit: '$', isFiat: true, rate: 1 }))
     const guestSession = makeMemberSession(null)
     // The screens below run without the app, so this component follows the language for them.
     const Localized = ({ make }) => {

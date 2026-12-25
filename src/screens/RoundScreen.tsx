@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Loading, Pair, Phone, RoundButton, Sheet, SidePill, Skeleton } from '../ui/chrome.tsx'
@@ -8,7 +9,7 @@ import type { Side } from '../ui/chrome.tsx'
 import { formatCents, isAmountDraft, toCents } from '../amount.ts'
 import { candlePeriods, chartRanges, formatDelta, formatPercent, formatUsd, getChangeAt, getTrend, trendTone } from '../market.ts'
 import type { ChartRange } from '../market.ts'
-import { Change, Ticker } from '../ui/market.tsx'
+import { Change, FitText, Ticker } from '../ui/market.tsx'
 import { PairPicker } from '../ui/PairPicker.tsx'
 import type { TextKey } from '../language.ts'
 import { getLinks } from '../links.ts'
@@ -60,11 +61,11 @@ type Round = Pools & { price: string; change: string; delta: string }
 // 可下单阶段的价格和走势来自行情接口，目标价按上一轮的最后价格模拟（useSampleTarget）；
 // 本轮涨跌、资金池、订单、费用、余额和收款地址没有数据来源，在原位置显示未知或 --。
 // 封盘与结算阶段是 SOL 示例订单的演示，目标价与订单详情一致。
-const sampleTarget = '$100.00'
+const sampleTarget = '100.00'
 const sampleClosed: Round = {
-  price: '$103.00',
+  price: '103.00',
   change: '+3.00%',
-  delta: '+3.00',
+  delta: '3.00',
   pool: '600.00 USDT',
   up: ['500.00', 83],
   down: ['100.00', 17],
@@ -73,14 +74,17 @@ const sampleClosedDown: Round = { ...sampleClosed, up: ['400.00', 67], down: ['2
 
 const sideLabel: Record<Side, TextKey> = { up: 'common.up', down: 'common.down' }
 
-const yLabels = ['$107.00', '$105.00', '$103.00', '$101.00', '$99.00']
+const yPrices = ['107.00', '105.00', '103.00', '101.00', '99.00']
 const xLabels = ['12:00', '12:01', '12:02', '12:03', '12:04', '12:05']
 
 /** 封盘与结算阶段的示例走势图；可下单阶段见 RoundChart。 */
 function Chart({ phase }: { phase: RoundPhase }) {
   const ended = phase.startsWith('settling')
+  const yLabels = yPrices.map(formatUsd)
+  // 刻度宽度按字数估计：设计稿的 $107.00 共 7 个字符，约 46px。
+  const labelWidth = { '--label-width': `${Math.max(...yLabels.map((label) => label.length)) * 46 / 7}px` } as CSSProperties
   return (
-    <div className="chart" role="img" aria-label={translate('chart.label')}>
+    <div className="chart" role="img" aria-label={translate('chart.label')} style={labelWidth}>
       {yLabels.map((label) => (
         <span key={label} className="chart-y">
           <i />
@@ -432,7 +436,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   }, [open, settling, down, push])
 
   // 当前价格和涨跌各画两份：原处，和上滑后移入标题栏右侧的一份。
-  const livePrice = isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />
+  const livePrice = isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? <FitText>{formatUsd(point.price)}</FitText> : <Ticker text={formatUsd(data?.price)} />
   const liveChange = isLoading ? <Skeleton>00.00% +$000.00</Skeleton> : (
     // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
     <>
@@ -507,7 +511,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           <p className="price-label">{translate('round.currentPrice')}<span className="sr-only"><Loading>{isLoading ? translate('quote.loading') : ''}</Loading></span></p>
           <p className="price-row">
             <span className="price-now">
-              {open ? livePrice : sealed.price}
+              {open ? livePrice : <FitText>{formatUsd(sealed.price)}</FitText>}
             </span>
             {open && (
               <span className="countdown">
@@ -524,7 +528,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
                   <Icon src={assets.iconArrowUp} size={14} />
                   {sealed.change}
                 </span>
-                <span className="tone-up">{sealed.delta}</span>
+                <span className="tone-up">{formatDelta(sealed.delta)}</span>
               </>
             )}
             {open ? point && <span className="price-ref">{point.time}</span>
@@ -552,7 +556,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
                 </span>
               )}
             </span>
-            <b>{!open ? sampleTarget : isTargetLoading ? <Skeleton>$00,000.00</Skeleton> : <Ticker text={targetText} />}</b>
+            <b>{!open ? <FitText>{formatUsd(sampleTarget)}</FitText> : isTargetLoading ? <Skeleton>$00,000.00</Skeleton> : <Ticker text={targetText} />}</b>
           </p>
           <i />
           <p>

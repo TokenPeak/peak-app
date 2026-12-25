@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { TextKey } from '../language.ts'
 import { formatPercent, formatUsd, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
@@ -12,7 +12,18 @@ import { translate } from '../language.ts'
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
 const trendLabel: Record<Trend, TextKey> = { up: 'quote.up', down: 'quote.down', flat: 'quote.flat', unknown: 'quote.change' }
 
-const toNumber = (text: string) => Number(text.replace(/[^\d.-]/g, ''))
+/** 只取正负号和数字部分：货币符号本身可能带点（如 Fr.、Bs.F）。没有数字时为 NaN。 */
+function toNumber(text: string) {
+  const [digits] = /\d[\d,]*(\.\d+)?/.exec(text) ?? []
+  return digits ? Number((text.startsWith('-') ? '-' : '') + digits.replaceAll(',', '')) : NaN
+}
+
+/** 价格文字按所在位置的宽度缩小（peak.css 的 .fit），一些货币的数字比美元长得多。逗号、小数点和空格算半个字符。 */
+const toFit = (text: string) => ({ '--chars': text.length - text.replace(/[^,.\s]/g, '').length / 2 }) as CSSProperties
+
+export function FitText({ children }: { children: string }) {
+  return <span className="fit" style={toFit(children)}>{children}</span>
+}
 
 /**
  * 数值文字变化时只让变了的字符滚入并轻轻回弹：数值变大从下方、变小从上方，其余字符不动。按从右往左的位置比较，
@@ -27,7 +38,7 @@ export function Ticker({ text }: { text: string }) {
   const direction = toNumber(text) < toNumber(previous) ? 'ticker-down' : 'ticker-up'
   const offset = previous.length - text.length
   return (
-    <span className="ticker">
+    <span className="ticker fit" style={toFit(text)}>
       <span className="sr-only">{text}</span>
       <span className="ticker-digits" aria-hidden="true">
         {[...text].map((char, index) => {

@@ -42,6 +42,7 @@ const { MemberAuthScreen } = await import('../src/screens/MemberAuthScreen.tsx')
 const { MeScreen } = await import('../src/screens/MeScreen.tsx')
 const { makeMemberSession } = await import('../src/memberSession.ts')
 const { getLinks } = await import('../src/links.ts')
+const { setCurrency } = await import('../src/currency.ts')
 const { Toast } = await import('../src/ui/chrome.tsx')
 
 const origin = 'https://app.tokenpeak.online'
@@ -309,6 +310,18 @@ test('profile shows the account of the login method, or a guest prompt without s
   assert.equal(guest.name, '昵称')
   assert.ok(guest.html.includes('连接钱包'))
   assert.doesNotMatch(guest.html, /示例钱包|钱包地址|UQ|EQ/)
+})
+
+test('the currency row shows the currency the prices use', (t) => {
+  t.after(() => setCurrency({ code: 'usd', name: 'US Dollar', unit: '$', isFiat: true, rate: 1 }))
+  const getRow = () => render(MeScreen, { onLogout: async () => 'ok' }, inNavigation).match(/默认货币.*?<\/button>/)[0]
+  assert.match(getRow(), /USD<bdi>\$<\/bdi>/)
+  setCurrency({ code: 'cny', name: 'Chinese Yuan', unit: '¥', isFiat: true, rate: 6.7 })
+  assert.match(getRow(), /CNY<bdi>¥<\/bdi>/)
+  // A symbol that only repeats the code is left out.
+  setCurrency({ code: 'btc', name: 'Bitcoin', unit: 'BTC', isFiat: false, rate: 0.00001 })
+  assert.match(getRow(), /BTC</)
+  assert.doesNotMatch(getRow(), /<bdi>/)
 })
 
 test('help and policy rows open their documents outside the app', (t) => {
