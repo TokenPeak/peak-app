@@ -25,8 +25,8 @@ export function spring({ value, speed }: Motion, target: number, seconds: number
 }
 
 /**
- * 本轮走势上滑时，标题栏右侧像一条随页面上移的竖带：“5 分钟”标签向上移出，当前价格和涨跌（.round-quote）从下方移入；下滑时原路返回。
- * 只有上下移动，速度与页面相同；原处的价格留在页面里，自然滚进标题栏下面。交易对名称不动（项目负责人 2026-12-25 的决定）。
+ * 本轮走势上滑时，标题栏右侧的“5 分钟”标签原地淡出，当前价格和涨跌（.round-quote）随后从下方移入；下滑时原路返回。
+ * 价格只有上下移动，速度与页面相同；原处的价格留在页面里，自然滚进标题栏下面。交易对名称不动（项目负责人 2026-12-25 的决定）。
  * 进度只由滚动位置决定：从标题栏下沿碰到“当前价格”开始，到即将碰到走势图上沿为止，停在中途就停在对应的位置。
  * head 是标题栏，其余元素在同一页面里按类名查找。--range 是这段滚动距离，--collapse 是当前进度，回弹时略微超出 0 到 1，样式据此移动和淡入淡出。
  */
@@ -54,7 +54,7 @@ export function useQuoteFlight(headRef: RefObject<HTMLElement | null>, isEnabled
       const name = find('.round-name')?.getBoundingClientRect()
       head.toggleAttribute('data-tight', !!name && right - quote.offsetWidth < name.right + nameGap)
       const chip = find('.round-side .chip')
-      if (chip) chip.style.visibility = motion.value > 0.5 ? 'hidden' : ''
+      if (chip) chip.style.visibility = motion.value > 0.6 ? 'hidden' : ''
     }
 
     const step = (time: number) => {
