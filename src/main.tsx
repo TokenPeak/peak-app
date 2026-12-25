@@ -6,6 +6,7 @@ import App from './App.tsx'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
 import { getWalletReturn, startTelegram } from './telegram.ts'
 import { currentTheme, tonConnectTheme } from './theme.ts'
+import { watchUpdates } from './update.ts'
 import './index.css'
 
 const appUrl = (import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, '')
@@ -47,6 +48,8 @@ const tonConnectUI = apiConfig
   ? makeMemberWalletUi()
   : new TonConnectUI({ manifestUrl, uiPreferences, restoreConnection: targetNetwork !== null })
 watchWalletNetwork(tonConnectUI)
+// 开发服务器没有 version.json。
+if (import.meta.env.PROD) watchUpdates(tonConnectUI)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -27,6 +27,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 - The market home lists up to 10 coins and the pair list every USDT pair the market service offers, with the coin logos added to the design and each coin's full name. The pair button of the open round opens the same list in a sheet, and up to four recently viewed pairs, remembered in this browser, are one tap away. In the sheet the search field stays in place while the list scrolls. Once a wallet is connected, the market home shows its TON logo, short address and network in place of the wallet icon, as on the profile; narrow screens leave out parts of it but keep the network.
 - Each coin on the market home opens its open round. The 我的资产 (my assets) card shows the connected wallet's GRAM and USD₮ total and 24-hour change, with balances read from TON Center and GRAM valued at the market service's GRAM price. Without a wallet the card shows a button that connects one. On testnet the card is marked 测试网 and its amount is not real value.
 - Version label in the profile footer and `version.json` in each build.
+- A popup on any page when a new version is deployed while the app is open. The user can refresh right away or keep the current version, which is then not asked about again.
 - Page view and performance monitoring through Vercel in production builds, limited to known routes.
 - Links to the app show a card with a title, a description and an image when shared. The image needs `VITE_APP_URL`.
 - The source code is available under the MIT License.

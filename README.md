@@ -165,6 +165,8 @@ Run `npm run check` before handing off code. It calls `npm run build` once. Sour
 
 The profile footer, build log and `dist/version.json` come from the same build inputs. The page uses its embedded label, so switching back to a previous artifact also restores its label. The public JSON contains the version, channel and source commit SHA (null locally). It never contains deployment IDs. The release ledger does, and a ledger branch in this public repository is public too.
 
+An open page finds a new deployment by itself ([update.ts](src/update.ts), production builds only). Every minute, and when the user comes back to it, a visible page reads `version.json` from its own origin and compares the version with the one built into it. If they differ, also after a rollback, a native popup offers “立即更新” (update now), which reloads the page, and “暂不更新” (not now), which keeps the current version and stays quiet until another version is deployed. In an ordinary browser it is the browser's own dialog with its own button labels. The question waits while a sheet, the wallet list or a running action is open. A failed request asks nothing. A reload keeps the member login; with the member service the wallet has to be connected again, as after any reload. A new deployment of the same version, for example after changing only environment variables, is not noticed.
+
 Production versions live in [CHANGELOG.md](CHANGELOG.md): the newest `## x.y.z - YYYY-MM-DD` section is the release on `main`. [release.config.json](release.config.json) keeps the local example (`localVersion`) and the first release (`initialVersion`, `1.0.2`). [scripts/site-version.mjs](scripts/site-version.mjs) reads both. It reads no ledger, deployment ID or API credential, and it fails any build that receives `PEAK_RELEASE_RECORD`, `PEAK_LEDGER_TOKEN`, `PEAK_VERCEL_TOKEN` or `PEAK_LEDGER_READ_TOKEN`.
 
 To release, fetch `origin` and run `node scripts/release-prepare.mjs` on `dev`. It reads `main`'s newest version from `origin/main`, moves the `Unreleased` entries under the version they raise ([semantic versioning](CONTRIBUTING.md#semantic-versioning)) and edits only `CHANGELOG.md`. Run it again if `dev` gains entries before the merge: it folds them into the version still waiting for `main`. Commit that on `dev` and open the `dev` to `main` pull request: it is the release pull request. No bot, extra branch or write credential is involved. On a pull request into `main` that publishes files or changes `CHANGELOG.md`, `npm run check:docs` requires exactly one new version above `main`'s newest, raised by its entries, an empty `Unreleased` and unchanged older sections. Internal-only changes stay on `dev` until a release.
@@ -281,6 +283,7 @@ src/
   memberSession.ts    Saved member session, validation, cancellation and expiry
   tonProof.ts         TON Connect response validation
   walletPrompt.ts     Connects a wallet on the current page, after a native popup before orders and wallet features
+  update.ts           Finds a newly deployed version and offers to refresh the page
   index.css           Design tokens and global reset
   screens/            One file per page
   ui/                 Shared shell and controls, icons, component styles

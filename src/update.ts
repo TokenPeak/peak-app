@@ -1,0 +1,42 @@
+import type { TonConnectUI } from '@tonconnect/ui-react'
+import { fetchJson, hasText, isObject } from './api/http.ts'
+import { confirmNative } from './telegram.ts'
+
+// 构建时写入的版本，与同一次构建的 version.json 相同；本站部署新版本后两者不同。
+declare const peakVersion: string
+
+const checkMs = 60_000
+
+/**
+ * 页面开着时发现新部署的版本，用原生弹窗问用户是否刷新。每分钟和回到页面时各检查一次，只在页面可见时请求。
+ * 选择暂不更新后，同一版本不再提示；之后又有新版本时再问。有弹层、钱包列表或进行中的操作时先不打断，下次检查再问。
+ */
+export function watchUpdates(ui: Pick<TonConnectUI, 'modalState'>, current = peakVersion) {
+  let declined = ''
+  let isChecking = false
+
+  const isInterruptible = () => document.visibilityState === 'visible' && ui.modalState.status !== 'opened'
+    && !document.querySelector('dialog[open], button[aria-busy="true"]')
+
+  const check = async () => {
+    if (isChecking || !isInterruptible()) return
+    isChecking = true
+    const body = await fetchJson(`${window.location.origin}/version.json`, AbortSignal.timeout(10_000))
+    const latest = isObject(body) && hasText(body.version) ? body.version : current
+    if (latest !== current && latest !== declined && isInterruptible()) {
+      const answer = await confirmNative({
+        title: '发现新版本',
+        message: 'Peak 已更新。立即更新会刷新页面；也可以暂不更新，继续使用当前版本。',
+        action: '立即更新',
+        cancel: '暂不更新',
+      })
+      if (answer) window.location.reload()
+      // null 表示弹窗没能显示，下次再问。
+      if (answer === false) declined = latest
+    }
+    isChecking = false
+  }
+
+  setInterval(check, checkMs)
+  document.addEventListener('visibilitychange', check)
+}
