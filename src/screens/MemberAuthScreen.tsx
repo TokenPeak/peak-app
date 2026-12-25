@@ -13,6 +13,7 @@ import { Loading, Sheet } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { LoginFrame } from './LoginScreen.tsx'
 import { cancelWalletWait } from '../walletPrompt.ts'
+import { dropWallet } from '../walletStorage.ts'
 
 type LoginStatus = Exclude<MemberState['status'], 'ready'>
 type Step = 'idle' | 'sending' | 'email' | 'telegram' | 'preparing' | 'connecting' | 'verifying'
@@ -323,7 +324,8 @@ export function MemberAuthScreen({ status, session, config }: {
     }
     challengeRef.current = result.challenge
     try {
-      if (ui.connector.wallet) await ui.disconnect()
+      // 恢复中的旧连接没有这次登录的签名，也要在打开列表前放弃。
+      await dropWallet(ui)
       ui.setConnectRequestParameters({ state: 'ready', value: { tonProof: result.challenge.payload } })
       stepRef.current = 'connecting'
       setStep('connecting')

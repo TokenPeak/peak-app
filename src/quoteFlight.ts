@@ -8,6 +8,8 @@ const damping = 20
 const frequency = 23
 /** 标题栏离走势图上沿还有这么多像素时到位。 */
 const endGap = 8
+/** 价格与交易对名称至少隔开这么多像素。 */
+const nameGap = 4
 
 /** 欠阻尼弹簧的精确解：越过目标一点再弹回，目标中途改变也不会顿挫，结果与帧率无关。 */
 export function spring({ value, speed }: Motion, target: number, seconds: number): Motion {
@@ -22,15 +24,11 @@ export function spring({ value, speed }: Motion, target: number, seconds: number
   }
 }
 
-/** 0 到 1 之间按 curve 走，之外直线延伸，保留回弹。 */
-function bend(progress: number, curve: (progress: number) => number) {
-  return progress > 0 && progress < 1 ? curve(progress) : progress
-}
-
 /**
- * 本轮走势上滑时，当前价格和涨跌从原位飞到固定标题栏的右侧（.round-quote），下滑时飞回。head 是标题栏，其余元素在同一页面里按类名查找。
- * 进度只由滚动位置决定：从标题栏下沿碰到“当前价格”开始，到即将碰到走势图上沿为止，停在中途就停在对应的位置（项目负责人 2026-12-25 的决定）；--collapse 为当前进度，标题栏的标签和两处倒计时据此淡入淡出。
- * 飞行的是标题栏里的一份副本：停稳后不依赖脚本跟随滚动，不会抖动。离开原位期间（data-quote-away）原处的文字透明，读屏仍读原处。
+ * 本轮走势上滑时，标题栏右侧像一条随页面上移的竖带：“5 分钟”标签向上移出，当前价格和涨跌（.round-quote）从下方移入；下滑时原路返回。
+ * 只有上下移动，速度与页面相同；原处的价格留在页面里，自然滚进标题栏下面。交易对名称不动（项目负责人 2026-12-25 的决定）。
+ * 进度只由滚动位置决定：从标题栏下沿碰到“当前价格”开始，到即将碰到走势图上沿为止，停在中途就停在对应的位置。
+ * head 是标题栏，其余元素在同一页面里按类名查找。--range 是这段滚动距离，--collapse 是当前进度，回弹时略微超出 0 到 1，样式据此移动和淡入淡出。
  */
 export function useQuoteFlight(headRef: RefObject<HTMLElement | null>, isEnabled: boolean) {
   useEffect(() => {
@@ -44,39 +42,19 @@ export function useQuoteFlight(headRef: RefObject<HTMLElement | null>, isEnabled
     let frame = 0
     let previousTime = 0
 
-    const getEdge = () => head.getBoundingClientRect().bottom
     const getTop = (selector: string) => find(selector)?.getBoundingClientRect().top ?? 0
-    const getProgress = () => {
-      const start = getTop('.price-label')
-      const end = getTop('.chart-area') - endGap
-      return end > start ? Math.min(Math.max((getEdge() - start) / (end - start), 0), 1) : 0
-    }
-
-    /** 按右边缘先横移、后上升，从交易对名称的下方、走势图的上方绕过去。原处滚进标题栏下面以后，起点停在标题栏下沿。 */
-    const fly = (row: HTMLElement | null, origin: HTMLElement | null, isScaled: boolean) => {
-      if (!row) return
-      const progress = motion.value
-      row.style.transform = ''
-      if (!origin || progress === 1) return
-      const from = origin.getBoundingClientRect()
-      const to = row.getBoundingClientRect()
-      const hidden = Math.max(getEdge() - getTop('.price-label'), 0)
-      const x = (from.left + (isScaled ? from.width : to.width) - to.right) * (1 - bend(progress, (value) => 1 - (1 - value) ** 3))
-      const y = (from.top + hidden + from.height / 2 - to.top - to.height / 2) * (1 - bend(progress, (value) => value ** 1.25))
-      const scale = isScaled && to.width > 0 ? 1 + (from.width / to.width - 1) * (1 - progress) : 1
-      row.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
-    }
+    const getRange = () => Math.max(getTop('.chart-area') - endGap - getTop('.price-label'), 1)
+    const getEdge = () => head.getBoundingClientRect().bottom
 
     const draw = () => {
-      const progress = motion.value
-      page.toggleAttribute('data-quote-away', progress !== 0)
-      for (const element of [head, find('.countdown'), find('.summary-countdown')]) element?.style.setProperty('--collapse', String(progress))
-      // 交易对名称让出副本实际占用的宽度。
-      head.style.setProperty('--quote-width', `${quote.offsetWidth}px`)
+      for (const element of [head, find('.summary-countdown')]) element?.style.setProperty('--collapse', String(motion.value))
+      head.style.setProperty('--range', `${getRange()}px`)
+      // 屏幕太窄、价格会压住交易对名称时，价格移入的同时隐去名称；左边的图标仍可打开列表。
+      const { right } = find('.round-side')?.getBoundingClientRect() ?? { right: 0 }
+      const name = find('.round-name')?.getBoundingClientRect()
+      head.toggleAttribute('data-tight', !!name && right - quote.offsetWidth < name.right + nameGap)
       const chip = find('.round-side .chip')
-      if (chip) chip.style.visibility = progress > 0.5 ? 'hidden' : ''
-      fly(quote.querySelector('b'), find('.price-now'), true)
-      fly(quote.querySelector('small'), find('.price-change'), false)
+      if (chip) chip.style.visibility = motion.value > 0.5 ? 'hidden' : ''
     }
 
     const step = (time: number) => {
@@ -91,9 +69,9 @@ export function useQuoteFlight(headRef: RefObject<HTMLElement | null>, isEnabled
     }
 
     const follow = () => {
-      target = getProgress()
+      target = Math.min(Math.max((getEdge() - getTop('.price-label')) / getRange(), 0), 1)
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        // 不飞行：原处的价格一被标题栏盖住就直接换到标题栏里。
+        // 不移动：原处的价格一被标题栏盖住就直接换到标题栏里。
         motion = { value: getTop('.price-now') < getEdge() ? 1 : 0, speed: 0 }
         draw()
       } else if (!frame && motion.value !== target) {
@@ -103,9 +81,11 @@ export function useQuoteFlight(headRef: RefObject<HTMLElement | null>, isEnabled
     }
 
     const { ownerDocument } = head
+    // 数字变长或屏幕变宽时重新判断名称放不放得下。
     const observer = new ResizeObserver(draw)
     ownerDocument.addEventListener('scroll', follow, { passive: true })
     observer.observe(quote)
+    observer.observe(head)
     follow()
     return () => {
       ownerDocument.removeEventListener('scroll', follow)

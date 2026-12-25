@@ -4,7 +4,7 @@ import { watchUpdates } from '../src/update.ts'
 
 // The prompt for a newly deployed version, with synthetic responses and a synthetic Telegram popup.
 const originalFetch = globalThis.fetch
-let deployed, requests, popups, reloads, ui, page
+let deployed, requests, popups, opened, ui, page
 after(() => {
   mock.timers.reset()
   globalThis.fetch = originalFetch
@@ -17,7 +17,7 @@ beforeEach(() => {
   deployed = { version: '1.0.2' }
   requests = []
   popups = []
-  reloads = 0
+  opened = []
   ui = { modalState: { status: 'closed' } }
   page = { visibilityState: 'visible', busy: null }
   globalThis.fetch = async (request) => {
@@ -30,7 +30,10 @@ beforeEach(() => {
     addEventListener: (type, listener) => { page[type] = listener },
   }
   globalThis.window = {
-    location: { origin: 'https://app.example.invalid', reload: () => { reloads += 1 } },
+    location: {
+      origin: 'https://app.example.invalid', href: 'https://app.example.invalid/?ref=1&v=old#/round/open',
+      replace: (url) => { opened.push(new URL(url)) },
+    },
     Telegram: { WebApp: {
       platform: 'ios',
       isVersionAtLeast: () => true,
@@ -51,7 +54,7 @@ const deploy = async (version) => {
   await wait(20_000)
 }
 
-test('a new version asks once and reloads only after the update button', async () => {
+test('a new version asks once and opens the same page again only after the update button', async () => {
   watchUpdates(ui, '1.0.2')
   await nextCheck()
   assert.equal(requests[0].url, 'https://app.example.invalid/version.json')
@@ -64,10 +67,14 @@ test('a new version asks once and reloads only after the update button', async (
   const { title, message, buttons, press } = popups[0]
   assert.deepEqual(buttons, [{ id: 'confirm', text: '立即更新' }, { text: '暂不更新' }])
   assert.ok(title.length <= 64 && message.length <= 256, 'the limits of Telegram popups')
-  assert.equal(reloads, 0)
+  assert.equal(opened.length, 0)
   press('confirm')
   await settle()
-  assert.equal(reloads, 1)
+  assert.equal(opened.length, 1)
+  const [{ origin, pathname, hash, searchParams }] = opened
+  assert.deepEqual([origin + pathname, hash, searchParams.get('ref')], ['https://app.example.invalid/', '#/round/open', '1'])
+  // The address must differ, or the browser only jumps to the hash and keeps the old version.
+  assert.ok(searchParams.get('v') && searchParams.get('v') !== 'old')
 })
 
 test('a declined version stays quiet until another one is deployed', async () => {
@@ -79,7 +86,7 @@ test('a declined version stays quiet until another one is deployed', async () =>
   assert.equal(popups.length, 1)
   await deploy('1.0.4')
   assert.equal(popups.length, 2)
-  assert.equal(reloads, 0)
+  assert.equal(opened.length, 0)
 })
 
 test('the question waits for a sheet, the wallet list, a running action or another popup', async () => {
@@ -128,7 +135,7 @@ test('an ordinary browser asks with its own confirm', async () => {
   assert.equal(messages.length, 1)
   assert.match(messages[0], /^Peak 已更新。/)
   await deploy('1.0.4')
-  assert.equal(reloads, 1)
+  assert.equal(opened.length, 1)
 })
 
 test('a new version is confirmed 20 seconds later, once the page itself has switched too', async () => {

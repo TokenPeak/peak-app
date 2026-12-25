@@ -7,6 +7,7 @@ import { targetNetwork, watchWalletNetwork } from './network.ts'
 import { getWalletReturn, startTelegram } from './telegram.ts'
 import { currentTheme, tonConnectTheme } from './theme.ts'
 import { watchUpdates } from './update.ts'
+import { walletStorage } from './walletStorage.ts'
 import './index.css'
 
 const appUrl = (import.meta.env.VITE_APP_URL || window.location.origin).replace(/\/$/, '')
@@ -17,9 +18,8 @@ await startTelegram()
 
 const uiPreferences = { theme: tonConnectTheme(currentTheme()), borderRadius: 's' } as const
 
-// 接入会员接口后，钱包会话只留在内存里，不恢复、不上报 SDK 统计。
+// 接入会员接口后不上报 SDK 统计。钱包连接保存在这个浏览器里，刷新后恢复，规则见 walletStorage.ts。
 function makeMemberWalletUi() {
-  const storage = new Map<string, string>()
   const eventDispatcher = {
     async dispatchEvent() {},
     async addEventListener() { return () => {} },
@@ -28,16 +28,12 @@ function makeMemberWalletUi() {
     manifestUrl,
     analytics: { mode: 'off' },
     eventDispatcher,
-    storage: {
-      async setItem(key, value) { storage.set(key, value) },
-      async getItem(key) { return storage.get(key) ?? null },
-      async removeItem(key) { storage.delete(key) },
-    },
+    storage: walletStorage,
   })
   return new TonConnectUI({
     connector,
     eventDispatcher,
-    restoreConnection: false,
+    restoreConnection: targetNetwork !== null,
     actionsConfiguration: { returnStrategy: getWalletReturn() },
     uiPreferences,
   })

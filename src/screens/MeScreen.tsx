@@ -6,12 +6,13 @@ import type { Member } from '../memberSession.ts'
 import { clearRecentPairs } from '../recentPairs.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Loading, Lockup, Phone, RoundButton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
+import { Loading, Lockup, Phone, RoundButton, Skeleton, TabBar, WalletChip, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
 import { getTelegramUser, openLink } from '../telegram.ts'
 import { currentTheme, useSetTheme } from '../theme.ts'
 import { useWalletPrompt } from '../walletPrompt.ts'
+import { dropWallet, useIsWalletRestoring } from '../walletStorage.ts'
 
 declare const peakVersionLabel: string
 
@@ -88,6 +89,7 @@ export function MeScreen({ member, onLogout }: {
   const { push, tab } = useNav()
   const [ui] = useTonConnectUI()
   const network = useWalletNetwork()
+  const isWalletRestoring = useIsWalletRestoring()
   // 在 Telegram 里也可以用邮箱或钱包登录，这时启动数据里的头像和名称不属于当前会员。
   const hasTelegramProfile = !member || member.method === 'telegram'
   const telegramUser = hasTelegramProfile ? getTelegramUser() : null
@@ -106,7 +108,7 @@ export function MeScreen({ member, onLogout }: {
     }
     // 会话由 onLogout 清除，这里清除这位用户留在本机的浏览记录和钱包连接。深色模式是设备偏好，保留。
     clearRecentPairs()
-    if (ui.connected) ui.disconnect().catch(() => {})
+    dropWallet(ui).catch(() => {})
   }
 
   return (
@@ -142,6 +144,8 @@ export function MeScreen({ member, onLogout }: {
               label={`钱包地址 ${network.address}，TON ${networkLabel[network.target]}`}
               onClick={openWallet}
             />
+          ) : isWalletRestoring ? (
+            <span className="address-chip"><Skeleton>UQAA…AAAA</Skeleton><Loading>正在恢复钱包连接…</Loading></span>
           ) : (
             <button type="button" className="address-chip" onClick={openWallet}>
               <Icon src={assets.tokenTon} size={19} />
