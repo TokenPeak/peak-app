@@ -1,23 +1,27 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
-// 资产卡的粒子效果，按项目负责人 2026-12-25 提供的参考视频，用 canvas 画，不加依赖。遮住时文字先碎成保持字形的小点，
-// 从左到右散开，同时一片圆角的粒子云从文字的宽度铺到固定的宽度；显示时倒着播放。粒子云的宽度与金额无关，看不出有几位数。
-// 粒子的寿命和淡入淡出参考 spoilerjs（MIT，Copyright (c) 2025 Shajid Hasan，https://github.com/shajidhasan/spoilerjs）。
+// 资产卡的粒子效果，按项目负责人 2026-12-25 提供的参考视频，用 canvas 画，不加依赖。遮住时文字碎成保持字形的小点，
+// 这些点从左到右依次流动，铺成一片圆角的粒子云；显示时原路流回。粒子云的宽度与金额无关，看不出有几位数。
 
-/** 粒子云里的点。x 和 y 是离中心的距离（像素），drift 为每秒移动的像素，age 和 life 为秒。 */
-type Dot = { x: number; y: number; driftX: number; driftY: number; radius: number; alpha: number; age: number; life: number }
-/** 文字碎成的点。x 和 y 是离中心的距离，move 是散开的距离，delay 是开始散开时的进度。 */
-type Grain = { x: number; y: number; moveX: number; moveY: number; alpha: number; delay: number }
+/** 离画布正中的距离，像素。 */
+type Point = { x: number; y: number }
+/** 粒子云里的点，在 x、y 附近来回飘动并明暗变化。pace 是快慢，phase 让每个点各不相同。 */
+type Dot = Point & { reach: number; pace: number; phase: number; radius: number; alpha: number }
+/** 文字碎成的点。 */
+type Grain = Point & { alpha: number }
+/** 过渡时一个粒子从文字里的点走到粒子云里的点。两边数量不同，多出来的一边没有对应的点，在途中淡入或淡出。 */
+type Trip = { grain: Grain; dot: Dot; hasGrain: boolean; hasDot: boolean; delay: number; strayX: number; strayY: number }
 
-const changeSeconds = 0.55
+const changeSeconds = 0.7
+/** 每个粒子走完全程占整个过渡的比例，两头慢、中间快；其余是先后出发的时间差。 */
+const tripSpan = 0.65
 /** 粒子云每 100 平方像素的点数。 */
 const density = 12
 /** 粒子云边缘外这么多像素里，点逐渐变淡，四周没有直边。 */
 const fringe = 5
 /** 文字碎成的点的间距。 */
 const grainSize = 1.5
-const grainReach = 15
 /** 进度在这之前，文字与碎成的点互相淡入淡出。 */
 const textEnd = 0.08
 /** 没有过渡时约每秒画 30 次，粒子移动很慢，看不出差别，更省电。 */
@@ -26,13 +30,34 @@ const restFrameMs = 30
 const clamp = (value: number, max = 1) => Math.min(Math.max(value, 0), max)
 
 function makeDot(width: number, height: number): Dot {
-  const angle = Math.random() * 2 * Math.PI
-  const speed = 3 + Math.random() * 8
   return {
     x: (Math.random() - 0.5) * (width + 2 * fringe), y: (Math.random() - 0.5) * (height + 2 * fringe),
-    driftX: Math.cos(angle) * speed, driftY: Math.sin(angle) * speed,
-    radius: 0.8 + Math.random() * 0.6, alpha: Math.random() < 0.4 ? 1 : 0.3 + Math.random() * 0.5, age: 0, life: 0.8 + Math.random() * 1.4,
+    reach: 2 + Math.random() * 3, pace: 1 + Math.random() * 1.5, phase: Math.random() * 2 * Math.PI,
+    radius: 0.8 + Math.random() * 0.6, alpha: Math.random() < 0.5 ? 1 : 0.4 + Math.random() * 0.5,
   }
+}
+
+/** 从左到右分成 24 列，每列从上到下排好。两组点按这个顺序配对，相邻的粒子走相近的路，文字像液体一样整片铺开。 */
+function sortByColumn<T extends Point>(points: T[]) {
+  const sorted = [...points].sort((a, b) => a.x - b.x)
+  const size = Math.ceil(sorted.length / 24)
+  return Array.from({ length: 24 }, (_, column) => sorted.slice(column * size, (column + 1) * size).sort((a, b) => a.y - b.y)).flat()
+}
+
+function makeTrips(grains: Grain[], dots: Dot[]): Trip[] {
+  if (!grains.length || !dots.length) return []
+  const [from, to] = [sortByColumn(grains), sortByColumn(dots)]
+  const count = Math.max(from.length, to.length)
+  return Array.from({ length: count }, (_, index) => {
+    const [grainIndex, dotIndex] = [from, to].map(({ length }) => Math.floor(index * length / count))
+    return {
+      grain: from[grainIndex], dot: to[dotIndex],
+      hasGrain: !index || grainIndex !== Math.floor((index - 1) * from.length / count),
+      hasDot: !index || dotIndex !== Math.floor((index - 1) * to.length / count),
+      delay: 0.05 + 0.15 * index / count + 0.15 * Math.random(),
+      strayX: (Math.random() - 0.5) * 12, strayY: (Math.random() - 0.5) * 12,
+    }
+  })
 }
 
 /** 把页面上的文字画到一张很小的图上，一个像素对应一个点，像素的不透明度就是点的明暗。 */
@@ -62,12 +87,8 @@ function makeGrains(canvas: HTMLCanvasElement, text: HTMLElement): Grain[] {
   for (let index = 0; index < image.width * image.height; index += 1) {
     const alpha = data[4 * index + 3] / 255
     if (alpha < 0.2) continue
-    const column = index % image.width
-    const angle = Math.random() * 2 * Math.PI
-    const reach = grainReach * (0.3 + 0.7 * Math.random())
     grains.push({
-      x: (column + 0.5) * grainSize - area.width / 2, y: (Math.floor(index / image.width) + 0.5) * grainSize - area.height / 2,
-      moveX: Math.cos(angle) * reach, moveY: Math.sin(angle) * reach, alpha, delay: 0.2 * column / image.width + 0.1 * Math.random(),
+      x: (index % image.width + 0.5) * grainSize - area.width / 2, y: (Math.floor(index / image.width) + 0.5) * grainSize - area.height / 2, alpha,
     })
   }
   return grains
@@ -83,12 +104,14 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
   const isStill = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let color = ''
   let dots: Dot[] = []
-  let grains: Grain[] = []
+  let trips: Trip[] = []
   let cloud = { width: 0, height: 0 }
-  let textWidth = 0
+  let seconds = 0
   /** 遮住的进度，0 为全部显示，1 为全部遮住。 */
   let covered = isHidden ? 1 : 0
   let target = covered
+  /** 进度的方向和快慢，-1 到 1。中途返回时先减速再掉头，不会突然折返。 */
+  let speed = 0
   let frame = 0
   let drawnAt = 0
 
@@ -98,7 +121,18 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
     context.drawImage(point, x - radius, y - radius, 2 * radius, 2 * radius)
   }
 
-  const draw = (seconds: number) => {
+  /** 粒子云里的点现在的位置和明暗。 */
+  const place = ({ x, y, reach, pace, phase, alpha }: Dot) => {
+    const [nowX, nowY] = [x + reach * Math.sin(pace * seconds + phase), y + reach * Math.cos(1.3 * pace * seconds + 2 * phase)]
+    const corner = 0.45 * cloud.height
+    const outside = Math.hypot(
+      Math.max(Math.abs(nowX) - cloud.width / 2 + corner, 0), Math.max(Math.abs(nowY) - cloud.height / 2 + corner, 0),
+    ) - corner
+    const twinkle = 0.2 + 0.8 * Math.sin(1.2 * pace * seconds + 3 * phase) ** 2
+    return { x: nowX, y: nowY, alpha: alpha * twinkle * clamp(1 - outside / fringe) }
+  }
+
+  const draw = () => {
     const { clientWidth: width, clientHeight: height } = canvas
     text.style.setProperty('--shown', `${clamp(1 - covered / textEnd)}`)
     context?.clearRect(-width / 2, -height / 2, width, height)
@@ -112,40 +146,42 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
       pointContext.arc(8, 8, 7.5, 0, 2 * Math.PI)
       pointContext.fill()
     }
-
-    if (covered < 1) {
-      for (const { x, y, moveX, moveY, alpha, delay } of grains) {
-        const gone = clamp((covered - delay) / 0.55)
-        drawPoint(x + moveX * gone * gone, y + moveY * gone * gone, 0.95, alpha * clamp(2 - 2 * gone))
+    // 取不到文字的形状时，粒子云原地淡入淡出。
+    if (covered === 1 || !trips.length) {
+      for (const dot of dots) {
+        const { x, y, alpha } = place(dot)
+        drawPoint(x, y, dot.radius, alpha * covered)
       }
+      return
     }
-
-    // 粒子云从文字的大小铺开，同时变亮。
-    const spread = clamp((covered - 0.25) / 0.75)
-    const grown = spread * (2 - spread)
-    const scaleX = 1 + (textWidth / cloud.width - 1) * (1 - grown)
-    const scaleY = 1 - 0.2 * (1 - grown)
-    const corner = 0.45 * cloud.height
-    dots = dots.map((dot) => (dot.age < dot.life ? dot : makeDot(cloud.width, cloud.height)))
-    for (const dot of dots) {
-      dot.age += seconds
-      const x = dot.x + dot.driftX * dot.age
-      const y = dot.y + dot.driftY * dot.age
-      const outside = Math.hypot(
-        Math.max(Math.abs(x) - cloud.width / 2 + corner, 0), Math.max(Math.abs(y) - cloud.height / 2 + corner, 0),
-      ) - corner
-      const fade = clamp(Math.min(dot.age, dot.life - dot.age) / (0.25 * dot.life))
-      drawPoint(x * scaleX, y * scaleY, dot.radius, dot.alpha * fade * spread * clamp(1 - outside / fringe))
+    for (const { grain, dot, hasGrain, hasDot, delay, strayX, strayY } of trips) {
+      const passed = clamp((covered - delay) / tripSpan)
+      const way = passed * passed * (3 - 2 * passed)
+      const end = place(dot)
+      // 途中随细小的波浪偏开，相邻的点偏向相近，两头都回到原位。
+      const sway = Math.sin(Math.PI * way)
+      const waveX = 3 * Math.sin(0.2 * grain.y + 0.05 * grain.x + 3 * seconds) + strayX
+      const waveY = 3 * Math.sin(0.18 * grain.x + 2 * seconds) + strayY
+      drawPoint(
+        grain.x + (end.x - grain.x) * way + sway * waveX, grain.y + (end.y - grain.y) * way + sway * waveY,
+        0.9 + (dot.radius - 0.9) * way,
+        ((hasGrain ? grain.alpha : 0) * (1 - way) + (hasDot ? end.alpha : 0) * way) * (1 - 0.25 * sway),
+      )
     }
   }
 
   const step = (time: number) => {
     const isChanging = covered !== target
     if (isChanging || time - drawnAt >= restFrameMs) {
-      const seconds = drawnAt ? Math.min((time - drawnAt) / 1000, 0.05) : 0
+      const passed = drawnAt ? Math.min((time - drawnAt) / 1000, 0.05) : 0
       drawnAt = time
-      if (isChanging) covered = clamp(covered + (target ? seconds : -seconds) / changeSeconds)
-      draw(seconds)
+      seconds += passed
+      if (isChanging) {
+        speed += ((target ? 1 : -1) - speed) * (1 - Math.exp(-30 * passed))
+        covered = clamp(covered + speed * passed / changeSeconds)
+        if (covered === target) speed = 0
+      }
+      draw()
     }
     frame = covered === 0 && target === 0 ? 0 : window.requestAnimationFrame(step)
   }
@@ -153,7 +189,7 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
   const wake = () => {
     if (isStill) {
       covered = target
-      draw(0)
+      draw()
     } else if (!frame) {
       // 停下的时间不算进第一帧。
       drawnAt = 0
@@ -171,12 +207,9 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
     if (!dots.length) {
       const style = getComputedStyle(canvas)
       cloud = { width: parseFloat(style.getPropertyValue('--cloud-width')), height: parseFloat(style.getPropertyValue('--cloud-height')) }
-      dots = Array.from({ length: Math.round((cloud.width + 2 * fringe) * (cloud.height + 2 * fringe) * density / 100) }, () => {
-        const dot = makeDot(cloud.width, cloud.height)
-        return { ...dot, age: Math.random() * dot.life }
-      })
+      dots = Array.from({ length: Math.round((cloud.width + 2 * fringe) * (cloud.height + 2 * fringe) * density / 100) }, () => makeDot(cloud.width, cloud.height))
     }
-    draw(0)
+    draw()
   })
   observer.observe(canvas)
   wake()
@@ -186,10 +219,7 @@ export function startSpoiler(canvas: HTMLCanvasElement, text: HTMLElement, isHid
     toggle(isHidden: boolean) {
       const next = isHidden ? 1 : 0
       if (next === target) return
-      if (covered === target && !isStill) {
-        grains = makeGrains(canvas, text)
-        textWidth = text.offsetWidth
-      }
+      if (covered === target && !isStill) trips = makeTrips(makeGrains(canvas, text), dots)
       target = next
       wake()
     },

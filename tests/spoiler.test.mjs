@@ -40,8 +40,11 @@ const run = (ms) => {
 const visible = () => drawn.filter(({ alpha }) => alpha > 0.02)
 const isOutsideText = ({ x, y }) => Math.abs(x) > 21 || Math.abs(y) > 6
 
-beforeEach(() => {
+beforeEach((t) => {
   [frames, clock, isReduced, drawn, fills, shown, finished, samples] = [new Map(), 1000, false, [], [], null, 0, 0]
+  // The same particles in every run.
+  let seed = 1
+  t.mock.method(Math, 'random', () => (seed = (seed * 16807) % 2147483647) / 2147483647)
   let id = 0
   globalThis.window = {
     devicePixelRatio: 2,
@@ -88,13 +91,13 @@ test('the particles gather into the value and scatter again, the left end last a
   run(100)
   spoiler.toggle(false)
   assert.equal(finished, 1, 'digits that still bounce are taken where they come to rest')
-  run(420)
-  // The value is not visible yet, but its particles are back in place on the right.
+  run(500)
+  // The value is not visible yet, but most of its particles are back in place on the right.
   assert.equal(shown, 0)
-  const isLoose = ({ y }) => Math.abs(y) > 5.5
-  const loose = visible().filter(({ alpha }) => alpha > 0.5).filter(isLoose)
-  assert.ok(loose.every(({ x }) => x < 5))
-  run(200)
+  const loose = visible().filter(isOutsideText)
+  const [left, right] = [loose.filter(({ x }) => x < 0).length, loose.filter(({ x }) => x > 0).length]
+  assert.ok(left > 10 && left > 2 * right, `${left} left, ${right} right`)
+  run(300)
   // Nothing is left to draw, so the frames stop.
   assert.deepEqual([shown, drawn.length, frames.size], [1, 0, 0])
 
@@ -105,21 +108,57 @@ test('the particles gather into the value and scatter again, the left end last a
   run(300)
   assert.equal(shown, 0)
   assert.ok(visible().some(isOutsideText))
-  run(400)
+  run(500)
   assert.ok(visible().some(({ x }) => x > 30))
   spoiler.stop()
+})
+
+test('the particles flow: they start and stop gently and never jump', () => {
+  const spoiler = startSpoiler(canvas, text, false)
+  // How far the particles are from the middle on average, frame by frame.
+  const getSpread = () => {
+    const total = drawn.reduce((sum, { alpha }) => sum + alpha, 0)
+    return drawn.reduce((sum, { x, alpha }) => sum + alpha * Math.abs(x), 0) / total
+  }
+  for (const isHidden of [true, false]) {
+    spoiler.toggle(isHidden)
+    run(32)
+    const spreads = []
+    while (frames.size && spreads.length < 50) {
+      if (drawn.length) spreads.push(getSpread())
+      run(16)
+    }
+    const moves = spreads.slice(1).map((spread, index) => Math.abs(spread - spreads[index]))
+    const fastest = Math.max(...moves)
+    assert.ok(Math.abs(spreads.at(-1) - spreads[0]) > 7, 'from the value to the cloud or back')
+    assert.ok(fastest < 1.5, `${fastest}`)
+    for (const move of [...moves.slice(0, 2), ...moves.slice(-2)]) assert.ok(move < fastest / 2, `${move} of ${fastest}`)
+  }
+  spoiler.stop()
+})
+
+test('a tap before the first particles or without a readable text still works', () => {
+  globalThis.ResizeObserver.prototype.observe = () => {}
+  const spoiler = startSpoiler(canvas, text, true)
+  spoiler.toggle(false)
+  resize()
+  run(200)
+  assert.ok(visible().length > 0)
+  run(900)
+  assert.deepEqual([shown, frames.size], [1, 0])
 })
 
 test('a tap during the change turns back from where it is', () => {
   const spoiler = startSpoiler(canvas, text, false)
   assert.deepEqual([shown, drawn.length], [1, 0])
   spoiler.toggle(true)
-  run(32)
+  run(64)
   const before = shown
+  assert.ok(before > 0 && before < 1)
   spoiler.toggle(false)
-  run(16)
+  run(48)
   assert.ok(shown > before)
-  run(100)
+  run(200)
   assert.deepEqual([shown, frames.size, samples], [1, 0, 1])
 })
 
