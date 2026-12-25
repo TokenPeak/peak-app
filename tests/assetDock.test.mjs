@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fitValue, makeArrival } from '../src/assetDock.ts'
+import { fitValue, makeTapTrigger } from '../src/assetDock.ts'
 
 // The header of a 390px screen: the address from 14 to 225, only its logo to 59, the buttons from 236; 6px between them.
 const header = { center: 195, chipRight: 231, logoRight: 65, end: 230 }
@@ -25,14 +25,17 @@ test('the address stays where the screen has room for both', () => {
   assert.equal(fitValue({ ...wide, width: 150 }).isTight, true)
 })
 
-test('the card taps once when it is small and once when it has its size back', () => {
+test('the card taps as soon as it starts to change and once when it has its full size back', () => {
   const run = (...steps) => {
-    const hasArrived = makeArrival()
-    return steps.map((progress) => hasArrived(progress))
+    const shouldTap = makeTapTrigger()
+    return steps.map((progress) => shouldTap(progress))
   }
-  assert.deepEqual(run(0, 0.4, 1, 1, 0.6, 0), [false, false, true, false, false, true])
-  // Trembling at an end and turning back halfway are no arrivals.
-  assert.deepEqual(run(0, 0.01, 0, 0.5, 0, 0.9, 1, 0.98, 1), [false, false, false, false, false, false, true, false, false])
-  // Neither is a jump, as when the page opens or changes; the next real change taps again.
-  assert.deepEqual(run(0, 1, 0, 1, 0.5, 0), [false, false, false, false, false, true])
+  // Up: at the start only, not at the end. Down: at the start and at the full size.
+  assert.deepEqual(run(0, 0.02, 0.1, 0.6, 1, 1), [false, false, true, false, false, false])
+  assert.deepEqual(run(0, 0.5, 1, 0.98, 0.9, 0.4, 0), [false, true, false, false, true, false, true])
+  // Turning back halfway starts no new change, and trembling at an end is none.
+  assert.deepEqual(run(0, 0.3, 0.6, 0.3, 0), [false, true, false, false, true])
+  assert.deepEqual(run(0, 0.01, 0, 0.04, 0), [false, false, false, false, false])
+  // Neither is a jump, as when the page opens or changes.
+  assert.deepEqual(run(0, 1, 0, 1, 0.5), [false, false, false, false, true])
 })

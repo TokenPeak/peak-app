@@ -80,8 +80,7 @@ function makeGrains(canvas: HTMLCanvasElement, text: HTMLElement): Grain[] {
   while (nodes.nextNode()) {
     const node = nodes.currentNode as Text
     if (!node.parentElement || node.parentElement.closest('.sr-only')) continue
-    const { fontWeight, fontSize, fontFamily, visibility } = getComputedStyle(node.parentElement)
-    if (visibility === 'hidden') continue
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(node.parentElement)
     context.font = `${fontWeight} ${parseFloat(fontSize) * textScale}px ${fontFamily}`
     range.selectNodeContents(node)
     const { left, top } = range.getBoundingClientRect()
