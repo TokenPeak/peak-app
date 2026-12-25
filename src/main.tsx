@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { TonConnect, TonConnectUI, TonConnectUIProvider } from '@tonconnect/ui-react'
 import { apiConfig } from './api/apiConfig.ts'
 import App from './App.tsx'
+import { watchKeyboard } from './keyboard.ts'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
 import { getWalletReturn, startTelegram } from './telegram.ts'
 import { currentTheme, tonConnectTheme } from './theme.ts'
@@ -44,6 +45,7 @@ const tonConnectUI = apiConfig
   ? makeMemberWalletUi()
   : new TonConnectUI({ manifestUrl, uiPreferences, restoreConnection: targetNetwork !== null })
 watchWalletNetwork(tonConnectUI)
+watchKeyboard()
 // 开发服务器没有 version.json。
 if (import.meta.env.PROD) watchUpdates(tonConnectUI)
 

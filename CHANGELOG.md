@@ -40,6 +40,8 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 ### Fixed
 
+- While a sheet is open the page behind it no longer scrolls. A sheet with a field to fill in opens together with the phone's keyboard and stays right above it.
+- Email login reports its progress and results with toasts, also above the code sheet. A new code can be requested after a 60-second countdown, and 未收到验证码？ explains what to check.
 - TON Connect login no longer cancels its proof request as soon as the wallet window opens. It waits for the wallet's answer, and a cancelled, wrong-network or failed connection resets the login form with a message.
 - TON Connect login completes after the wallet approves. It no longer stops at “请在钱包中确认…” when the wallet is missing from the wallet list, when the wallet window is still closing or was closed before the answer arrived, or when the clocks of the wallet and this device differ by up to 60 seconds. A wallet on the wrong network is told which network to use.
 - After approving a TON Connect login, wallets such as Gram Wallet return to Telegram, or to Chrome or Firefox on iPhone. Other mobile browsers still need a manual switch back. A login that fails after the approval names its cause.

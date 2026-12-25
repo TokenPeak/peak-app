@@ -19,7 +19,7 @@ export function Skeleton({ children }: { children: string }) {
   return <span className="skeleton" aria-hidden="true">{children}</span>
 }
 
-/** 全局短提示，由 Shell 挂载一次，内容来自 showToast（toast.ts）。容器一直存在，读屏才会播报新提示。 */
+/** 全局短提示，内容来自 showToast（toast.ts）。由 Shell 挂载一次；弹层打开时页面不可用，改由弹层里的那一个显示。容器一直存在，读屏才会播报新提示。 */
 export function Toast() {
   const toast = useToast()
   return (
@@ -29,10 +29,34 @@ export function Toast() {
   )
 }
 
+/** 弹层打开期间页面不滚动；滚动条占宽度的浏览器保留它的位置，页面不会左右跳动。返回恢复函数。 */
+function lockPage(dialog: HTMLDialogElement) {
+  const { style, clientWidth } = document.documentElement
+  if (window.innerWidth > clientWidth) style.scrollbarGutter = 'stable'
+  style.overflow = 'hidden'
+  dialog.addEventListener('touchmove', holdPage, { passive: false })
+  return () => {
+    style.overflow = ''
+    style.scrollbarGutter = ''
+    dialog.removeEventListener('touchmove', holdPage)
+  }
+}
+
+/** iOS 弹出键盘后，overflow: hidden 挡不住整页拖动：手指不在弹层的可滚动区域里时，取消这次滑动。 */
+function holdPage(event: TouchEvent) {
+  if (event.touches.length > 1) return
+  const dialog = event.currentTarget as Element
+  for (let element = event.target as Element | null; element && dialog.contains(element); element = element.parentElement) {
+    if (element.scrollHeight > element.clientHeight && /auto|scroll/.test(getComputedStyle(element).overflowY)) return
+  }
+  event.preventDefault()
+}
+
 /**
  * 底部弹层的公用外壳：原生 <dialog> 提供遮罩、焦点约束和 Esc。渲染即打开，卸载即关闭，焦点回到打开它的按钮。
  * 点遮罩、按 Esc 都调用 onClose，由调用方卸载；弹层里的关闭按钮也直接调用同一个函数。titleId 是弹层标题的 id。
  * isLocked 时点遮罩和 Esc 不关闭；连按 Esc 时浏览器仍会强制关闭，此时同样调用 onClose。
+ * 打开时聚焦第一个可聚焦的元素。它是输入框时手机同时弹出键盘，但 iOS 只允许在点按时或键盘已经打开时这样做：要在点按里直接打开弹层，或先让键盘留着。
  * 弹层里第一个可聚焦的是按钮时改为聚焦标题（标题设 tabIndex={-1}）：浏览器会给自动聚焦的按钮画出方形焦点框，用户并没有用键盘。
  */
 export function Sheet({ titleId, className = '', isLocked = false, onClose, children }: {
@@ -46,9 +70,14 @@ export function Sheet({ titleId, className = '', isLocked = false, onClose, chil
 
   useLayoutEffect(() => {
     const dialog = ref.current
-    dialog?.showModal()
+    if (!dialog) return
+    dialog.showModal()
+    const unlockPage = lockPage(dialog)
     if (document.activeElement?.matches('button')) document.getElementById(titleId)?.focus()
-    return () => dialog?.close()
+    return () => {
+      unlockPage()
+      dialog.close()
+    }
   }, [titleId])
 
   return (
@@ -68,6 +97,7 @@ export function Sheet({ titleId, className = '', isLocked = false, onClose, chil
       }}
     >
       {children}
+      <Toast />
     </dialog>
   )
 }

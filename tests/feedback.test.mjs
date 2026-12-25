@@ -46,6 +46,12 @@ test('a toast is announced, replaced by the next one and gone after 3 seconds', 
   assert.ok(readToast().includes(long))
   t.mock.timers.tick(1)
   assert.equal(readToast(), region(''))
+  // Progress stays until its result; an empty text hides it.
+  showToast('正在发送…', 20_000)
+  t.mock.timers.tick(19_999)
+  assert.ok(readToast().includes('正在发送…'))
+  showToast('')
+  assert.equal(readToast(), region(''))
 })
 
 test('the app mounts the toast region exactly once', () => {
@@ -70,7 +76,8 @@ test('a sheet closes from the backdrop or Escape, and a locked one only when the
   }
 
   const { closed, html } = render({ className: 'code-sheet' })
-  assert.equal(html, '<dialog class="sheet code-sheet" aria-labelledby="sample-title"><h2 id="sample-title">标题</h2></dialog>')
+  assert.equal(html, '<dialog class="sheet code-sheet" aria-labelledby="sample-title"><h2 id="sample-title">标题</h2>' + region('') + '</dialog>',
+    'the page is inert below a sheet, so the sheet shows the toasts')
   dialog.onClick({ target: {}, currentTarget: backdrop })
   assert.deepEqual(closed, [], 'a click on the content keeps the sheet open')
   dialog.onClick({ target: backdrop, currentTarget: backdrop })

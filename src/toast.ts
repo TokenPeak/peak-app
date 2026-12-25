@@ -19,13 +19,14 @@ function publish(next: ToastMessage | null) {
 
 /**
  * 在页面底部显示一条短提示，3 秒后自动消失（较长的文字稍久），新提示替换旧提示。任何地方都可以直接调用：showToast('已复制')。
- * 只用于看漏也没关系的结果。需要重试、需要用户处理的错误留在页面上；弹层打开时写在弹层里（见 AGENTS.md）。
+ * 弹层打开时显示在弹层上方。进行中的提示可用 duration 留得更久，再由结果替换；空文字立即收起当前提示。
+ * 只用于看漏也没关系的结果。需要重试、需要用户处理的错误留在页面上（见 AGENTS.md）。
  */
-export function showToast(text: string) {
+export function showToast(text: string, duration = Math.max(visibleMs, text.length * readingMs)) {
   clearTimeout(timer)
   lastId += 1
-  publish({ id: lastId, text })
-  timer = setTimeout(() => publish(null), Math.max(visibleMs, text.length * readingMs))
+  publish(text ? { id: lastId, text } : null)
+  timer = setTimeout(() => publish(null), duration)
 }
 
 const getToast = () => current

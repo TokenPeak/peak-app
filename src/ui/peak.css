@@ -230,14 +230,13 @@
   inset: -13px 0;
 }
 
-/* 邮箱验证码弹层（268:3597）。 */
+/* 邮箱验证码弹层（268:3597）。高度随内容：设计的 344px 含提示行，提示改用 Toast 后只会在键盘上方留出空白。 */
 .sheet.code-sheet { border-radius: 24px 24px 0 0; }
 
 .sheet.code-sheet::backdrop { background: var(--login-scrim); }
 
 .code-body {
   box-sizing: border-box;
-  min-height: 344px;
   padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
   color: var(--login-caption);
   font: 500 14px/20px var(--sans);
@@ -292,12 +291,6 @@
   font-size: 16px;
 }
 
-/* 进度和结果写在“重新发送”下方（295:3705）。 */
-.code-body .login-notice {
-  margin-top: 10px;
-  text-align: left;
-}
-
 .code-resend {
   display: flex;
   justify-content: space-between;
@@ -309,6 +302,18 @@
   padding: 12px 0;
   color: var(--brand);
 }
+
+.code-resend .waiting:disabled {
+  opacity: 1;
+  color: var(--login-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* 淡色虚线下划线：点开原生弹窗说明。 */
+.code-resend .code-help { color: inherit; }
+
+.code-help span { border-bottom: 1px dashed color-mix(in srgb, currentColor 50%, transparent); }
 
 .icon-button {
   width: 44px;
@@ -747,7 +752,7 @@
 .toast-region {
   position: fixed;
   right: 20px;
-  bottom: calc(110px + env(safe-area-inset-bottom));
+  bottom: calc(110px + env(safe-area-inset-bottom) + var(--covered, 0px));
   left: 20px;
   z-index: 2;
   text-align: center;
@@ -767,6 +772,17 @@
   overflow-wrap: anywhere;
   animation: fade-in 200ms ease-out;
 }
+
+/* 弹层打开时提示显示在可见区域顶部，不挡输入框，也不落在键盘后面；页面上的那一个在遮罩后面，不重复显示。 */
+.sheet .toast-region {
+  top: calc(100% - var(--covered, 0px) - var(--visible, 100%) + 12px);
+  bottom: auto;
+}
+
+/* 弹层滑入期间，固定定位以弹层为准，等它停稳再出现。 */
+.sheet .toast { animation: fade-in 200ms ease-out 260ms backwards; }
+
+:root:has(.sheet) .toast-region:not(.sheet .toast-region) { display: none; }
 
 .detail {
   min-height: 40px;
@@ -2248,16 +2264,17 @@ button.ranges-k::after {
   line-height: 24px;
 }
 
-/* Peak / Trade sheet：底部弹层，原生 <dialog> 提供焦点约束与 Esc 关闭。 */
+/* Peak / Trade sheet：底部弹层，原生 <dialog> 提供焦点约束与 Esc 关闭。--visible、--covered 让它贴住软键盘（keyboard.ts）。 */
 .sheet {
-  max-height: calc(100% - 24px);
-  margin: auto auto 0;
+  max-height: calc(var(--visible, 100%) - 24px);
+  margin: auto auto var(--covered, 0px);
   padding: 0;
   border: 0;
   border-radius: 30px 30px 0 0;
   background: var(--paper);
   color: var(--ink);
   overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .sheet[open] { animation: sheet-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -2308,7 +2325,7 @@ button.ranges-k::after {
 
 /* 交易对列表：高度固定，搜索结果变少时弹层不跳动；只有列表滚动，标题、关闭按钮和搜索框留在原位。 */
 .sheet.pairs-sheet {
-  height: min(680px, 100% - 24px);
+  height: min(680px, var(--visible, 100%) - 24px);
   overflow: hidden;
   background: var(--canvas);
 }
@@ -2448,7 +2465,13 @@ button.ranges-k::after {
 
 .sheet-dock { padding: 0 16px calc(31px + env(safe-area-inset-bottom)); }
 
-.sheet-amount .sheet-dock { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+/* 键盘弹出后弹层放不下时内容滚动，按钮留在键盘上方。 */
+.sheet-amount .sheet-dock {
+  position: sticky;
+  bottom: 0;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  background: var(--paper);
+}
 
 .sheet-dock .primary { height: 51px; }
 
