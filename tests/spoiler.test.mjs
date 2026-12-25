@@ -154,7 +154,7 @@ test('in the header, where the card is small, the particles still gather into th
     const digits = []
     t.mock.method(text, 'getBoundingClientRect', () => ({ width: 40 * textScale }))
     t.mock.method(canvas, 'getBoundingClientRect', () => ({ left: 10, top: 20, width: 112 * canvasScale, height: 52 * canvasScale }))
-    t.mock.method(globalThis, 'getComputedStyle', () => ({ ...style, fontWeight: 800, fontSize: '38px', fontFamily: 'synthetic', visibility: 'visible' }))
+    t.mock.method(globalThis, 'getComputedStyle', () => ({ ...style, fontWeight: 800, fontSize: '38px', fontFamily: 'synthetic' }))
     const { createElement } = globalThis.document
     t.mock.method(globalThis.document, 'createElement', () => ({
       getContext: () => ({

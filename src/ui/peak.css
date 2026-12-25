@@ -975,9 +975,14 @@
 
 .market-top > * { pointer-events: auto; }
 
-/* 数值停在导航栏里会碰到地址时（assetDock.ts），地址向左收起，只留图标。 */
-.market-top[data-tight] .address-chip { max-width: calc(var(--chip-width) - var(--collapse, 0) * (var(--chip-width) - 45px)); }
-.market-top[data-tight] .address-details { opacity: calc(1 - 1.5 * var(--collapse, 0)); }
+/* 数值停在导航栏里会碰到地址时（assetDock.ts），地址向左收起，只留图标。
+   右端柔和淡出，否则箭头被裁剩一截，像一根竖线。 */
+.market-top[data-scrolled][data-tight] .address-chip { max-width: calc(var(--chip-width) - var(--collapse, 0) * (var(--chip-width) - 45px)); }
+.market-top[data-scrolled][data-tight] .address-details {
+  opacity: calc(1 - 1.5 * var(--collapse, 0));
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - min(24px, 400px * var(--collapse, 0))), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - min(24px, 400px * var(--collapse, 0))), transparent);
+}
 
 /* 首页右侧有三个按钮，放不下整个地址胶囊时依次省去箭头、TON 标志，最窄时改留标志、省去地址；网络标签始终显示。 */
 @container (max-width: 364px) {
@@ -1053,11 +1058,14 @@
   pointer-events: auto;
 }
 
-/* 以数值为中心缩小，下沿始终贴着上滑的列表；后半段淡出。 */
+/* 上滑时以数值为中心缩小，下沿始终贴着列表；后半段淡出。 */
 .summit-card,
 .summit-network {
   position: absolute;
   inset: 0;
+}
+
+.summit[data-scrolled] > :is(.summit-card, .summit-network) {
   opacity: calc(2 - 2 * var(--collapse, 0));
   filter: blur(calc(40px * var(--collapse, 0)));
   transform: translate(calc(var(--collapse, 0) * var(--shift)), calc(-87.5px * var(--collapse, 0))) scale(calc(1 - 0.84 * var(--collapse, 0)));
@@ -1071,16 +1079,14 @@
 }
 
 /* 收起后用键盘选中卡片里的连接按钮时，卡片恢复原样。 */
-.summit-card:has(:focus-visible) { opacity: 1; filter: none; transform: none; }
+.summit[data-scrolled] > .summit-card:has(:focus-visible) { opacity: 1; filter: none; transform: none; }
 
-/* 总值停在导航栏的上半部分，涨跌幅在下半部分。 */
+/* 总值停在导航栏的上半部分，涨跌在下半部分。 */
 .summit-price { transform: translate(calc(var(--collapse, 0) * var(--shift)), calc(-85px * var(--collapse, 0))) scale(calc(1 - var(--collapse, 0) * (1 - var(--total-scale, 0.45)))); }
-.summit-change { transform: translate(calc(var(--collapse, 0) * var(--shift)), calc(-104.5px * var(--collapse, 0))) scale(calc(1 - 0.2 * var(--collapse, 0))); }
-.summit-change .spoiler-text { transform: translateX(calc(var(--collapse, 0) * var(--center, 0px))); }
-.summit-change .spoiler-text > :last-child { opacity: calc(1 - 2 * var(--collapse, 0)); }
+.summit-change { transform: translate(calc(var(--collapse, 0) * var(--shift)), calc(-104.5px * var(--collapse, 0))) scale(calc(1 - var(--collapse, 0) * (1 - var(--change-scale, 0.8)))); }
 
-/* 涨跌的粒子云原本比涨跌幅宽得多，多缩小一些，与上面总值的粒子云相称，不碰到按钮。 */
-.summit-change .spoiler canvas { transform: translate(-50%, -50%) scale(calc(1 - 0.3 * var(--collapse, 0))); }
+/* 涨跌的粒子云多缩小一些，不比上面总值的粒子云宽。 */
+.summit-change .spoiler canvas { transform: translate(-50%, -50%) scale(calc(1 - 0.15 * var(--collapse, 0))); }
 
 /* 过半后离开紫色卡片，换成页面的文字颜色。 */
 .summit-price,
@@ -1093,7 +1099,6 @@
 .summit[data-docked] .summit-price small { color: var(--secondary); }
 .summit[data-docked] .spoiler-up { color: var(--up); }
 .summit[data-docked] .spoiler-down { color: var(--down); }
-.summit[data-docked] .summit-change .spoiler-text > :last-child { visibility: hidden; }
 
 /* 点击区跟着数值走，原来的位置让给列表。 */
 .summit:not([data-docked]) :is(.summit-values, .summit-connect),
@@ -3365,8 +3370,7 @@ button.ranges-k::after {
   :active { transform: none !important; }
 
   /* 资产卡不缩小也不模糊，由上滑的列表逐渐盖住；数值过半时直接换到导航栏里。 */
-  .summit-card,
-  .summit-network {
+  .summit[data-scrolled] > :is(.summit-card, .summit-network) {
     opacity: 1;
     filter: none;
     transform: none;
