@@ -29,6 +29,8 @@ export type Frame = {
 const lagSeconds = 1
 const scrollRate = 2
 const zoomRate = 8
+/** 刻度变细时放慢，变粗时仍用 zoomRate：价格及时留在图内，刻度不来回跳。 */
+const magnifyRate = 1.5
 const fadeSeconds = 0.2
 
 const rest = (value: number): Motion => ({ value, speed: 0 })
@@ -103,9 +105,12 @@ export function stepFrame(frame: Frame, target: ChartTarget, seconds: number): F
     if (seconds > moving) to = ease(to, target.to, scrollRate, seconds - moving, target.span * 1e-4)
   }
   const span = ease(frame.span, Math.log(target.span), zoomRate, seconds, 1e-4)
+  const height = Math.log(target.height)
+  // 切换时间范围时横纵一起缩放。
+  const isMagnifying = height < frame.height.value && frame.span.value === Math.log(target.span)
   return {
     to, elapsed, span,
-    height: ease(frame.height, Math.log(target.height), zoomRate, seconds, 1e-4),
+    height: ease(frame.height, height, isMagnifying ? magnifyRate : zoomRate, seconds, 1e-4),
     middle: ease(frame.middle, target.middle, zoomRate, seconds, target.height * 1e-4),
     last: target.last,
     shift: { time: shift.time, ...ease(shift, 0, zoomRate, seconds, target.height * 1e-4) },

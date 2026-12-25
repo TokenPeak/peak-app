@@ -167,6 +167,35 @@ test('the target price is centered in the price line and only kept inside the ax
   assert.ok(wicks.height < line.height)
 })
 
+test('the scale around the centered target follows the distance of the price, in steps and down to a smallest range', () => {
+  const getHeight = (...closes) => getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000).height
+  for (const closes of [[49_950, 49_975], [50_010, 49_990], [50_300, 50_010], [51_000]]) {
+    const { middle, height, yTicks } = getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000)
+    assert.equal(middle, 50_000)
+    const share = Math.max(...closes.map((close) => Math.abs(close - middle))) / (height / 2)
+    // The farthest price uses the space up to a margin of 8%, or one step of 1.25 less.
+    assert.ok(share <= 0.84 + 1e-9 && (share > 0.84 / 1.25 - 1e-9 || height <= 30 + 1e-9), closes.join())
+    // The tag marks the target line; the other four grid lines have a price within a tenth of a step.
+    assert.deepEqual(yTicks.map(({ value }) => Math.round((value - middle) / height * 4)), [2, 1, -1, -2])
+    for (const { label, value } of yTicks) assert.ok(Math.abs(Number(label.replace(/[$,]/g, '')) - value) <= height / 40, label)
+  }
+  assert.ok(getHeight(50_050) > getHeight(50_025) && getHeight(50_025) > getHeight(50_013))
+  assert.equal(getHeight(50_050), getHeight(50_055), 'small changes keep the scale')
+  // 0.06% of the target at least: a pair that hardly moves stays calm.
+  for (const close of [50_000, 50_001, 50_012]) assert.ok(Math.abs(getHeight(close) - 30) < 1e-9)
+
+  // A finer step needs 15% to spare, so a price near its limit (48.07) does not switch the scale back and forth.
+  const follow = (away, held) => getChartTarget([flat(1000, String(50_000 + away))], 60, 50_000, false, 1, held).height
+  const [fine, coarse] = [getHeight(50_047), getHeight(50_049)]
+  assert.ok(Math.abs(coarse / fine - 1.25) < 1e-9)
+  let height = coarse
+  for (const away of [47, 49, 45, 48.5, 42]) assert.equal(height = follow(away, height), coarse, `${away}`)
+  assert.equal(height = follow(40, height), fine)
+  for (const away of [47, 42, 48]) assert.equal(height = follow(away, height), fine, `${away}`)
+  assert.equal(follow(49, height), coarse)
+  assert.equal(follow(1, 5000), getHeight(50_001), 'an old scale never holds back more than one step')
+})
+
 test('up to one hour every candle is drawn; longer lines keep real candles and their extremes', () => {
   const candles = Array.from({ length: 14_400 }, (_, index) => flat(1_000_000 + index, String(1000 + (index * 7919) % 997)))
   assert.deepEqual(getLineCandles(candles, 3600).slice(-3600), candles.slice(-3600))
@@ -208,6 +237,39 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
   }
   // Nothing continuous to scroll through after a long interruption: the head restarts one second behind the new candle.
   assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000 - 1 + 0.016)
+})
+
+test('around the target the chart widens at once, magnifies slowly and never lets the line leave the plot', () => {
+  const at = (...closes) => getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000)
+  const [near, far] = [at(50_010), at(50_100)]
+  const getProgress = (from, to) => {
+    const { value } = stepFrame(makeFrame(from), to, 0.5).height
+    return (value - Math.log(from.height)) / Math.log(to.height / from.height)
+  }
+  assert.ok(getProgress(near, far) > 0.9)
+  assert.ok(getProgress(far, near) < 0.2)
+  // Another time range zooms both axes together.
+  assert.ok(getProgress(getChartTarget(far.candles, 3600, 50_000), near) > 0.9)
+
+  // A price that wanders around the target and jumps for a second now and then, one close per second, at 30 frames per second.
+  let [seed, price] = [7, 50_020]
+  const random = () => (seed = seed * 16_807 % 2_147_483_647) / 2_147_483_647 - 0.5
+  const candles = []
+  for (let time = 0; time < 70; time++) candles.push(flat(time, String(price += random() * 4)))
+  let frame = makeFrame(getChartTarget(candles, 60, 50_000), true)
+  for (let time = 70; time < 400; time++) {
+    price += random() * 6
+    candles.push(flat(time, (time % 100 ? price : 50_600).toFixed(2)))
+    const target = getChartTarget([...candles], 60, 50_000)
+    for (let step = 0; step < 30; step++) {
+      frame = stepFrame(frame, target, 1 / 30)
+      const edge = Math.exp(frame.height.value) / 2
+      for (let x = 0; x <= 60; x++) {
+        const away = Math.abs(getPriceAt(candles, frame.to.value - 59 * x / 60, frame.shift) - frame.middle.value)
+        assert.ok(away <= edge, `outside at ${time}`)
+      }
+    }
+  }
 })
 
 /**
