@@ -114,7 +114,10 @@ export default defineConfig(async ({ mode }) => {
   // 只有接入会员接口的构建才有登录数据，其余构建的 SDK 保持原样。
   const hasMemberApi = !!env.VITE_PEAK_ENV
   return {
-    define: { peakVersionLabel: JSON.stringify(formatVersionLabel(buildVersion)) },
+    define: {
+      peakVersion: JSON.stringify(buildVersion.version),
+      peakVersionLabel: JSON.stringify(formatVersionLabel(buildVersion)),
+    },
     plugins: [
       react(),
       tonconnectManifest(appUrl),

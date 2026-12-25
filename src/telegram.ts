@@ -128,18 +128,19 @@ export function getTelegramUser() {
 
 /**
  * 原生确认弹窗，返回用户是否点了 action：Telegram 内用 showPopup（Bot API 6.2+，标题最多 64 字、正文最多 256 字），
- * 其他环境用浏览器的 confirm。已有弹窗打开时 showPopup 会抛错，按取消处理。
+ * 其他环境用浏览器的 confirm，按钮文字由浏览器决定。cancel 是另一个按钮的文字，默认用 Telegram 的“取消”。
+ * 已有弹窗打开时 showPopup 会抛错，这时没有显示，返回 null，可按取消处理。
  * https://core.telegram.org/bots/webapps#popupparams
  */
-export function confirmNative({ title, message, action }: { title: string; message: string; action: string }) {
+export function confirmNative({ title, message, action, cancel }: { title: string; message: string; action: string; cancel?: string }) {
   const app = getTelegramApp()
   if (!app?.isVersionAtLeast?.('6.2') || !app.showPopup) return Promise.resolve(window.confirm(message))
-  return new Promise<boolean>((resolve) => {
+  return new Promise<boolean | null>((resolve) => {
     try {
-      app.showPopup?.({ title, message, buttons: [{ id: 'confirm', text: action }, { type: 'cancel' }] },
+      app.showPopup?.({ title, message, buttons: [{ id: 'confirm', text: action }, cancel ? { text: cancel } : { type: 'cancel' }] },
         (buttonId) => resolve(buttonId === 'confirm'))
     } catch {
-      resolve(false)
+      resolve(null)
     }
   })
 }
