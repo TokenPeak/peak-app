@@ -10,6 +10,16 @@ const checkMs = 60_000
 const settleMs = 20_000
 
 /**
+ * 在当前页面换上新版本。不用 reload()：部分 WebView 重新加载时会向各服务器重新确认每个脚本，telegram.org 较慢时应用会先按普通浏览器启动。
+ * 换一个查询参数打开同一页，首页取新的，Telegram 脚本仍用缓存；登录和 # 后的页面都保留。
+ */
+function openLatest() {
+  const url = new URL(window.location.href)
+  url.searchParams.set('v', Date.now().toString(36))
+  window.location.replace(url)
+}
+
+/**
  * 页面开着时发现新部署的版本，用原生弹窗问用户是否刷新。每分钟和回到页面时各检查一次，只在页面可见时请求。
  * 选择暂不更新后，同一版本不再提示；之后又有新版本时再问。有弹层、钱包列表或进行中的操作时先不打断，下次检查再问。
  */
@@ -36,7 +46,7 @@ export function watchUpdates(ui: Pick<TonConnectUI, 'modalState'>, current = pea
         action: '立即更新',
         cancel: '暂不更新',
       })
-      if (answer) window.location.reload()
+      if (answer) openLatest()
       // null 表示弹窗没能显示，下次再问。
       if (answer === false) declined = latest
     }

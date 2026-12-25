@@ -13,7 +13,7 @@ import { PairPicker } from '../ui/PairPicker.tsx'
 import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { useQuoteFlight } from '../quoteFlight.ts'
-import { saveRecentPair } from '../recentPairs.ts'
+import { readRecentPairs, saveRecentPair } from '../recentPairs.ts'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { openLink, useTelegramBack } from '../telegram.ts'
 import { currentTheme } from '../theme.ts'
@@ -394,7 +394,9 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const side: Side = down ? 'down' : 'up'
   const sealed = down ? sampleClosedDown : sampleClosed
   const round = open ? undefined : sealed
-  const market = useRoundMarket(pair, open)
+  // 刷新后地址里没有交易对，沿用刚才看的那个；第一次打开时用行情列表的第一个。
+  const [recentPair] = useState(() => readRecentPairs().at(0))
+  const market = useRoundMarket(pair ?? recentPair, open)
   const { selected, data, isLoading } = market
   const { closesIn, roundStart } = useCloseCountdown(open)
   const sampleLiveTarget = useSampleTarget(open ? selected?.code : undefined, roundStart)
@@ -427,7 +429,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
     return () => window.clearTimeout(timer)
   }, [open, settling, down, push])
 
-  // 当前价格和涨跌各画两份：原处，和上滑后标题栏右侧的副本。
+  // 当前价格和涨跌各画两份：原处，和上滑后移入标题栏右侧的一份。
   const livePrice = isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />
   const liveChange = isLoading ? <Skeleton>00.00% +$000.00</Skeleton> : (
     // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
@@ -465,7 +467,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
 
   return (
     <Phone dock={dock}>
-      {/* 固定在页面顶部。Telegram 原生返回接管时没有页面返回键：交易对图标移到左侧，名称居中（native-back）。 */}
+      {/* 固定在页面顶部，名称居中。Telegram 原生返回接管时没有页面返回键，交易对图标移到左侧（native-back）。 */}
       <header ref={headRef} className={isNativeBack ? 'round-head native-back' : 'round-head'}>
         {!isNativeBack && (
           <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>

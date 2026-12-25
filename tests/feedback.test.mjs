@@ -118,3 +118,47 @@ test('inside Telegram the header and bottom bar take the brand color, only where
   assert.deepEqual(await start(608), {})
   assert.deepEqual(await start(900, ''), {})
 })
+
+test("a late Telegram script still replaces the page's back button, and the launch data outlives the page address", async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { startTelegram, useTelegramBack } = await import('../src/telegram.ts')
+  const { document } = globalThis
+  t.after(() => {
+    globalThis.document = document
+    delete globalThis.getComputedStyle
+    delete globalThis.window
+  })
+  const session = {}
+  let script
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' })
+  globalThis.document = { documentElement: {}, addEventListener() {}, createElement: () => ({}), head: { append: (added) => { script = added } } }
+  globalThis.window = {
+    location: { hash: '#tgWebAppData=query_id%3Dsynthetic%26hash%3D1&tgWebAppVersion=8.0&tgWebAppPlatform=ios' },
+    sessionStorage: { setItem: (key, value) => { session[key] = value } },
+  }
+  const isNative = () => renderToStaticMarkup(createElement(() => String(useTelegramBack(() => {})))) === 'true'
+  const started = startTelegram(3000)
+  t.mock.timers.tick(3000)
+  await started
+  assert.equal(isNative(), false, 'the app starts without waiting any longer')
+  // Telegram's script reads this entry when the address no longer has the launch parameters.
+  assert.deepEqual(JSON.parse(session.__telegram__initParams),
+    { tgWebAppData: 'query_id=synthetic&hash=1', tgWebAppVersion: '8.0', tgWebAppPlatform: 'ios' })
+
+  const calls = []
+  globalThis.window.Telegram = { WebApp: {
+    platform: 'ios', isVersionAtLeast: (version) => version === '6.1',
+    BackButton: { onClick: () => calls.push('onClick'), show() {}, hide: () => calls.push('hide') },
+  } }
+  script.onload()
+  assert.equal(isNative(), true)
+  assert.deepEqual(calls, ['onClick', 'hide'])
+
+  // An ordinary browser stores nothing.
+  delete session.__telegram__initParams
+  delete globalThis.window.Telegram
+  globalThis.window.location.hash = '#/round/open'
+  startTelegram(3000)
+  t.mock.timers.tick(3000)
+  assert.deepEqual(session, {})
+})

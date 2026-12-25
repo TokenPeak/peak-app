@@ -17,6 +17,7 @@ import type { WalletBalances } from '../api/walletApi.ts'
 import { alertNative } from '../telegram.ts'
 import { formatDelta, formatPercent, formatUsd, getWalletWorth } from '../market.ts'
 import { connectWallet } from '../walletPrompt.ts'
+import { useIsWalletRestoring } from '../walletStorage.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
 /** 首页最多列出的币种数，其余在“查看全部”里。 */
@@ -110,7 +111,8 @@ export function MarketScreen() {
   // 原生币 GRAM 按 GRAM/USDT 折算；测试网也用同一个价，卡片右上角标“测试网”（项目负责人的决定）。
   const worth = balances && getWalletWorth(balances, pairs.find((pair) => pair.base === 'GRAM' && pair.quote === 'USDT'))
   // 折算要等余额和行情都有结果；任何一个失败时显示 --。
-  const isWorthLoading = !!wallet && (balances === undefined || (!!balances && !result))
+  const isWalletRestoring = useIsWalletRestoring() && !wallet
+  const isWorthLoading = isWalletRestoring || (!!wallet && (balances === undefined || (!!balances && !result)))
   const [whole, fraction] = formatUsd(worth?.total).split('.')
   const trend = worth?.trend ?? 'unknown'
   const changeLabel = worth?.change == null ? '涨跌未知'
@@ -150,12 +152,12 @@ export function MarketScreen() {
           className="summit"
           aria-busy={isWorthLoading}
           aria-label={worth ? `我的资产，总值 ${formatUsd(worth.total)}，24 小时${changeLabel}`
-            : wallet ? `我的资产，${isWorthLoading ? '加载中' : '总值和涨跌未知'}` : '我的资产，未连接钱包'}
+            : isWorthLoading ? '我的资产，加载中' : wallet ? '我的资产，总值和涨跌未知' : '我的资产，未连接钱包'}
         >
           {wallet?.network === 'testnet' && (
             <span className="summit-network"><NetworkTag network="testnet" /></span>
           )}
-          {!wallet ? (
+          {!wallet && !isWalletRestoring ? (
             <button type="button" className="summit-connect" onClick={() => void connectWallet(ui)}>
               <Icon src={assets.tokenTon} size={20} />
               连接我的钱包

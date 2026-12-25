@@ -1,10 +1,10 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 
 // Telegram Mini App 顶栏原生返回按钮（Bot API 6.1+）。脚本 telegram-web-app.js 由 startTelegram 在首次渲染前加载，
 // index.html 只预加载同一地址，加载失败或超时都不阻断应用启动。
 // https://core.telegram.org/bots/webapps#backbutton
 const telegramScript = 'https://telegram.org/js/telegram-web-app.js?65'
-// ponytail: 固定等待上限；Telegram 内网络更慢时会退回页面自带的返回按钮，届时再调。
+// 等待上限：超时先启动应用并显示页面自带的返回按钮，脚本迟到时再接管（connectTelegram）。
 const telegramTimeout = 3000
 
 type TelegramBackButton = {
@@ -50,6 +50,8 @@ let haptic: Required<NonNullable<Window['Telegram']>>['WebApp']['HapticFeedback'
 // 登记页面级返回，以及在当前页面打开的钱包列表（walletPrompt.ts），最后注册的生效；弹层内部的返回不在这里登记。
 const handlers: (() => void)[] = []
 
+const buttonListeners = new Set<() => void>()
+
 function sync() {
   if (handlers.length > 0) button?.show()
   else button?.hide()
@@ -58,12 +60,33 @@ function sync() {
 function loadScript(timeout: number) {
   return new Promise<void>((resolve) => {
     const script = document.createElement('script')
+    const timer = setTimeout(() => {
+      keepLaunchParams()
+      resolve()
+    }, timeout)
     script.src = telegramScript
-    script.onload = () => resolve()
+    script.onload = () => {
+      clearTimeout(timer)
+      connectTelegram()
+      resolve()
+    }
     script.onerror = () => resolve()
-    setTimeout(resolve, timeout)
     document.head.append(script)
   })
+}
+
+/**
+ * 脚本执行时才读取地址里的启动参数，而应用启动后会把地址改成页面路径。脚本迟到时先按它自己的格式存进它会读取的 sessionStorage，
+ * 否则这个窗口之后（包括刷新后）都会被当成普通浏览器。
+ */
+function keepLaunchParams() {
+  const params = Object.fromEntries(new URLSearchParams(window.location.hash.slice(1)))
+  if (!params.tgWebAppPlatform) return
+  try {
+    window.sessionStorage.setItem('__telegram__initParams', JSON.stringify(params))
+  } catch {
+    // 存储不可用时，脚本迟到后仍按普通浏览器处理。
+  }
 }
 
 /** 轻触一次，类似键盘触感：Telegram 内用 HapticFeedback（Bot API 6.1+），其他浏览器用 vibrate（iOS Safari 不支持，没有反馈）。 */
@@ -72,12 +95,18 @@ export function playTap() {
   else navigator.vibrate?.(10)
 }
 
-/**
- * main.tsx 在首次渲染前调用一次：等脚本加载、失败或超时后确定是否使用原生返回，此后不再改变。
- * 原生返回执行页面返回，交易弹层打开时也一样；在当前页面打开的钱包列表则先由它关闭。
- */
+/** main.tsx 在首次渲染前调用一次：等脚本加载、失败或超时。超时后脚本才到的，到时再接管。 */
 export async function startTelegram(timeout = telegramTimeout) {
+  // 点按按钮或链接时轻触一次（playTap）。挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
+  // https://core.telegram.org/bots/webapps#hapticfeedback
+  document.addEventListener('click', (event) => {
+    if (event.composedPath().some((node) => node instanceof Element && node.matches('button, a[href]'))) playTap()
+  }, true)
   await loadScript(timeout)
+}
+
+/** 原生返回执行页面返回，交易弹层打开时也一样；在当前页面打开的钱包列表则先由它关闭。 */
+function connectTelegram() {
   const app = getTelegramApp()
   // 内容滚到顶后继续下拉时不再收起 Mini App（Bot API 7.7+）；拖动 Telegram 顶栏仍可收起或关闭。
   // https://core.telegram.org/bots/webapps#initializing-mini-apps
@@ -87,16 +116,19 @@ export async function startTelegram(timeout = telegramTimeout) {
   const barColor = getComputedStyle(document.documentElement).getPropertyValue('--action').trim()
   if (barColor && app?.isVersionAtLeast?.('6.9')) app.setHeaderColor?.(barColor)
   if (barColor && app?.isVersionAtLeast?.('7.10')) app.setBottomBarColor?.(barColor)
-  // 点按按钮或链接时轻触一次（playTap）。挂在 click 上：手指按在列表行上滚动不会触发，禁用的按钮也不产生 click。
-  // https://core.telegram.org/bots/webapps#hapticfeedback
   haptic = app?.isVersionAtLeast?.('6.1') ? app.HapticFeedback : undefined
-  document.addEventListener('click', (event) => {
-    if (event.composedPath().some((node) => node instanceof Element && node.matches('button, a[href]'))) playTap()
-  }, true)
   button = app?.isVersionAtLeast?.('6.1') ? (app.BackButton ?? null) : null
   if (!button) return
   button.onClick(() => handlers[handlers.length - 1]?.())
   sync()
+  for (const listener of buttonListeners) listener()
+}
+
+const hasButton = () => button !== null
+
+function watchButton(listener: () => void) {
+  buttonListeners.add(listener)
+  return () => { buttonListeners.delete(listener) }
 }
 
 /**
@@ -183,9 +215,6 @@ export function addBackHandler(handler: () => void) {
  */
 export function useTelegramBack(onBack: () => void) {
   const run = useEffectEvent(onBack)
-  useEffect(() => {
-    if (!button) return
-    return addBackHandler(() => run())
-  }, [])
-  return button != null
+  useEffect(() => addBackHandler(() => run()), [])
+  return useSyncExternalStore(watchButton, hasButton, hasButton)
 }

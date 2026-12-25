@@ -304,12 +304,13 @@ test('a completed logout removes the recent pairs and the wallet connection, a f
   const removed = []
   // The SDK gives its hooks no instance without a window.
   globalThis.window = {}
-  globalThis.localStorage = { removeItem: (key) => removed.push(key) }
+  const bridge = 'ton-connect-storage_bridge-connection'
+  globalThis.localStorage = { [bridge]: 'synthetic', 'peak.theme': 'dark', removeItem: (key) => removed.push(key) }
   t.after(() => {
     delete globalThis.window
     delete globalThis.localStorage
   })
-  const ui = { ...walletUi, connected: true, disconnect: async () => { removed.push('wallet') } }
+  const ui = { ...walletUi, connector: { wallet: {} }, disconnect: async () => { removed.push('wallet') } }
   const logout = async (result) => {
     render(
       MeScreen, { member: { nickname: 'n', method: 'telegram', account: '' }, onLogout: async () => result },
@@ -320,10 +321,11 @@ test('a completed logout removes the recent pairs and the wallet connection, a f
     return removed.splice(0)
   }
   assert.deepEqual(await logout('error'), [])
-  assert.deepEqual(await logout('ok'), ['peak.recent', 'wallet'])
-  assert.deepEqual(await logout('unauthorized'), ['peak.recent', 'wallet'])
-  ui.connected = false
-  assert.deepEqual(await logout('ok'), ['peak.recent'])
+  assert.deepEqual(await logout('ok'), ['peak.recent', 'wallet', bridge])
+  assert.deepEqual(await logout('unauthorized'), ['peak.recent', 'wallet', bridge])
+  // A connection that is still being restored must not come back after the logout either.
+  ui.connector.wallet = null
+  assert.deepEqual(await logout('ok'), ['peak.recent', bridge])
 })
 
 test('profile dispatches navigation and keeps a failed logout visible for retry', async () => {

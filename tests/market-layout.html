@@ -84,6 +84,7 @@
     const find = selector => doc.querySelector(selector)
     const click = selector => flushSync(() => find(selector).click())
     let count = 0
+    const pairNames = new Map()
 
     function checkLayout(name) {
       for (const theme of ['light', 'dark']) {
@@ -167,13 +168,17 @@
             failures.push(label + ' wrapped chart controls')
           }
           if (find('.round-head .icon-button').offsetWidth < 44) failures.push(label + ' back target')
+          // The pair name sits in the middle of the header where it fits, and scrolling never moves it.
+          const { left: nameLeft, right: nameRight } = find('.round-name').getBoundingClientRect()
+          if (width >= 360 && Math.abs(nameLeft + nameRight - viewport) > 1) failures.push(label + ' pair name off center')
+          if (name === 'round/open') pairNames.set(theme + width, nameLeft)
+          if (name === 'round/open/scrolled' && pairNames.get(theme + width) !== nameLeft) failures.push(label + ' pair name moved')
         }
         if (name === 'round/open/scrolled') {
-          // The header stays at the top and holds the quote: as high as the pair icon, right aligned, clear of the pair name.
-          const [head, icon, pairName, quote, countdown, divider] = ['.round-head', '.round-pair .pair', '.round-name', '.round-quote', '.summary-countdown', '.summary i']
+          // The header stays at the top and holds the quote: as high as the pair icon and right aligned.
+          const [head, icon, quote, countdown, divider] = ['.round-head', '.round-pair .pair', '.round-quote', '.summary-countdown', '.summary i']
             .map(selector => find(selector).getBoundingClientRect())
           if (head.top !== 0 || quote.top !== icon.top || quote.height !== icon.height || Math.abs(head.right - quote.right - 20) > 0.1) failures.push(label + ' header quote')
-          if (quote.left < pairName.right) failures.push(label + ' header quote covers the pair by ' + (pairName.right - quote.left))
           if (Math.abs(divider.left - countdown.right - 14) > 0.1 || countdown.left < find('.summary .overline .icon').getBoundingClientRect().right + 38) failures.push(label + ' summary countdown')
         }
         if (name.startsWith('sheet/')) {
@@ -228,6 +233,15 @@
       for (let i = 0; i < 100 && !isScrolled(); i++) await new Promise(resolve => setTimeout(resolve, 200))
       if (!isScrolled()) failures.push('The price never reached the header')
       checkLayout('round/open/scrolled')
+      // Where the quote would cover the pair name, the name makes way for it. The longest price here needs that up to 393px.
+      for (const [width, isHidden] of [[320, true], [360, true], [430, false], [390, true]]) {
+        frame.width = width
+        frame.contentWindow.scrollTo(0, 200)
+        const isRight = () => isScrolled() && frame.contentWindow.getComputedStyle(find('.round-name')).opacity === (isHidden ? '0' : '1')
+        for (let i = 0; i < 100 && !isRight(); i++) await new Promise(resolve => setTimeout(resolve, 100))
+        const gap = find('.round-quote').getBoundingClientRect().left - find('.round-name').getBoundingClientRect().right
+        if (!isRight() || isHidden !== gap < 4) failures.push('Pair name at ' + width + ' with a gap of ' + gap)
+      }
       frame.contentWindow.scrollTo(0, 0)
       for (const side of ['up', 'down']) {
         click('.direction-dock .' + side)

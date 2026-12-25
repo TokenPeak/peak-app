@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
@@ -57,7 +57,7 @@ function Page({ member, onLogout }: {
   }
 }
 
-/** 接入会员接口后，未登录时只显示登录页。登录成功后进入市场首页；用邮箱或 Telegram 登录的，再弹出与下单前相同的钱包提示，可以取消。 */
+/** 接入会员接口后，未登录时只显示登录页。登录成功后进入市场首页，刷新后恢复的登录则留在当前页面；用邮箱或 Telegram 登录的，再弹出与下单前相同的钱包提示，可以取消。 */
 export function MemberShell({ config }: { config: ApiConfig | null }) {
   const [session] = useState(() => makeMemberSession(config))
   const [member, setMember] = useState(() => session.getState())
@@ -70,8 +70,10 @@ export function MemberShell({ config }: { config: ApiConfig | null }) {
 
   const isReady = member.status === 'ready'
   const needsWallet = member.status === 'ready' && member.needsWallet
+  const isRestored = useRef(isReady)
   useEffect(() => {
-    if (!isReady) return
+    if (!isReady) isRestored.current = false
+    if (!isReady || isRestored.current) return
     openHome()
     if (!needsWallet) return
     // 等首页进入动效（200ms）结束再弹：普通浏览器的 confirm 会停住页面，太早弹出时背后还是登录页。
