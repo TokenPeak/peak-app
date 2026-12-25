@@ -6,7 +6,7 @@ import { NetworkTag, Phone, RoundButton, Skeleton, TabBar, WalletChip } from '..
 import { MarketList, Ticker } from '../ui/market.tsx'
 import { getListedBases } from '../ui/tokens.ts'
 import { useNav } from '../nav.tsx'
-import { usePairs } from '../useMarket.ts'
+import { useRankedPairs } from '../useMarket.ts'
 import { networkLabel, useWalletNetwork } from '../network.ts'
 import type { TonNetwork } from '../network.ts'
 import { apiConfig } from '../api/apiConfig.ts'
@@ -102,8 +102,7 @@ export function MarketScreen() {
   const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
   const openSettings = () => push({ kind: 'settings' })
-  const { result } = usePairs()
-  const pairs = result?.status === 'ready' ? result.data : []
+  const { result, pairs, isWaiting } = useRankedPairs()
   const walletNetwork = useWalletNetwork()
   const wallet = walletNetwork.status === 'connected' ? { network: walletNetwork.target, address: walletNetwork.address } : null
   const balances = useWalletBalances(wallet)
@@ -192,7 +191,7 @@ export function MarketScreen() {
           label="市场"
           bases={getListedBases(designBases, pairs).slice(0, maxRows)}
           pairs={pairs}
-          isLoading={!result}
+          isLoading={isWaiting}
           // 进入该币种的本轮走势；没有行情的币种与交易对列表一样不可进入。
           getAction={(pair) => pair && (() => push({ kind: 'round', phase: 'open', pair }))}
         />

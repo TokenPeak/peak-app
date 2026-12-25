@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { readRecentPairs } from '../recentPairs.ts'
 import type { RecentPair } from '../recentPairs.ts'
-import { usePairs } from '../useMarket.ts'
+import { useRankedPairs } from '../useMarket.ts'
 import { assets } from './assets.ts'
 import { Pair } from './chrome.tsx'
 import { Icon } from './Icon.tsx'
@@ -14,8 +14,7 @@ const designBases = ['SOL', 'BTC', 'ETH', 'GRAM', 'BNB', 'XRP']
 export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
   const [query, setQuery] = useState('')
   const [recentPairs] = useState(readRecentPairs)
-  const { result } = usePairs()
-  const pairs = result?.status === 'ready' ? result.data : []
+  const { pairs, isWaiting } = useRankedPairs()
   const q = query.trim().toLowerCase()
   const shown = getListedBases(designBases, pairs)
     .filter((base) => !q || base.toLowerCase().includes(q) || getToken(base)?.name?.toLowerCase().includes(q))
@@ -58,7 +57,7 @@ export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
             bases={shown}
             pairs={pairs}
             // 搜索时只列出匹配的行，不加占位行。
-            isLoading={!result && !q}
+            isLoading={isWaiting && !q}
             hasPair
             // 没有行情的交易对与原设计一样不可进入。
             getAction={(pair) => pair && (() => onPick(pair))}

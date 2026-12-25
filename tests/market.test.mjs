@@ -3,10 +3,10 @@ import { afterEach, mock, test } from 'node:test'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
 import {
   candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getDefaultRange, getLineCandles, getRangeStart,
-  getTrend, getWalletWorth, groupCandles, holdPrices,
+  getTrend, getWalletWorth, groupCandles, holdPrices, sortPairs,
 } from '../src/market.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
-import { loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
+import { loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
 
 // Synthetic values only. Field names match the schemas published at /v3/api-docs on 2026-12-24.
 const origin = 'https://api.example.invalid'
@@ -413,6 +413,30 @@ test('both chart types show the history that exists', async () => {
   feed.setRange(lineRange(3600))
   await settle()
   assert.equal(service.windows.length, requests, 'history that is already loaded needs no request')
+})
+
+test('activity adds up the trades of a window and refuses anything malformed', async () => {
+  const second = (tradeCount, volume, close) => ({ ...candle(941), tradeCount, volume, close })
+  respond({ code: pair.code, candles: [second(3, '0.5', '100.00'), second(2, '1.25', '102.00')] })
+  assert.deepEqual(await loadActivity(origin, pair.code, window, signal), { status: 'ready', data: { trades: 5, turnover: 177.5 } })
+  assert.equal(requests[0].url, origin + '/api/market/pairs/AAA-USDT/candles?limit=60&from=941&to=1000')
+  respond({ code: pair.code, candles: [] })
+  assert.deepEqual((await loadActivity(origin, pair.code, window, signal)).data, { trades: 0, turnover: 0 })
+  for (const item of [candle(941), second(-1, '1', '1'), second(1.5, '1', '1'), second('3', '1', '1'), second(1, '-1', '1'), second(1, null, '1'), null]) {
+    respond({ code: pair.code, candles: [item] })
+    assert.equal((await loadActivity(origin, pair.code, window, signal)).status, 'error', JSON.stringify(item))
+  }
+})
+
+test('the lists rank coins by trades, then turnover, then the signed change', () => {
+  const make = (code, changePercent) => ({ code, changePercent })
+  const pairs = [make('QUIET', null), make('FALL', '-9.5'), make('RISE', '10.2'), make('SMALL', '2.1'), make('BIG', '-1'), make('MOST', '-3'), make('FLAT', '0.00')]
+  const activity = new Map([['MOST', { trades: 9, turnover: 1 }], ['BIG', { trades: 4, turnover: 800 }], ['SMALL', { trades: 4, turnover: 70 }]])
+  const getOrder = (map) => sortPairs(pairs, map).map(({ code }) => code)
+  assert.deepEqual(getOrder(activity), ['MOST', 'BIG', 'SMALL', 'RISE', 'FLAT', 'FALL', 'QUIET'])
+  // Without any count only the change decides, compared as numbers.
+  assert.deepEqual(getOrder(new Map()), ['RISE', 'SMALL', 'FLAT', 'BIG', 'MOST', 'FALL', 'QUIET'])
+  assert.equal(pairs[0].code, 'QUIET', 'the input keeps its order')
 })
 
 test('the wallet total keeps the direction of a change that rounds to zero cents', () => {

@@ -1,4 +1,4 @@
-import type { Candle, CandleWindow } from './api/marketApi.ts'
+import type { Activity, Candle, CandleWindow, MarketPair } from './api/marketApi.ts'
 import type { WalletBalances } from './api/walletApi.ts'
 import { formatCents } from './amount.ts'
 
@@ -24,6 +24,21 @@ export function getTrend(change: string | null): Trend {
   if (change === null) return 'unknown'
   if (!/[1-9]/.test(change)) return 'flat'
   return change.startsWith('-') ? 'down' : 'up'
+}
+
+/**
+ * 币种列表的顺序（项目负责人 2026-12-25 的决定）：最近的成交笔数、成交额、24 小时涨跌幅依次比较，都从大到小。
+ * 没有涨跌幅的排在最后，完全相同时保持接口的顺序。
+ */
+export function sortPairs(pairs: readonly MarketPair[], activity: ReadonlyMap<string, Activity>) {
+  const getRank = ({ code, changePercent }: MarketPair) => {
+    const { trades, turnover } = activity.get(code) ?? { trades: 0, turnover: 0 }
+    return [trades, turnover, changePercent === null ? -Infinity : Number(changePercent)]
+  }
+  return pairs.map((pair) => ({ pair, rank: getRank(pair) })).sort((left, right) => {
+    const index = left.rank.findIndex((value, position) => value !== right.rank[position])
+    return index < 0 ? 0 : right.rank[index] > left.rank[index] ? 1 : -1
+  }).map(({ pair }) => pair)
 }
 
 /** 整数部分加千位分隔，小数位原样保留。 */
