@@ -1059,25 +1059,34 @@
   outline-offset: -6px;
 }
 
-/* 粒子遮罩（Telegram 剧透效果，src/spoiler.ts）：文字只在圆内显示，圆的半径和圆心由脚本设置，默认全部遮住。
-   粒子的颜色是 canvas 的文字颜色，默认与文字相同。 */
+/* 粒子遮罩（src/spoiler.ts）：文字的不透明度 --shown 由脚本设置，默认遮住。粒子的颜色是 canvas 的文字颜色，默认与文字相同。
+   粒子云的大小固定，不透露金额的位数。 */
 .spoiler {
+  --cloud-width: 200px;
+  --cloud-height: 36px;
   position: relative;
   display: inline-block;
 }
 
 .spoiler-text {
   display: inline-block;
-  clip-path: circle(var(--radius, 0px) at var(--x, 50%) var(--y, 50%));
+  opacity: var(--shown, 0);
 }
 
 .spoiler canvas {
+  /* 四周多留 16px 给散开的粒子。 */
   position: absolute;
-  top: 0;
-  left: -4px;
-  width: calc(100% + 8px);
-  height: 100%;
+  top: 50%;
+  left: 50%;
+  width: calc(max(100%, var(--cloud-width)) + 32px);
+  height: calc(var(--cloud-height) + 32px);
+  transform: translate(-50%, -50%);
   pointer-events: none;
+}
+
+.summit-change .spoiler {
+  --cloud-width: 128px;
+  --cloud-height: 18px;
 }
 
 .spoiler-up canvas { color: var(--summit-up); }
