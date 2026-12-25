@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react'
 import { apiConfig } from './api/apiConfig.ts'
 import type { ApiConfig } from './api/apiConfig.ts'
 import { hasMemberContract } from './api/memberApi.ts'
+import { useLanguage } from './language.ts'
 import type { LogoutResult } from './api/memberApi.ts'
 import { makeMemberSession } from './memberSession.ts'
 import type { Member } from './memberSession.ts'
@@ -105,6 +106,7 @@ function PreviewShell() {
 }
 
 function Shell() {
+  useLanguage()
   const id = screenId(useNav().screen)
   // 换页回到顶部；key 让页面重新挂载，触发 .phone 的进入动效（Figma 原型：Dissolve 200ms ease-out）。
   useEffect(() => {

@@ -5,6 +5,7 @@ import {
   candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getDefaultRange, getLineCandles, getRangeStart,
   getTrend, getWalletWorth, groupCandles, holdPrices, sortPairs,
 } from '../src/market.ts'
+import { translate } from '../src/language.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
 
@@ -453,7 +454,7 @@ test('the wallet total keeps the direction of a change that rounds to zero cents
 test('the default range follows how often a pair trades', () => {
   const now = 1_000_000
   const every = (seconds, count = 90) => Array.from({ length: count }, (_, index) => flat(now - (count - 1 - index) * seconds, '1'))
-  const getLabels = (candles) => [chartRanges, candlePeriods].map((ranges) => getDefaultRange(ranges, candles, now).label)
+  const getLabels = (candles) => [chartRanges, candlePeriods].map((ranges) => translate(getDefaultRange(ranges, candles, now).label))
   assert.deepEqual(getLabels(every(1)), ['1分钟', '1秒'])
   assert.deepEqual(getLabels(every(5)), ['5分钟', '1分钟'])
   assert.deepEqual(getLabels(every(60)), ['1小时', '5分钟'])

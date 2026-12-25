@@ -7,6 +7,7 @@ import { Pair } from './chrome.tsx'
 import { Icon } from './Icon.tsx'
 import { MarketList } from './market.tsx'
 import { getListedBases, getToken } from './tokens.ts'
+import { translate } from '../language.ts'
 
 const designBases = ['SOL', 'BTC', 'ETH', 'GRAM', 'BNB', 'XRP']
 
@@ -27,14 +28,14 @@ export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索币种或名称"
-          aria-label="搜索币种或名称"
+          placeholder={translate('quote.searchHint')}
+          aria-label={translate('quote.searchHint')}
         />
       </label>
       <div className="pairs-list">
         {recentPairs.length > 0 && (
           <>
-            <h2 className="section-label">最近浏览</h2>
+            <h2 className="section-label">{translate('quote.recent')}</h2>
             <div className="recent-list">
               {recentPairs.map((pair) => (
                 <button key={pair.code} type="button" className="recent" onClick={() => onPick(pair)}>
@@ -48,12 +49,12 @@ export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
           </>
         )}
         <div className="section-head">
-          <h2 className="section-label">全部市场</h2>
-          <span className="section-note">本轮涨跌</span>
+          <h2 className="section-label">{translate('quote.all')}</h2>
+          <span className="section-note">{translate('quote.roundChange')}</span>
         </div>
         {shown.length > 0 ? (
           <MarketList
-            label="全部市场"
+            label={translate('quote.all')}
             bases={shown}
             pairs={pairs}
             // 搜索时只列出匹配的行，不加占位行。
@@ -64,7 +65,7 @@ export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
           />
         ) : (
           <p className="note" role="status">
-            没有匹配的交易对
+            {translate('quote.noMatch')}
           </p>
         )}
       </div>

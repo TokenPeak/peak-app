@@ -1,51 +1,51 @@
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { BackButton, Phone } from '../ui/chrome.tsx'
+import type { TextKey } from '../language.ts'
 import { useNav } from '../nav.tsx'
+import { translate, translateNodes } from '../language.ts'
 
 type Article = {
-  title: string
-  intro: string
+  title: TextKey
+  intro: TextKey
   cover: string
-  lead: { heading: string; before: string; strong: string; after: string }
-  steps: { heading: string; items: string[] }
-  quote: string
+  lead: Record<'heading' | 'text' | 'focus', TextKey>
+  steps: { heading: TextKey; items: TextKey[] }
+  quote: TextKey
   hasNewsLink?: boolean
 }
 
 // Figma 04 探索与活动 V2：活动详情 / 市场入门 `209:3704`、活动参与指南 `209:3753`。
 const articles: Record<'learn' | 'guide', Article> = {
   learn: {
-    title: '市场入门',
-    intro: '认识行情、目标价和结算之间的关系。',
+    title: 'explore.learn',
+    intro: 'article.learnIntro',
     cover: assets.exploreLearnCover,
     lead: {
-      heading: '从当前价格开始',
-      before: '打开一个交易对，先看',
-      strong: '当前价格',
-      after: '，再用本轮目标价作比较。价格图表可以帮助你理解一轮内的走势。',
+      heading: 'article.learnLeadHeading',
+      text: 'article.learnLead',
+      focus: 'article.learnFocus',
     },
     steps: {
-      heading: '读懂一轮的三个节点',
-      items: ['开盘后，在走势页查看本轮目标价。', '封盘时，查看本轮状态是否已变化。', '结算后，查阅结束价与结算结果。'],
+      heading: 'article.learnStepsHeading',
+      items: ['article.learnStep1', 'article.learnStep2', 'article.learnStep3'],
     },
-    quote: '市场页面上的价格与时间会随轮期更新。',
+    quote: 'article.learnQuote',
   },
   guide: {
-    title: '活动参与指南',
-    intro: '在浏览活动时，快速找到参与条件和相关资讯。',
+    title: 'explore.guide',
+    intro: 'article.guideIntro',
     cover: assets.exploreGuideCover,
     lead: {
-      heading: '先阅读活动说明',
-      before: '点开感兴趣的活动，先阅读',
-      strong: '参与条件',
-      after: '，再查看有没有需要提前准备的资料。',
+      heading: 'article.guideLeadHeading',
+      text: 'article.guideLead',
+      focus: 'article.guideFocus',
     },
     steps: {
-      heading: '了解参与步骤',
-      items: ['从探索选择想了解的活动。', '阅读活动说明与相关规则。', '需要了解社区动态时，打开相关资讯。'],
+      heading: 'article.guideStepsHeading',
+      items: ['article.guideStep1', 'article.guideStep2', 'article.guideStep3'],
     },
-    quote: '具体时间与参与条件以活动详情为准。',
+    quote: 'article.guideQuote',
     hasNewsLink: true,
   },
 }
@@ -58,37 +58,35 @@ export function ArticleScreen({ id }: { id: 'learn' | 'guide' }) {
     <Phone>
       <header className="topbar topbar-nav article-nav">
         <BackButton onClick={back} />
-        <p className="screen-title">活动详情</p>
+        <p className="screen-title">{translate('article.title')}</p>
         <div className="icon-button" />
       </header>
       <main className="phone-body article">
         <hgroup>
-          <h1>{article.title}</h1>
-          <p>{article.intro}</p>
+          <h1>{translate(article.title)}</h1>
+          <p>{translate(article.intro)}</p>
         </hgroup>
         <img className="article-cover" src={article.cover} alt="" width={358} height={128} />
         <hr />
         <section>
-          <h2>{article.lead.heading}</h2>
+          <h2>{translate(article.lead.heading)}</h2>
           <p>
-            {article.lead.before}
-            <b>{article.lead.strong}</b>
-            {article.lead.after}
+            {translateNodes(article.lead.text, { focus: <b>{translate(article.lead.focus)}</b> })}
           </p>
         </section>
         <section>
-          <h2>{article.steps.heading}</h2>
+          <h2>{translate(article.steps.heading)}</h2>
           <ol>
             {article.steps.items.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{translate(item)}</li>
             ))}
           </ol>
         </section>
-        <blockquote>{article.quote}</blockquote>
+        <blockquote>{translate(article.quote)}</blockquote>
         {/* 设计中为社区资讯外链，只有 example.com 占位；地址确定前不可点。 */}
         {article.hasNewsLink && (
           <p className="article-link">
-            阅读社区资讯
+            {translate('article.readNews')}
             <span className="article-link-mark">
               <Icon src={assets.iconExternalBrand} size={20} />
             </span>

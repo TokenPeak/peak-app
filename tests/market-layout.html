@@ -14,6 +14,7 @@
   import { createRoot } from 'react-dom/client'
   import { TonConnectUIContext } from '@tonconnect/ui-react'
   import App from '../src/App.tsx'
+  import { languages, setLanguage, useLanguage } from '../src/language.ts'
   import { NavProvider } from '../src/NavProvider.tsx'
   import { targetNetwork, toChain } from '../src/network.ts'
   import { tabNames, pageNames, orderIds, roundPhases } from '../src/routes.ts'
@@ -86,11 +87,19 @@
     let count = 0
     const pairNames = new Map()
 
+    // Every language in the light theme; the dark theme has the same sizes, so it runs in Chinese only.
     function checkLayout(name) {
-      for (const theme of ['light', 'dark']) {
-        doc.documentElement.dataset.theme = theme
-        checkViewports(name, theme)
+      for (const { id } of languages) {
+        flushSync(() => setLanguage(id))
+        doc.documentElement.lang = id
+        for (const theme of id === 'zh-CN' ? ['dark', 'light'] : ['light']) {
+          doc.documentElement.dataset.theme = theme
+          checkViewports(name, id + ' ' + theme)
+        }
+        const text = doc.body.textContent.replaceAll('简体中文', '')
+        if (/[\u4e00-\u9fff]/.test(text) !== (id === 'zh-CN')) failures.push(name + ' ' + id + ' shows the wrong language')
       }
+      flushSync(() => setLanguage('zh-CN'))
     }
 
     function checkViewports(name, theme) {
@@ -187,7 +196,7 @@
           const content = frame.contentWindow.getComputedStyle(find('.sheet-main'))
           if (content.paddingLeft !== '20px' || content.paddingRight !== '20px') failures.push(label + ' sheet padding')
         }
-        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row, .summit-price')) {
+        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row, .summit-price, .primary, .tab, .chip, .row, .detail, .sheet-rows div:not(.confirm-address), .my-order-head, .order-main, .login-email, .code-resend')) {
           if (item.scrollWidth > item.clientWidth + 1) failures.push(label + ' overflow ' + (item.className || item.tagName))
         }
         count++
@@ -272,14 +281,22 @@
     }
     marketMode = 'ready'
     const guestSession = makeMemberSession(null)
+    // The screens below run without the app, so this component follows the language for them.
+    const Localized = ({ make }) => {
+      useLanguage()
+      return make()
+    }
     const memberScreens = [
-      h(LoginScreen, { onStart() {} }),
-      h(MemberAuthScreen, { status: 'signedOut', session: guestSession, config: null }),
-      h(MeScreen, { onLogout: async () => 'ok' }),
+      ['LoginScreen', () => h(LoginScreen, { onStart() {} })],
+      ['MemberAuthScreen', () => h(MemberAuthScreen, { status: 'signedOut', session: guestSession, config: null })],
+      ['MeScreen', () => h(MeScreen, { onLogout: async () => 'ok' })],
     ]
-    for (const screen of memberScreens) {
-      flushSync(() => root.render(h(NavProvider, null, h(TonConnectUIContext, { value: offline }, screen))))
-      checkLayout(screen.type.name)
+    for (const [name, make] of memberScreens) {
+      flushSync(() => root.render(h(NavProvider, null, h(TonConnectUIContext, { value: offline }, h(Localized, { key: name, make })))))
+      checkLayout(name)
+      if (name !== 'MeScreen') continue
+      click('button.row')
+      checkLayout('language')
     }
     history.replaceState(null, '', initial)
     doc.documentElement.dataset.theme = 'light'

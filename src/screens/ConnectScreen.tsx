@@ -5,6 +5,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { BackButton, Phone, PrimaryButton, WalletNetworkNotice } from '../ui/chrome.tsx'
 import { useNav } from '../nav.tsx'
 import { networkLabel, useWalletNetwork } from '../network.ts'
+import { translate, translateNodes } from '../language.ts'
 
 export function ConnectScreen() {
   const { back } = useNav()
@@ -41,17 +42,17 @@ export function ConnectScreen() {
     <Phone
       dock={
         mustDisconnect ? (
-          <PrimaryButton onClick={disconnect}>断开钱包</PrimaryButton>
+          <PrimaryButton onClick={disconnect}>{translate('connect.disconnect')}</PrimaryButton>
         ) : (
           <PrimaryButton onClick={connect} disabled={network.status === 'invalid-config'}>
-            {network.status === 'mismatch' ? '重新连接' : '连接钱包'}
+            {network.status === 'mismatch' ? translate('common.reconnect') : translate('common.connectWallet')}
           </PrimaryButton>
         )
       }
     >
       <header className="topbar topbar-nav">
         <BackButton onClick={leave} />
-        <h1 className="screen-title">付款钱包</h1>
+        <h1 className="screen-title">{translate('connect.title')}</h1>
         <div className="icon-button" />
       </header>
       <div className="phone-body">
@@ -60,10 +61,10 @@ export function ConnectScreen() {
             <Icon src={assets.tokenTon} size={60} />
           </div>
           <h2>
-            连接 <span>TON</span> 钱包
+            {translateNodes('connect.heading', { brand: <span>TON</span> })}
           </h2>
           <p>
-            通过 <span>TON Connect</span> 验证当前钱包
+            {translateNodes('connect.hint', { brand: <span>TON Connect</span> })}
           </p>
         </section>
         <WalletNetworkNotice state={network} />
@@ -73,7 +74,7 @@ export function ConnectScreen() {
               <span className="badge tint">
                 <Icon src={assets.iconWallet} size={20} />
               </span>
-              选择钱包
+              {translate('connect.wallet')}
             </span>
             <span className="row-side">
               <span className="latin">TON Connect</span>
@@ -86,14 +87,14 @@ export function ConnectScreen() {
               <span className="badge cream">
                 <Icon src={assets.iconWebsite} size={24} />
               </span>
-              网络
+              {translate('common.network')}
             </span>
             <span className="row-side">
               {network.status === 'invalid-config' ? (
-                '配置无效'
+                translate('connect.invalidConfig')
               ) : (
                 <>
-                  <span className="latin">TON</span> {networkLabel[network.target]}
+                  <span className="latin">TON</span> {translate(networkLabel[network.target])}
                 </>
               )}
             </span>
@@ -104,12 +105,12 @@ export function ConnectScreen() {
               <span className="badge wash">
                 <Icon src={assets.iconShield} size={20} />
               </span>
-              验证方式
+              {translate('connect.method')}
             </span>
-            <span className="row-side">一次性签名</span>
+            <span className="row-side">{translate('connect.signature')}</span>
           </div>
         </section>
-        <p className="note">签名仅验证钱包归属，不会转账。请勿提供助记词或私钥。</p>
+        <p className="note">{translate('connect.note')}</p>
       </div>
     </Phone>
   )

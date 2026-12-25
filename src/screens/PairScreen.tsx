@@ -5,6 +5,7 @@ import { Detail, NavBar, Phone } from '../ui/chrome.tsx'
 import { Change, MarketContent } from '../ui/market.tsx'
 import { PriceChart } from '../ui/PriceChart.tsx'
 import { useCandles, usePair } from '../useMarket.ts'
+import { translate } from '../language.ts'
 
 /** 交易对行情：最新价、24 小时涨跌和 K 线。只读展示，不进入下单或结算。 */
 export function PairScreen({ code }: { code: string }) {
@@ -17,49 +18,49 @@ export function PairScreen({ code }: { code: string }) {
 
   return (
     <Phone>
-      <NavBar title={pair ? `${pair.base} / ${pair.quote}` : '交易对行情'} onBack={back} />
+      <NavBar title={pair ? `${pair.base} / ${pair.quote}` : translate('pair.title')} onBack={back} />
       <div className="phone-body pair-body">
         <MarketContent query={pairQuery} empty={() => null}>
           {(data) => {
             const trend = getTrend(data.change)
             return (
               <>
-                <section className="card pair-card" aria-label="最新价与走势">
+                <section className="card pair-card" aria-label={translate('pair.summary')}>
                   <div className="pair-top">
-                    <p className="price-label">最新价（{data.quote}）</p>
+                    <p className="price-label">{translate('pair.latestPrice', { quote: data.quote })}</p>
                     <button type="button" className="link" disabled={pairQuery.isLoading}
                       aria-busy={pairQuery.isLoading} onClick={pairQuery.reload}>
-                      {pairQuery.isLoading ? '刷新中…' : '刷新'}
+                      {pairQuery.isLoading ? translate('pair.refreshing') : translate('pair.refresh')}
                     </button>
                   </div>
                   <p className="price-now">{formatPrice(data.price)}</p>
                   <p className="price-change">
                     <span className={`pill ${trend}`}><Change pair={data} /></span>
                     <span>{formatChange(data.change)}</span>
-                    <span className="price-ref">24 小时</span>
+                    <span className="price-ref">{translate('pair.day')}</span>
                   </p>
                   <div className="kline-area">
-                    {updatedAt === null ? <p className="note" role="status">暂无行情数据</p> : (
-                      <MarketContent query={candles} empty={(list) => list.length ? null : '该时间段暂无成交'}>
+                    {updatedAt === null ? <p className="note" role="status">{translate('pair.noData')}</p> : (
+                      <MarketContent query={candles} empty={(list) => list.length ? null : translate('pair.noTrades')}>
                         {(list) => <PriceChart candles={list} window={getCandleWindow(updatedAt, seconds)} />}
                       </MarketContent>
                     )}
                   </div>
-                  <div className="kline-ranges" role="group" aria-label="走势时间范围">
+                  <div className="kline-ranges" role="group" aria-label={translate('chart.ranges')}>
                     {candleRanges.map((range) => (
                       <button key={range.seconds} type="button" aria-pressed={range.seconds === seconds}
                         onClick={() => setSeconds(range.seconds)}>
-                        <span>{range.label}</span>
+                        <span>{translate(range.label)}</span>
                       </button>
                     ))}
                   </div>
                 </section>
-                <section className="card card-rows" aria-label="24 小时行情">
-                  <Detail k="24 小时最高" v={formatPrice(data.high)} />
-                  <Detail k="24 小时最低" v={formatPrice(data.low)} />
-                  <Detail k="更新时间" v={updatedAt === null ? '未知' : formatTime(updatedAt, true)} />
+                <section className="card card-rows" aria-label={translate('pair.dayStats')}>
+                  <Detail k={translate('pair.dayHigh')} v={formatPrice(data.high)} />
+                  <Detail k={translate('pair.dayLow')} v={formatPrice(data.low)} />
+                  <Detail k={translate('pair.updatedAt')} v={updatedAt === null ? translate('common.unknown') : formatTime(updatedAt, true)} />
                 </section>
-                <p className="fine">行情和 K 线仅供走势参考，不作为下单或结算价格。</p>
+                <p className="fine">{translate('pair.disclaimer')}</p>
               </>
             )
           }}

@@ -76,6 +76,11 @@
 
 .login-visual img { width: 100%; height: auto; }
 
+/* 中文以外的协议说明较长，在这个宽度以下是两行，插画让出一行的高度。 */
+@media (max-width: 359px) {
+  .login-visual:not(:lang(zh)) { width: clamp(160px, 100svh - 383px, 100%); }
+}
+
 /* 241:3246 的标志：88 × 52.618（含描边），随插画等比缩放，所以行内尺寸要大于百分比上限。 */
 .login-coin {
   --brand: var(--white);
@@ -208,7 +213,7 @@
 
 .login-terms {
   grid-row: 7;
-  margin: 0 24px;
+  margin: 0 16px;
   color: var(--login-caption);
   font: 500 12px/18px var(--sans);
   text-align: center;
@@ -2359,6 +2364,17 @@ button.ranges-k::after {
 
 .sheet-main p { margin: 0; }
 
+/* 语言选择：每行一面国旗和这种语言自己的名称。国旗是系统的表情符号，宽度固定，名称对齐。 */
+.language-list { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+.language-flag {
+  width: 32px;
+  flex: none;
+  font-size: 26px;
+  line-height: 32px;
+  text-align: center;
+}
+
 .sheet-amount .sheet-main { min-height: 335px; }
 
 .sheet-line {
@@ -3102,6 +3118,24 @@ button.ranges-k::after {
   72% { transform: translateY(-0.06em); }
 }
 
+/* 行内滚动（Marquee）：移动的距离是超出的宽度，放得下时为 0。两端停留，来得及读。 */
+.marquee {
+  display: block;
+  overflow: hidden;
+  container-type: inline-size;
+  white-space: nowrap;
+}
+
+.marquee > span {
+  display: inline-block;
+  animation: marquee 4s ease-in-out infinite alternate;
+}
+
+@keyframes marquee {
+  0%, 25% { transform: none; }
+  75%, 100% { transform: translateX(min(0px, 100cqi - 100%)); }
+}
+
 @keyframes shimmer {
   to { mask-position: 0 0; }
 }
@@ -3132,6 +3166,9 @@ button.ranges-k::after {
   }
 
   :active { transform: none !important; }
+
+  /* 不自动滚动，改为手指滑动查看。 */
+  .marquee { overflow-x: auto; }
 }
 
 /* 语义色：放在最后，覆盖同级的默认文字色。 */

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { CHAIN, WalletWrongNetworkError, useTonAddress, useTonWallet } from '@tonconnect/ui-react'
 import type { TonConnectUI } from '@tonconnect/ui-react'
+import type { TextKey } from './language.ts'
+import { translate } from './language.ts'
 
 export type TonNetwork = 'mainnet' | 'testnet'
 export type WalletNetwork = TonNetwork | 'unknown'
@@ -11,10 +13,10 @@ export function shortAddress(address: string) {
   return `${address.slice(0, 4)}…${address.slice(-4)}`
 }
 
-export const networkLabel: Record<WalletNetwork, string> = {
-  mainnet: '主网',
-  testnet: '测试网',
-  unknown: '未知网络',
+export const networkLabel: Record<WalletNetwork, TextKey> = {
+  mainnet: 'network.mainnet',
+  testnet: 'network.testnet',
+  unknown: 'network.unknown',
 }
 
 const networkChain: Record<TonNetwork, CHAIN> = {
@@ -50,15 +52,15 @@ export type WalletNetworkState =
 
 /** 提示文案；可正常连接时返回 null。不替用户切换网络，只请用户在钱包里切换。 */
 export function getNetworkNotice(state: WalletNetworkState): string | null {
-  if (state.status === 'invalid-config') return '钱包网络配置缺失或无效，暂不能连接钱包。'
+  if (state.status === 'invalid-config') return translate('network.invalidConfig')
   if (state.status !== 'mismatch') return null
-  const target = networkLabel[state.target]
-  const actual = state.actual === 'unknown' ? '无法识别钱包所在网络' : `钱包当前在 TON ${networkLabel[state.actual]}`
+  const target = translate(networkLabel[state.target])
+  const actual = state.actual === 'unknown' ? translate('network.unknownActual') : translate('network.actual', { network: translate(networkLabel[state.actual]) })
   const steps = state.isConnected
-    ? `请先断开钱包，在钱包中切换到${target}后重新连接。`
-    : `请在钱包中切换到${target}后重新连接。`
-  const testnetHint = state.target === 'testnet' ? '若钱包不支持测试网，请换用支持测试网的钱包。' : ''
-  return `${actual}，本应用只支持 TON ${target}。${steps}${testnetHint}`
+    ? translate('network.switchConnected', { network: target })
+    : translate('network.switch', { network: target })
+  const testnetHint = state.target === 'testnet' ? translate('network.testnetHint') : ''
+  return translate('network.mismatch', { actual, target, steps, testnetHint })
 }
 
 // TonConnect 的 hooks 不提供连接错误：SDK 因网络不符拒绝连接或恢复会话时，记下钱包实际所在网络供页面提示。

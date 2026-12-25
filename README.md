@@ -1,6 +1,6 @@
 # Peak App
 
-Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles use a separately configured HTTP service. The UI is in Simplified Chinese; the project docs are in English.
+Peak is a mobile-first TON wallet web app for short-term crypto price calls: for each round, a user picks a direction (看涨 bullish / 看跌 bearish) on a trading pair. Trading remains a prototype. Member profiles use a separately configured HTTP service. The UI is in Simplified Chinese and English; the project docs are in English.
 
 The code is released under the [MIT License](LICENSE). The npm package is private and is not published. Its version is independent of the [application version](#application-version).
 
@@ -120,7 +120,7 @@ The 我的资产 (my assets) card on the market home shows the connected wallet'
 - Values: `mainnet` (TonConnect `CHAIN.MAINNET`, `-239`) or `testnet` (`CHAIN.TESTNET`, `-3`). Surrounding whitespace is ignored; any other value, including a different letter case, is invalid.
 - Missing or invalid: there is no fallback network. The app does not restore a saved TON Connect session, the connect and my-wallet pages say “钱包网络配置缺失或无效，暂不能连接钱包。”, and the connect page disables its button.
 - Valid: `src/main.tsx` gives the network to TON Connect (`setConnectionNetwork`) before a saved session is restored. A wallet whose `wallet.account.chain` is the other network or an unknown chain ID is rejected both when connecting and when restoring. The pages then name the wallet's network, or say it cannot be recognized, and ask the user to switch networks in the wallet and connect again; the connect page offers “断开钱包” (disconnect wallet) for that. The app never switches the wallet's network and never infers it from the domain or the address prefix.
-- A wallet on the right network shows a “主网” (mainnet) or “测试网” (testnet) tag next to its address. The TON Connect modal's own wrong-network message is in English, because the modal has no Chinese locale.
+- A wallet on the right network shows a “主网” (mainnet) or “测试网” (testnet) tag next to its address. The TON Connect modal has no Chinese locale: it is in English, or in Russian when the browser is.
 - Local files: keep one ignored file per network, for example `.env.mainnet.local` and `.env.testnet.local`, and pick one with `npm run dev -- --mode testnet`. `npm run build -- --mode testnet` does not reach `vite build`, because npm appends the flag to the last command of the script. For a local build, set the variables in the shell instead, for example `VITE_TON_NETWORK=testnet VITE_APP_URL=https://peak.example.com npm run build`; shell variables take precedence over `.env` files.
 - Deployments: set the variable in each hosting environment; local files are not uploaded. On Vercel, the build fails when the network does not match the environment: Production (`VERCEL_ENV=production`) accepts only `mainnet`, and every other Vercel environment accepts only `testnet`. A missing or invalid value does not fail the build; it disables wallet connection at runtime. The check reads Vercel's system variable `VERCEL_ENV`, so it needs system environment variables exposed to the build (Vercel's default); local and CI builds, which have no `VERCEL_ENV`, are not checked.
 
@@ -241,7 +241,7 @@ Navigation uses the URL hash. Unknown or invalid hashes, including extra path se
 | `#/connect` | Connect wallet |
 | `#/learn`, `#/guide` | Explore activity details: 市场入门 (market basics) and 活动参与指南 (participation guide) |
 
-The rules, safety, terms, privacy and website rows of the profile open pages outside the app, and so do the terms and privacy links of the login page, the info buttons of the order pages and the round length tag. [links.ts](src/links.ts) holds the addresses: builds for `testnet` use `tokenpeak.online`, all others `tokenpeak.io`. The documentation paths start with the language, `zh-CN` for Simplified Chinese, the only one the app offers. Inside Telegram `openLink` hands them to Telegram, which chooses between its own and the system browser and keeps the Mini App open; elsewhere they open in a new tab.
+The rules, safety, terms, privacy and website rows of the profile open pages outside the app, and so do the terms and privacy links of the login page, the info buttons of the order pages and the round length tag. [links.ts](src/links.ts) holds the addresses: builds for `testnet` use `tokenpeak.online`, all others `tokenpeak.io`. The documentation paths start with the current language, `zh-CN` or `en`. Inside Telegram `openLink` hands them to Telegram, which chooses between its own and the system browser and keeps the Mini App open; elsewhere they open in a new tab.
 
 The mapping from Figma frames to screens and order states is in [DESIGN.md](DESIGN.md#12-page-inventory).
 
@@ -266,6 +266,8 @@ src/
   NavProvider.tsx     Navigation stack
   theme.ts            Light/dark theme switching and persistence
   telegram.ts         Telegram login check, native back button and popup, vertical swipes, bar colors, tap haptics, outside links, profile name
+  language.ts         Languages, the saved choice and translate()
+  locales/            UI texts, one file per language with the same keys
   links.ts            Addresses of the documentation and the website for each environment
   monitoring.ts       Event filter for Vercel Web Analytics and Speed Insights
   sample.ts           Shared sample data

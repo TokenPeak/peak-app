@@ -143,7 +143,8 @@ export function getWalletReturn(userAgent = navigator.userAgent): 'none' | `${st
 }
 
 /**
- * 启动数据里的 Telegram 名称和头像，只用于用 Telegram 登录后的“我的”页：客户端未经校验，不参与登录和接口请求。
+ * 启动数据里的 Telegram 名称、头像和语言：前两项只用于用 Telegram 登录后的“我的”页，语言只决定首次访问的界面语言。
+ * 客户端未经校验，不参与登录和接口请求。
  * 普通浏览器里返回 null；头像只接受 https 地址。
  */
 export function getTelegramUser() {
@@ -155,6 +156,7 @@ export function getTelegramUser() {
   return {
     name: [text(user.first_name), text(user.last_name)].filter(Boolean).join(' '),
     photo: photo.startsWith('https://') ? photo : '',
+    language: text(user.language_code),
   }
 }
 

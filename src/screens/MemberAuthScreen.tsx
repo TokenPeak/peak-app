@@ -4,6 +4,7 @@ import { TonConnectUIContext, UserRejectsError, WalletWrongNetworkError } from '
 import type { Wallet, WalletInfo } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
 import type { MemberSession, MemberState } from '../memberSession.ts'
+import type { TextKey } from '../language.ts'
 import { networkLabel } from '../network.ts'
 import { alertNative } from '../telegram.ts'
 import { showToast } from '../toast.ts'
@@ -15,6 +16,7 @@ import { Icon } from '../ui/Icon.tsx'
 import { LoginFrame } from './LoginScreen.tsx'
 import { cancelWalletWait } from '../walletPrompt.ts'
 import { dropWallet } from '../walletStorage.ts'
+import { translate } from '../language.ts'
 
 type LoginStatus = Exclude<MemberState['status'], 'ready'>
 type Step = 'idle' | 'sending' | 'email' | 'telegram' | 'preparing' | 'connecting' | 'verifying'
@@ -26,16 +28,16 @@ const resendMs = 60_000
 const mailProgressMs = 20_000
 
 /** 邮箱登录的进度用短提示，其余写在按钮上方。 */
-const mailProgress: Partial<Record<Step, string>> = {
-  sending: '正在发送验证码…',
-  email: '正在登录…',
+const mailProgress: Partial<Record<Step, TextKey>> = {
+  sending: 'login.sending',
+  email: 'login.loggingIn',
 }
 
-const progress: Partial<Record<Step, string>> = {
-  telegram: '正在登录…',
-  preparing: '准备钱包验证…',
-  connecting: '请在钱包中确认…',
-  verifying: '正在验证钱包…',
+const progress: Partial<Record<Step, TextKey>> = {
+  telegram: 'login.loggingIn',
+  preparing: 'login.preparing',
+  connecting: 'login.confirming',
+  verifying: 'login.verifying',
 }
 
 function loginNotice(status: LoginStatus) {
@@ -44,50 +46,50 @@ function loginNotice(status: LoginStatus) {
     case 'loading':
       return ''
     case 'outside':
-      return '请在 Telegram 小程序内使用 Telegram 登录'
+      return translate('login.telegramOnly')
     case 'missingLaunch':
     case 'launchRejected':
-      return '登录信息无效或已过期，请重新打开小程序'
+      return translate('login.launchExpired')
     case 'expired':
     case 'unauthorized':
-      return '登录已失效，请重新登录'
+      return translate('login.sessionExpired')
     case 'incomplete':
-      return '无法确认登录结果，请重试'
+      return translate('login.uncertain')
     case 'disabled':
-      return '账号已停用，无法登录'
+      return translate('login.disabled')
     case 'unavailable':
-      return '登录服务暂不可用，请稍后重试'
+      return translate('login.unavailable')
     case 'domainRejected': // 重新连接钱包也不会通过，需要服务端把本站域名加入允许名单。
-      return '登录服务未允许本站域名，暂不能用钱包登录'
+      return translate('login.domainNotAllowed')
     case 'invalidCode':
-      return '验证码错误或已失效，请重新获取'
+      return translate('login.codeInvalid')
     case 'badEmail':
-      return '邮箱格式不正确'
+      return translate('login.emailInvalid')
     case 'rateLimited':
-      return '操作过于频繁，请稍后再试'
+      return translate('login.tooMany')
     case 'invalidProof':
     case 'badAddress':
-      return '钱包签名未通过验证，请重新连接钱包'
+      return translate('login.signatureRejected')
     case 'challengeInvalid':
-      return '钱包验证已失效，请重新连接钱包'
+      return translate('login.challengeGone')
     default:
-      return '登录失败，请重试'
+      return translate('login.failed')
   }
 }
 
 /** 一次登录请求的结果说明；没有结果时按失败处理。 */
 function resultNotice(status: MemberState['status'] = 'error') {
-  return status === 'ready' ? '' : loginNotice(status) || '登录失败，请重试'
+  return status === 'ready' ? '' : loginNotice(status) || translate('login.failed')
 }
 
 function proofNotice(status: 'wrongNetwork' | 'invalidProof' | 'expiredProof', network: ApiConfig['network'] = 'mainnet') {
   switch (status) {
     case 'wrongNetwork':
-      return `钱包不在 TON ${networkLabel[network]}，请切换网络或换用支持${networkLabel[network]}的钱包后重试`
+      return translate('login.wrongNetwork', { network: translate(networkLabel[network]) })
     case 'expiredProof':
-      return '钱包验证已过期，请重新连接钱包'
+      return translate('login.challengeExpired')
     default:
-      return '钱包验证信息无效，请重新连接钱包'
+      return translate('login.proofInvalid')
   }
 }
 
@@ -106,14 +108,14 @@ function getWalletName(wallet: Wallet, wallets: WalletInfo[]) {
 
 function explainMissingCode() {
   alertNative({
-    title: '未收到验证码？',
+    title: translate('login.codeHelp'),
     message: [
-      '1. 检查邮箱地址是否填写正确。',
-      '2. 查看垃圾邮件和广告邮件文件夹。',
-      '3. 邮件可能延迟，稍等片刻后刷新收件箱。',
-      '4. 仍未收到时，倒计时结束后点“重新发送”。',
+      translate('login.codeHelpAddress'),
+      translate('login.codeHelpSpam'),
+      translate('login.codeHelpDelay'),
+      translate('login.codeHelpResend'),
     ].join('\n'),
-    action: '我已知晓',
+    action: translate('common.gotIt'),
   })
 }
 
@@ -151,15 +153,15 @@ function CodeSheet({ email, resendAt, isBusy, onSubmit, onResend, onClose }: {
   return (
     <Sheet titleId="code-title" className="code-sheet" isLocked={isBusy} onClose={onClose}>
       <div className="code-body">
-        <h2 id="code-title">验证</h2>
-        <p id="code-hint">验证码已发送至 {maskEmail(email)}，请查收并输入 {codeLength} 位验证码。</p>
+        <h2 id="code-title">{translate('login.codeTitle')}</h2>
+        <p id="code-hint">{translate('login.codeSentTo', { email: maskEmail(email), count: codeLength })}</p>
         <div className="code-field">
           <input
             ref={inputRef}
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
-            aria-label={`${codeLength} 位验证码`}
+            aria-label={translate('login.codeInput', { count: codeLength })}
             aria-describedby="code-hint"
             value={code}
             // 文字不可见，点按任何格子都从末尾继续输入。
@@ -179,7 +181,7 @@ function CodeSheet({ email, resendAt, isBusy, onSubmit, onResend, onClose }: {
         {/* 点按这一行时焦点留在输入框，键盘不收起。 */}
         <div className="code-resend" onMouseDown={(event) => event.preventDefault()}>
           <button type="button" className="code-help" onClick={explainMissingCode}>
-            <span>未收到验证码？</span>
+            <span>{translate('login.codeHelp')}</span>
           </button>
           <button
             type="button"
@@ -191,7 +193,7 @@ function CodeSheet({ email, resendAt, isBusy, onSubmit, onResend, onClose }: {
               onResend()
             }}
           >
-            {waitSeconds > 0 ? `${waitSeconds} 秒后重新发送` : '重新发送'}
+            {waitSeconds > 0 ? translate('login.resendIn', { seconds: waitSeconds }) : translate('login.resend')}
           </button>
         </div>
       </div>
@@ -237,7 +239,8 @@ export function MemberAuthScreen({ status, session, config }: {
     challengeRef.current = null
     stepRef.current = next
     setStep(next)
-    showToast(mailProgress[next] ?? '', mailProgressMs)
+    const text = mailProgress[next]
+    showToast(text ? translate(text) : '', mailProgressMs)
   }
 
   const submitTon = useCallback(async (wallet: Wallet, challenge: Challenge) => {
@@ -266,7 +269,7 @@ export function MemberAuthScreen({ status, session, config }: {
       finish(
         error instanceof WalletWrongNetworkError
           ? proofNotice('wrongNetwork', config?.network)
-          : error instanceof UserRejectsError ? '已取消钱包登录' : '钱包连接失败，请重试',
+          : error instanceof UserRejectsError ? translate('login.walletCancelled') : translate('wallet.failed'),
       )
       ui.closeModal()
     })
@@ -277,7 +280,7 @@ export function MemberAuthScreen({ status, session, config }: {
     return ui.onModalStateChange((state) => {
       if (state.status !== 'closed' || state.closeReason !== 'action-cancelled') return
       // 保留挑战：在钱包里确认后回到本页，用户常在结果送达前就关掉弹窗，随后到达的连接仍然登录。
-      if (stepRef.current === 'connecting') finish('已关闭钱包弹窗，在钱包中确认后仍会登录')
+      if (stepRef.current === 'connecting') finish(translate('login.walletClosed'))
     })
   }, [ui, finish])
 
@@ -293,11 +296,11 @@ export function MemberAuthScreen({ status, session, config }: {
     begin('sending')
     const result = await session.sendEmailCode(address)
     if (result.status !== 'ok') {
-      const failure = isResend ? '验证码重新发送失败，请重试' : '验证码发送失败，请重试'
+      const failure = isResend ? translate('login.resendFailed') : translate('login.sendFailed')
       finish(result.status === 'error' ? failure : loginNotice(result.status))
       return
     }
-    finish(isResend ? '验证码已重新发送' : '验证码已发送')
+    finish(isResend ? translate('login.codeResent') : translate('login.codeSent'))
     setSentTo(address)
     setResendAt(Date.now() + resendMs)
     setIsCodeOpen(true)
@@ -308,7 +311,7 @@ export function MemberAuthScreen({ status, session, config }: {
     if (isBusy) return
     const address = email.trim()
     if (!event.currentTarget.checkValidity()) {
-      showToast(address ? '邮箱格式不正确' : '请输入电子邮箱')
+      showToast(address ? translate('login.emailInvalid') : translate('login.emailHint'))
     } else if (address === sentTo) {
       // 弹层误关后直接回到输入，不重复发信；需要新验证码时在弹层里重新发送。
       setIsCodeOpen(true)
@@ -333,7 +336,7 @@ export function MemberAuthScreen({ status, session, config }: {
 
   async function startTon() {
     if (!ui || !config?.domain || !config.payloadField) {
-      showToast('当前环境未配置 TON Connect 登录')
+      showToast(translate('login.tonNotConfigured'))
       return
     }
     begin('preparing')
@@ -356,13 +359,15 @@ export function MemberAuthScreen({ status, session, config }: {
       await ui.openModal()
     } catch {
       challengeRef.current = null
-      finish('无法打开钱包连接，请重试')
+      finish(translate('wallet.listFailed'))
     }
   }
 
+  const progressText = progress[step]
+
   return (
     <LoginFrame>
-      <p className="login-notice"><Loading>{progress[step]}</Loading></p>
+      <p className="login-notice"><Loading>{progressText && translate(progressText)}</Loading></p>
       <div className="login-actions">
         <form className="login-email" noValidate onSubmit={submitEmail}>
           <input
@@ -371,22 +376,22 @@ export function MemberAuthScreen({ status, session, config }: {
             inputMode="email"
             autoComplete="email"
             required
-            aria-label="电子邮箱"
+            aria-label={translate('login.email')}
             aria-describedby="login-terms"
-            placeholder="请输入电子邮箱"
+            placeholder={translate('login.emailHint')}
             value={email}
             // 发送期间不设只读，否则 iOS 收起键盘。
             readOnly={isBusy && step !== 'sending'}
             onChange={(event) => setEmail(event.target.value)}
           />
-          <button type="submit" disabled={isBusy} aria-busy={step === 'sending'}>发送验证码</button>
+          <button type="submit" disabled={isBusy} aria-busy={step === 'sending'}>{translate('login.sendCode')}</button>
         </form>
-        <p className="login-or">或</p>
+        <p className="login-or">{translate('login.or')}</p>
         <div className="login-methods">
           <button
             type="button"
             disabled={isBusy}
-            aria-label="使用 Telegram 登录"
+            aria-label={translate('login.withTelegram')}
             aria-describedby="login-terms"
             aria-busy={step === 'telegram'}
             onClick={() => void startTelegram()}
@@ -397,7 +402,7 @@ export function MemberAuthScreen({ status, session, config }: {
           <button
             type="button"
             disabled={isBusy}
-            aria-label="使用 TON Connect 登录"
+            aria-label={translate('login.withTon')}
             aria-describedby="login-terms"
             aria-busy={step === 'preparing' || step === 'verifying'}
             onClick={() => void startTon()}

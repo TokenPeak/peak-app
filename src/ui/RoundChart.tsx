@@ -9,6 +9,7 @@ import {
 import { playTap } from '../telegram.ts'
 import type { ChartRange, ChartTarget, Point } from '../market.ts'
 import { Skeleton } from './chrome.tsx'
+import { translate } from '../language.ts'
 
 /** 可能被服务端修正的末尾几根单独绘制，其余折线只在数据更新时重算，动画逐帧只改变换矩阵。 */
 const tailCount = 12
@@ -213,7 +214,7 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
       {targetStyle && (
         <>
           <span className="chart-target" style={targetStyle} />
-          <span className="chart-tag" style={targetStyle}>目标价</span>
+          <span className="chart-tag" style={targetStyle}>{translate('common.target')}</span>
         </>
       )}
       {latestY !== null && (
@@ -278,7 +279,7 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
           <div className={selectedX < 0.5 ? 'chart-tooltip right' : 'chart-tooltip'}>
             <b>{formatCandleTime(selected.time, barSeconds)}</b>
             <dl>
-              {([['开盘', selected.open], ['收盘', selected.close], ['最高', selected.high], ['最低', selected.low]] as const).map(([name, value]) => (
+              {([[translate('chart.open'), selected.open], [translate('chart.close'), selected.close], [translate('chart.high'), selected.high], [translate('chart.low'), selected.low]] as const).map(([name, value]) => (
                 <div key={name}>
                   <dt>{name}</dt>
                   <dd>{formatUsd(value)}</dd>
@@ -300,7 +301,7 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
  */
 export function RoundChart({ candles, range, isLoading, ...props }: Omit<LiveChartProps, 'range'> & { range: ChartRange | null; isLoading?: boolean }) {
   return (
-    <div className={range?.barSeconds ? 'chart live candles' : 'chart live'} role="img" aria-label="本轮价格走势示意图">
+    <div className={range?.barSeconds ? 'chart live candles' : 'chart live'} role="img" aria-label={translate('chart.label')}>
       {/* 换图表类型或蜡烛周期时换新的画面，直接到位：两种画面的右端和时长不同，从旧画面过渡时线会先脱开圆点再追上来。 */}
       {candles.length && range ? <LiveChart key={range.barSeconds} candles={candles} range={range} {...props} /> : (
         <>
