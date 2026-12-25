@@ -175,10 +175,12 @@ To release, fetch `origin` and run `node scripts/release-prepare.mjs` on `dev`. 
 | --- | --- |
 | Local development and ordinary CI | `v<localVersion>-local（本地）` |
 | Preview from a feature branch | `v<planned>-preview.g<short-sha>（预览）` |
-| Preview from `dev` | `v<planned>-dev.g<short-sha>（测试）` |
+| Preview from `dev` | `v<planned>-dev.<update>（测试）` |
 | Production from `main` | `v<major.minor.patch>`. **Blocked**, see below |
 
-`<planned>` is the version the pending `Unreleased` entries would release: `initialVersion` before the first release (`localVersion` if it is unset), the newest release if nothing is pending. It is a label, never a release.
+`<planned>` is the version the pending `Unreleased` entries would release: `initialVersion` before the first release (`localVersion` if it is unset), the newest release if nothing is pending. It stays the same until that release is on `main`, so it does not tell two `dev` builds apart. It is a label, never a release.
+
+`<update>` does: it is the number of commits on `dev`'s first-parent line, so every branch merged into `dev` raises it by one (`fetchUpdates` in [site-version.mjs](scripts/site-version.mjs)). Vercel clones only the newest 10 commits, so the build first reads the missing history from the public GitHub repository, without credentials. If that fails, the label shows `g<short-sha>` instead of a wrong number.
 
 **Production builds stay blocked.** A `main` build checks that `Unreleased` is empty and that the newest version follows from its entries, then fails with `Production x.y.z is blocked until the Codex code review and the verification run of its exact commit are enforced`. A release needs both, and nothing enforces either today. Vercel assigns production domains automatically when a build is ready, so lifting this block would publish every merge to `main` with no dual code review, no verified commit and no artifact check before traffic. Lift it only in a reviewed change that enforces them. `dev` builds fail while the Preview setting `PEAK_LEDGER_READ_TOKEN` exists. Removing it is a separate, authorized settings change.
 

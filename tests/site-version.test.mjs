@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { resolveSiteVersion } from '../scripts/site-version.mjs'
+import { countUpdates, fetchUpdates, resolveSiteVersion } from '../scripts/site-version.mjs'
 import { formatVersionLabel } from '../scripts/version.ts'
 
 const config = { initialVersion: '1.0.2', localVersion: '1.0.1' }
@@ -44,6 +44,48 @@ test('previews show the version their pending entries would release, never a rel
   assert.equal(resolveSiteVersion(config, empty + first, hosted('preview', 'dev')).version, '1.0.2-dev.gaaaaaaaaaaaa')
   assert.equal(resolveSiteVersion({ ...config, initialVersion: null }, empty, hosted('preview', 'dev')).version,
     '1.0.1-dev.gaaaaaaaaaaaa')
+})
+
+test('every update of dev gets the next number, other previews keep the commit', () => {
+  const count = (updates) => resolveSiteVersion(config, empty, hosted('preview', 'dev'), () => updates).version
+  assert.equal(count(85), '1.0.2-dev.85')
+  assert.equal(count(86), '1.0.2-dev.86')
+  assert.equal(count(null), '1.0.2-dev.gaaaaaaaaaaaa')
+  const never = () => assert.fail('Only dev is numbered')
+  assert.equal(resolveSiteVersion(config, empty, hosted('preview', 'feature'), never).version, '1.0.2-preview.gaaaaaaaaaaaa')
+  assert.equal(resolveSiteVersion(config, empty, {}, never).version, '1.0.1-local')
+  assert.throws(() => resolveSiteVersion(config, empty + first, hosted('production', 'main'), never), /is blocked/)
+})
+
+test('the build completes a shallow clone, and the output check always gets the same number', () => {
+  const env = hosted('preview', 'dev')
+  // A clone like Vercel's: only the newest 10 commits until the rest is fetched.
+  const makeGit = (isShallow, canFetch) => {
+    const calls = []
+    return { calls, git: (...args) => {
+      calls.push(args.join(' '))
+      if (args[0] === 'rev-parse') return `${isShallow}`
+      if (args[0] === 'rev-list') return isShallow ? '10' : '85'
+      if (!canFetch) throw new Error('offline')
+      isShallow = false
+      return ''
+    } }
+  }
+  const online = makeGit(true, true)
+  assert.equal(countUpdates(env, online.git), null)
+  assert.equal(fetchUpdates(env, online.git), 85)
+  assert.equal(countUpdates(env, online.git), 85)
+  assert.deepEqual(online.calls.filter((call) => call.startsWith('fetch')),
+    [`fetch --quiet --unshallow https://github.com/sample/app.git ${commit}`])
+
+  const offline = makeGit(true, false)
+  assert.equal(fetchUpdates(env, offline.git), null)
+  assert.equal(countUpdates(env, offline.git), null)
+
+  const complete = makeGit(false, false)
+  assert.equal(fetchUpdates(env, complete.git), 85)
+  assert.ok(!complete.calls.some((call) => call.startsWith('fetch')))
+  assert.equal(fetchUpdates(env, () => { throw new Error('no git') }), null)
 })
 
 test('production checks its released version, then stays blocked until both release prerequisites are enforced', () => {

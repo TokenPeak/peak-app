@@ -1,10 +1,49 @@
+import { execFileSync } from 'node:child_process'
 import { checkChangelog, getExpectedVersion, getHighestImpact, readReleases } from './changelog.mjs'
 import { requireCommit } from './version.ts'
 
+const runGit = (...args) => execFileSync('git', args, {
+  encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+}).trim()
+
+/**
+ * How many updates `dev` has received: the commits on its first-parent line, so one merged branch counts once.
+ * Returns null while the history is incomplete. The label then shows the commit instead of a wrong number.
+ * @param {Record<string, string | undefined>} env
+ */
+export function countUpdates({ VERCEL_GIT_COMMIT_SHA: commit }, git = runGit) {
+  try {
+    if (git('rev-parse', '--is-shallow-repository') !== 'false') return null
+    return Number(git('rev-list', '--count', '--first-parent', commit)) || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * countUpdates for the build. Vercel clones only the newest 10 commits, so the rest comes from the public repository
+ * first, without credentials. The output check only counts: after a failed fetch both get null and agree.
+ * @param {Record<string, string | undefined>} env
+ */
+export function fetchUpdates(env, git = runGit) {
+  try {
+    if (git('rev-parse', '--is-shallow-repository') !== 'false') {
+      git('fetch', '--quiet', '--unshallow',
+        `https://github.com/${env.VERCEL_GIT_REPO_OWNER}/${env.VERCEL_GIT_REPO_SLUG}.git`, env.VERCEL_GIT_COMMIT_SHA)
+    }
+  } catch {
+    // A deployment does not fail for its number.
+  }
+  return countUpdates(env, git)
+}
+
 // Production releases are the newest CHANGELOG.md section, reviewed in the dev-to-main pull request.
-// Builds read no ledger, deployment ID or API credential.
-/** @returns {import('./version.ts').BuildVersion} */
-export function resolveSiteVersion(config, changelog, env) {
+// Builds read no ledger, deployment ID or API credential. `count` numbers the builds of `dev`.
+/**
+ * @param {(env: Record<string, string | undefined>) => number | null} [count]
+ * @returns {import('./version.ts').BuildVersion}
+ */
+export function resolveSiteVersion(config, changelog, env, count = () => null) {
   if (env.PEAK_RELEASE_RECORD !== undefined || env.PEAK_LEDGER_TOKEN || env.PEAK_VERCEL_TOKEN ||
       env.PEAK_LEDGER_READ_TOKEN) {
     throw new Error('Builds take no release records or ledger credentials')
@@ -29,7 +68,8 @@ export function resolveSiteVersion(config, changelog, env) {
     const planned = !latest ? config.initialVersion ?? config.localVersion
       : impact === 'none' ? latest : getExpectedVersion(latest, impact, config.initialVersion)
     const channel = ref === 'dev' ? 'dev' : 'preview'
-    return { version: planned + '-' + channel + '.g' + commit.slice(0, 12), channel, commit }
+    const update = (channel === 'dev' && count(env)) || 'g' + commit.slice(0, 12)
+    return { version: `${planned}-${channel}.${update}`, channel, commit }
   }
   if (ref !== 'main' || env.VERCEL_GIT_PROVIDER !== 'github' || !env.VERCEL_GIT_REPO_OWNER || !env.VERCEL_GIT_REPO_SLUG) {
     throw new Error('Expected the approved GitHub source branch')
