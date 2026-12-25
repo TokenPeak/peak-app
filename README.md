@@ -291,6 +291,7 @@ src/
   roundFeed.ts        Live quote and candles of the open round
   chartMotion.ts      Chart animation
   quoteFlight.ts      Open round price moving into the header on scroll
+  assetDock.ts        Asset card collapsing into the market home's header on scroll
   spoiler.ts          Particles that hide the asset card's values
   assetView.ts        Whether the connected wallet's asset values are hidden, shown or exact
   marketApi.ts        Public market endpoints and response validation

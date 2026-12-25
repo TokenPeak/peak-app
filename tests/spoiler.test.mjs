@@ -16,6 +16,7 @@ const canvas = {
 }
 const text = {
   offsetWidth: 40,
+  getBoundingClientRect: () => ({ width: 40 }),
   style: { setProperty: (name, value) => { if (name === '--shown') shown = Number(value) } },
   getAnimations: () => [{ finish: () => { finished += 1 } }],
 }
@@ -146,6 +147,31 @@ test('a tap before the first particles or without a readable text still works', 
   assert.ok(visible().length > 0)
   run(900)
   assert.deepEqual([shown, frames.size], [1, 0])
+})
+
+test('in the header, where the card is small, the particles still gather into the digits', (t) => {
+  const getDigits = (textScale, canvasScale) => {
+    const digits = []
+    t.mock.method(text, 'getBoundingClientRect', () => ({ width: 40 * textScale }))
+    t.mock.method(canvas, 'getBoundingClientRect', () => ({ left: 10, top: 20, width: 112 * canvasScale, height: 52 * canvasScale }))
+    t.mock.method(globalThis, 'getComputedStyle', () => ({ ...style, fontWeight: 800, fontSize: '38px', fontFamily: 'synthetic', visibility: 'visible' }))
+    const { createElement } = globalThis.document
+    t.mock.method(globalThis.document, 'createElement', () => ({
+      getContext: () => ({
+        ...createElement().getContext(), measureText: () => ({ fontBoundingBoxAscent: 0 }),
+        fillText(data, x, y) { digits.push([data, Math.round(x), Math.round(y), Math.round(parseFloat(this.font.split(' ')[1]))]) },
+      }),
+    }))
+    const nodes = [{ data: '7', parentElement: { closest: () => null } }]
+    t.mock.method(globalThis.document, 'createTreeWalker', () => ({ nextNode() { return (this.currentNode = nodes.pop()) } }))
+    t.mock.method(globalThis.document, 'createRange', () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ left: 10 + 40 * canvasScale, top: 20 + 10 * canvasScale }) }))
+    startSpoiler(canvas, text, true).toggle(false)
+    return digits
+  }
+  assert.deepEqual(getDigits(1, 1), [['7', 40, 10, 38]])
+  assert.deepEqual(getDigits(0.45, 0.45), [['7', 40, 10, 38]])
+  // The cloud over the change is smaller than its text, so the digits are larger on its canvas.
+  assert.deepEqual(getDigits(0.8, 0.4), [['7', 40, 10, 76]])
 })
 
 test('a tap during the change turns back from where it is', () => {
