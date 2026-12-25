@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, MouseEvent, ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { useTonConnectUI } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -22,7 +22,6 @@ import { connectWallet } from '../walletPrompt.ts'
 import { useIsWalletRestoring } from '../walletStorage.ts'
 import { assetViews, readAssetView, saveAssetView } from '../assetView.ts'
 import { useSpoiler } from '../spoiler.ts'
-import type { Point } from '../spoiler.ts'
 import { translate } from '../language.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
@@ -120,10 +119,10 @@ function ConnectionButton() {
 }
 
 /** 可以用粒子遮住的内容（Telegram 剧透效果）。tone 是粒子的颜色，缺省与文字相同。 */
-function Spoiler({ isHidden, from, tone, children }: { isHidden: boolean; from: Point | null; tone?: 'up' | 'down'; children: ReactNode }) {
+function Spoiler({ isHidden, tone, children }: { isHidden: boolean; tone?: 'up' | 'down'; children: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const text = useRef<HTMLSpanElement>(null)
-  useSpoiler(canvas, text, isHidden, from)
+  useSpoiler(canvas, text, isHidden)
   return (
     <span className={tone ? `spoiler spoiler-${tone}` : 'spoiler'}>
       <span className="spoiler-text" ref={text}>{children}</span>
@@ -133,7 +132,7 @@ function Spoiler({ isHidden, from, tone, children }: { isHidden: boolean; from: 
 }
 
 /**
- * 资产卡的总值和涨跌（项目负责人 2026-12-25 的决定）：默认由粒子遮住，每次点击依次擦除粒子显示数值、显示总值的完整精度、恢复粒子。
+ * 资产卡的总值和涨跌（项目负责人 2026-12-25 的决定）：默认由粒子遮住，每次点击依次由粒子聚成数值、显示总值的完整精度、散回粒子。
  * 记住这个钱包上次的状态，换钱包或退出登录后重新遮住（assetView.ts）。worth 为 null 时没有可以遮住的内容，只显示 --。
  */
 function AssetValues({ address, worth }: { address: string; worth: ReturnType<typeof getWalletWorth> }) {
@@ -141,7 +140,6 @@ function AssetValues({ address, worth }: { address: string; worth: ReturnType<ty
     const view = readAssetView(address)
     return { view, isExact: view === 'exact' }
   })
-  const [from, setFrom] = useState<Point | null>(null)
   const isHidden = !!worth && view === 'hidden'
   // 只在数字里的小数点处分开，货币符号本身可能带点。
   const total = worth && isExact ? formatExactUsd(worth.exact) : formatUsd(worth?.total)
@@ -151,13 +149,13 @@ function AssetValues({ address, worth }: { address: string; worth: ReturnType<ty
   const values = (
     <>
       <span className="summit-price" style={{ '--decimals': fraction?.length ?? 0 } as CSSProperties}>
-        <Spoiler isHidden={isHidden} from={from}>
+        <Spoiler isHidden={isHidden}>
           <Ticker text={whole} />
           {fraction !== undefined && <>.<small><Ticker text={fraction} /></small></>}
         </Spoiler>
       </span>
       <span className="summit-change">
-        <Spoiler isHidden={isHidden} from={from} tone={trend === 'up' || trend === 'down' ? trend : undefined}>
+        <Spoiler isHidden={isHidden} tone={trend === 'up' || trend === 'down' ? trend : undefined}>
           <span>{trendMark[trend] && <span className="summit-trend" aria-hidden="true">{trendMark[trend]}</span>}<Ticker text={formatPercent(worth?.percent)} /></span>
           <span><Ticker text={formatDelta(worth?.change)} /></span>
         </Spoiler>
@@ -168,11 +166,9 @@ function AssetValues({ address, worth }: { address: string; worth: ReturnType<ty
 
   const change = worth.change === null ? translate('market.assetsChangeUnknown')
     : translate('market.assetsChange', { trend: translate(trendWord[trend]), percent: formatPercent(worth.percent), delta: formatDelta(worth.change) })
-  const showNext = ({ detail, clientX, clientY }: MouseEvent) => {
-    // 键盘触发的点击没有位置。
-    setFrom(detail ? { x: clientX, y: clientY } : null)
+  const showNext = () => {
     const next = assetViews[(assetViews.indexOf(view) + 1) % assetViews.length]
-    // 从完整精度恢复粒子时文字不变，直接被盖住，下次擦除时才换回两位小数。
+    // 从完整精度散回粒子时文字不变，下次显示时才换回两位小数。
     setState({ view: next, isExact: next !== 'shown' })
     saveAssetView(address, next)
   }

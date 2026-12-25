@@ -80,7 +80,7 @@ Before every coding change, apply the lessons from repeated rework. Define the s
 | Connected wallet balances from TON Center; their USDT value (`getWalletWorth`) | `src/api/walletApi.ts`; `src/market.ts` |
 | Open round: per-second quote and candle feed with the service's clock, history for the chosen range or candle period; chart animation | `src/roundFeed.ts`; `src/chartMotion.ts` |
 | Open round: the current price moving into the fixed header while the page scrolls (`useQuoteFlight`) | `src/quoteFlight.ts` |
-| Asset card: the particles that hide its values, cleared and restored from the tapped point (`useSpoiler`); the last view of the connected wallet (`peak.assets`) | `src/spoiler.ts`; `src/assetView.ts` |
+| Asset card: the particles that hide its values, gather into them and scatter again (`useSpoiler`); the last view of the connected wallet (`peak.assets`) | `src/spoiler.ts`; `src/assetView.ts` |
 | Trading pair search, recent pairs and list, shared by `PairsScreen` and the open round's sheet; pairs viewed in this browser (`peak.recent`) | `src/ui/PairPicker.tsx`; `src/recentPairs.ts` |
 | Market rows, number ticker, request states, live round chart, token icons | `src/ui/market.tsx`, `src/ui/RoundChart.tsx`, `src/ui/tokens.ts` |
 | Member and TON requests, saved member session | `src/api/memberApi.ts`, `src/memberSession.ts` |

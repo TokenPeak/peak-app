@@ -144,7 +144,7 @@
           if (find('.summit-change .summit-trend')?.textContent !== '▲') failures.push(label + ' asset trend')
         }
         for (const item of doc.querySelectorAll('.spoiler')) {
-          // The particles cover the whole value, and even the exact total keeps its distance from the edges of the card.
+          // The canvas leaves the particles room around the whole value, and even the exact total keeps its distance from the edges of the card.
           const [box, dots, card] = [item, item.querySelector('canvas'), find('.summit')].map(element => element.getBoundingClientRect())
           if (dots.left > box.left || dots.right < box.right || dots.height < box.height) failures.push(label + ' uncovered value')
           if (box.left < card.left + 12 || box.right > card.right - 12) failures.push(label + ' asset value width ' + box.width)
