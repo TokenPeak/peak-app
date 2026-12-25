@@ -6,12 +6,15 @@ import { confirmNative } from './telegram.ts'
 declare const peakVersion: string
 
 const checkMs = 60_000
+/** 部署切换的几秒里 version.json 可能先于首页更新，这时刷新会拿到旧首页和已删除的脚本。发现新版本后等这么久再确认一次。 */
+const settleMs = 20_000
 
 /**
  * 页面开着时发现新部署的版本，用原生弹窗问用户是否刷新。每分钟和回到页面时各检查一次，只在页面可见时请求。
  * 选择暂不更新后，同一版本不再提示；之后又有新版本时再问。有弹层、钱包列表或进行中的操作时先不打断，下次检查再问。
  */
 export function watchUpdates(ui: Pick<TonConnectUI, 'modalState'>, current = peakVersion) {
+  let found = ''
   let declined = ''
   let isChecking = false
 
@@ -23,7 +26,10 @@ export function watchUpdates(ui: Pick<TonConnectUI, 'modalState'>, current = pea
     isChecking = true
     const body = await fetchJson(`${window.location.origin}/version.json`, AbortSignal.timeout(10_000))
     const latest = isObject(body) && hasText(body.version) ? body.version : current
-    if (latest !== current && latest !== declined && isInterruptible()) {
+    if (latest !== current && latest !== found) {
+      found = latest
+      setTimeout(check, settleMs)
+    } else if (latest !== current && latest !== declined && isInterruptible()) {
       const answer = await confirmNative({
         title: '发现新版本',
         message: 'Peak 已更新。立即更新会刷新页面；也可以暂不更新，继续使用当前版本。',
