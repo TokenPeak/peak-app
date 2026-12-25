@@ -4,7 +4,7 @@ import { formatPercent, formatPrice, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
 import type { MarketPair } from '../api/marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
-import { Loading, Pair, TokenMark } from './chrome.tsx'
+import { Loading, Pair, Skeleton, TokenMark } from './chrome.tsx'
 import { getToken } from './tokens.ts'
 
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
@@ -13,7 +13,7 @@ const trendLabel: Record<Trend, string> = { up: '上涨', down: '下跌', flat: 
 const toNumber = (text: string) => Number(text.replace(/[^\d.-]/g, ''))
 
 /**
- * 数值文字变化时只让变了的字符滚入：数值变大从下方、变小从上方，其余字符不动。按从右往左的位置比较，
+ * 数值文字变化时只让变了的字符滚入并轻轻回弹：数值变大从下方、变小从上方，其余字符不动。按从右往左的位置比较，
  * 位数变化时小数点仍对齐。不是数值（如 --）时直接显示文字。读屏只读完整文字。系统要求减少动态效果时不滚动。
  */
 export function Ticker({ text }: { text: string }) {
@@ -54,8 +54,14 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
   )
 }
 
-/** 报价行（Figma Peak / Market row）：hasPair 为交易对样式，否则为单币样式。没有行情时价格为 --，没有 onClick 时为静态行。 */
-function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: MarketPair; hasPair?: boolean; onClick?: () => void }) {
+/** 报价行（Figma Peak / Market row）：hasPair 为交易对样式，否则为单币样式。没有行情时价格为 --，首次加载时为骨骼条，没有 onClick 时为静态行。 */
+function MarketRow({ base, pair, hasPair, isLoading, onClick }: {
+  base: string
+  pair?: MarketPair
+  hasPair?: boolean
+  isLoading?: boolean
+  onClick?: () => void
+}) {
   const body = (
     <>
       {hasPair ? <Pair base={base} size={34} /> : <TokenMark symbol={base} size={34} />}
@@ -65,9 +71,11 @@ function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: Mark
           <small>{getToken(base)?.name}</small>
         </span>
         <span className="end">
-          <b><Ticker text={formatPrice(pair?.price)} /></b>
+          <b>{isLoading ? <Skeleton>0,000.00</Skeleton> : <Ticker text={formatPrice(pair?.price)} />}</b>
           {/* 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅。 */}
-          <small className={`tone-${trendTone[getTrend(pair?.change ?? null)]}`}>{pair ? <Change pair={pair} /> : '--'}</small>
+          <small className={`tone-${trendTone[getTrend(pair?.change ?? null)]}`}>
+            {isLoading ? <Skeleton>00.00%</Skeleton> : pair ? <Change pair={pair} /> : '--'}
+          </small>
         </span>
       </span>
     </>
@@ -81,26 +89,43 @@ function MarketRow({ base, pair, hasPair, onClick }: { base: string; pair?: Mark
   )
 }
 
-/** 始终显示原设计的 USDT 交易对；行情按币种填入，加载中、失败或接口未提供时行和布局不变。 */
-export function MarketList({ label, bases, pairs, hasPair, getAction }: {
+/** 首次加载时列表的总行数：已知的币种之外用骨骼行补足，行情到达时列表不会突然变长。 */
+const loadingRows = 10
+
+/** 始终显示原设计的 USDT 交易对；行情按币种填入，失败或接口未提供时行和布局不变，首次加载时数值为骨骼条。 */
+export function MarketList({ label, bases, pairs, hasPair, isLoading = false, getAction }: {
   label: string
   bases: string[]
   pairs: MarketPair[]
   hasPair?: boolean
+  isLoading?: boolean
   /** 返回该行的点击操作，没有则为静态行。 */
   getAction: (pair?: MarketPair) => (() => void) | undefined
 }) {
   return (
-    <section className="card list" aria-label={label}>
+    <section className="card list" aria-label={label} aria-busy={isLoading}>
+      <span className="sr-only"><Loading>{isLoading ? '行情加载中' : ''}</Loading></span>
       {bases.map((base, index) => {
         const pair = pairs.find((item) => item.base === base && item.quote === 'USDT')
         return (
           <div key={base}>
             {index > 0 && <div className={hasPair ? 'list-divider' : 'list-divider token'} />}
-            <MarketRow base={base} pair={pair} hasPair={hasPair} onClick={getAction(pair)} />
+            <MarketRow base={base} pair={pair} hasPair={hasPair} isLoading={isLoading} onClick={getAction(pair)} />
           </div>
         )
       })}
+      {isLoading && Array.from({ length: loadingRows - bases.length }, (_, index) => (
+        <div key={index} aria-hidden="true">
+          <div className={hasPair ? 'list-divider' : 'list-divider token'} />
+          <div className="market-row">
+            <span className={hasPair ? 'skeleton token-skeleton pair' : 'skeleton token-skeleton'} />
+            <span className="quote">
+              <span><b><Skeleton>TOKEN</Skeleton></b><small><Skeleton>Token name</Skeleton></small></span>
+              <span className="end"><b><Skeleton>0,000.00</Skeleton></b><small><Skeleton>00.00%</Skeleton></small></span>
+            </span>
+          </div>
+        </div>
+      ))}
     </section>
   )
 }

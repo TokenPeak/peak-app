@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { Pair, Phone, RoundButton, Sheet, SidePill } from '../ui/chrome.tsx'
+import { Loading, Pair, Phone, RoundButton, Sheet, SidePill, Skeleton } from '../ui/chrome.tsx'
 import { RoundChart } from '../ui/RoundChart.tsx'
 import type { ChartPoint } from '../ui/RoundChart.tsx'
 import type { Side } from '../ui/chrome.tsx'
@@ -98,13 +98,17 @@ function Chart({ phase }: { phase: RoundPhase }) {
 
 /**
  * 时间控件和图表类型按钮：趋势图选展示的时间范围，蜡烛图选每根的周期，放不下时左右滑动，选中项滚到中间。
- * 按钮显示切换后的类型：蜡烛图总从第一项（1秒）开始，切回趋势图时恢复之前的范围。示例图表不随范围变化，没有 onSelect 时仅作展示。
+ * 按钮显示切换后的类型。示例图表不随范围变化，没有 onSelect 时仅作展示。
  */
-function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange; onSelect?: (range: ChartRange) => void }) {
+function Ranges({ ranges = chartRanges, selected, onSelect, onSwitch }: {
+  ranges?: readonly ChartRange[]
+  /** 行情还没读到时没有选中项。 */
+  selected: ChartRange | null
+  onSelect?: (range: ChartRange) => void
+  onSwitch?: (ranges: readonly ChartRange[]) => void
+}) {
   const trackRef = useRef<HTMLDivElement>(null)
-  const isCandle = !!selected.barSeconds
-  const ranges = isCandle ? candlePeriods : chartRanges
-  const lineRangeRef = useRef(chartRanges[0])
+  const isCandle = ranges === candlePeriods
   // 双色图标不能用遮罩着色，深色主题用设计给的另一份素材。
   const isDark = currentTheme() === 'dark'
   const icon = isCandle
@@ -131,33 +135,29 @@ function Ranges({ selected = chartRanges[0], onSelect }: { selected?: ChartRange
           ) : <span key={range.label} className={className}>{range.label}</span>
         })}
       </div>
-      {onSelect ? (
+      {onSwitch ? (
         <button type="button" className="ranges-k" aria-label={isCandle ? '切换为趋势图' : '切换为蜡烛图'}
-          onClick={() => {
-            if (!isCandle) lineRangeRef.current = selected
-            onSelect(isCandle ? lineRangeRef.current : candlePeriods[0])
-          }}>{icon}</button>
+          onClick={() => onSwitch(isCandle ? chartRanges : candlePeriods)}>{icon}</button>
       ) : <span className="ranges-k" aria-hidden="true">{icon}</span>}
     </div>
   )
 }
 
-/** 可下单阶段的走势图和时间范围。所选范围取不到完整数据时清空图表并说明，不用其他范围的走势代替。 */
+/** 可下单阶段的走势图和时间范围。所选范围读取失败时清空图表并说明，不用其他范围的走势代替。 */
 function LiveMarket({ market, targetPrice, onPoint }: {
   market: RoundMarket
   targetPrice: string | null
   onPoint: (point: ChartPoint | undefined) => void
 }) {
-  const { selected, candles, shown, range, status, setRange } = market
-  const { label } = range
-  const note = { loading: '', ready: '', partial: `${label}走势暂不可用，现有行情不足${label}`, failed: `${label}走势暂不可用，正在重新获取` }[status]
+  const { selected, candles, now, shown, range, status, isLoading, ranges, setRange, setRanges } = market
+  const note = range && candles.length > 0 && status === 'failed' ? `${range.label}走势暂不可用，正在重新获取` : ''
   return (
     <>
       <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
-        <RoundChart key={selected?.code} candles={candles} range={shown} targetPrice={targetPrice} onPoint={onPoint} />
+        <RoundChart key={selected?.code} candles={candles} now={now} range={shown} isLoading={isLoading} targetPrice={targetPrice} onPoint={onPoint} />
         <p className="chart-note" role="status">{note}</p>
       </div>
-      <Ranges selected={range} onSelect={setRange} />
+      <Ranges ranges={ranges} selected={range} onSelect={setRange} onSwitch={setRanges} />
     </>
   )
 }
@@ -394,10 +394,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const sealed = down ? sampleClosedDown : sampleClosed
   const round = open ? undefined : sealed
   const market = useRoundMarket(pair, open)
-  const { selected, data } = market
+  const { selected, data, isLoading } = market
   const { closesIn, roundStart } = useCloseCountdown(open)
   const sampleLiveTarget = useSampleTarget(open ? selected?.code : undefined, roundStart)
   const targetText = sampleLiveTarget ? formatUsd(sampleLiveTarget) : '未知'
+  const isTargetLoading = isLoading || (!!data && sampleLiveTarget === undefined)
   /** 指针或手指在走势图上时，当前价格、涨跌幅和涨跌额改为竖线处的值（参考价不变），涨跌后显示那一刻的时间。 */
   const [point, setPoint] = useState<ChartPoint>()
   const pointChange = point && getChangeAt(point.price, data)
@@ -473,9 +474,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           </button>
         </header>
         <section className="price">
-          <p className="price-label">当前价格</p>
+          <p className="price-label">当前价格<span className="sr-only"><Loading>{isLoading ? '行情加载中' : ''}</Loading></span></p>
           <p className="price-row">
-            <span className="price-now">{open ? (point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />) : sealed.price}</span>
+            <span className="price-now">
+              {!open ? sealed.price : isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />}
+            </span>
             {open && (
               <span className="countdown">
                 <Icon src={assets.iconHourglass} size={16} />
@@ -485,7 +488,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             )}
           </p>
           <p className={open ? 'price-change sm' : 'price-change'}>
-            {open ? (
+            {open && isLoading ? <Skeleton>00.00% +$000.00</Skeleton> : open ? (
               // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
               <>
                 <span className={{ up: 'pill', down: 'pill down', muted: 'pill tone-muted' }[tone]}>
@@ -508,10 +511,10 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             {open ? point && <span className="price-ref">{point.time}</span>
               : <span className="price-ref">{settling ? '结束价' : '较目标价'}</span>}
           </p>
-          {open ? <LiveMarket market={market} targetPrice={sampleLiveTarget} onPoint={setPoint} /> : (
+          {open ? <LiveMarket market={market} targetPrice={sampleLiveTarget ?? null} onPoint={setPoint} /> : (
             <>
               <Chart phase={phase} />
-              <Ranges />
+              <Ranges selected={chartRanges[0]} />
             </>
           )}
         </section>
@@ -523,7 +526,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               <Icon src={assets.iconTarget} size={14} />
               目标价
             </span>
-            <b>{open ? targetText : sampleTarget}</b>
+            <b>{!open ? sampleTarget : isTargetLoading ? <Skeleton>$00,000.00</Skeleton> : <Ticker text={targetText} />}</b>
           </p>
           <i />
           <p>
@@ -581,8 +584,8 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             <span className="sheet-handle" />
             <header className="sheet-head">
               <span className="slot" />
-              <h2 id="pairs-title">选择交易对</h2>
-              {/* 弹层打开时焦点落在这里，不落在搜索框，手机不会马上弹出键盘。 */}
+              {/* 弹层打开时焦点落在标题上：不落在搜索框，手机不会马上弹出键盘；也不落在关闭按钮，不画出焦点框。 */}
+              <h2 id="pairs-title" tabIndex={-1}>选择交易对</h2>
               <RoundButton label="关闭" onClick={() => setIsChoosingPair(false)}>
                 <Icon src={assets.iconX} size={20} />
               </RoundButton>

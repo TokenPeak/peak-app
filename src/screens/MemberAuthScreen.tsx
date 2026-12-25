@@ -12,6 +12,7 @@ import { assets } from '../ui/assets.ts'
 import { Loading, Sheet } from '../ui/chrome.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { LoginFrame } from './LoginScreen.tsx'
+import { cancelWalletWait } from '../walletPrompt.ts'
 
 type LoginStatus = Exclude<MemberState['status'], 'ready'>
 type Step = 'idle' | 'sending' | 'email' | 'telegram' | 'preparing' | 'connecting' | 'verifying'
@@ -263,8 +264,11 @@ export function MemberAuthScreen({ status, session, config }: {
     })
   }, [ui, finish])
 
-  useEffect(() => () => {
-    challengeRef.current = null
+  useEffect(() => {
+    cancelWalletWait()
+    return () => {
+      challengeRef.current = null
+    }
   }, [])
 
   async function sendCode(address: string) {

@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
 import {
-  candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getLineCandles, getRangeStart, getTrend,
-  groupCandles,
+  candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getDefaultRange, getLineCandles, getRangeStart,
+  getTrend, groupCandles, holdPrices,
 } from '../src/market.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
-import { loadCandles, loadPair, loadPairs } from '../src/api/marketApi.ts'
+import { loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
 
 // Synthetic values only. Field names match the schemas published at /v3/api-docs on 2026-12-24.
 const origin = 'https://api.example.invalid'
@@ -40,6 +40,10 @@ test('market requests are anonymous GETs to the three documented paths', async (
   respond({ code: pair.code, source: null, candles: [] })
   assert.deepEqual(await loadCandles(origin, pair.code, window, signal), { status: 'ready', data: [] })
   assert.equal(requests[0].url, origin + '/api/market/pairs/AAA-USDT/candles?limit=60&from=941&to=1000')
+  // A longer window is one request for its newest candles.
+  await loadCandles(origin, pair.code, { from: 1, to: 100_000 }, signal)
+  await loadCandles(origin, pair.code, { from: 1, to: 1000, limit: 1 }, signal)
+  assert.deepEqual(requests.slice(1).map(({ url }) => new URL(url).search), ['?limit=3600&from=1&to=100000', '?limit=1&from=1&to=1000'])
   assert.equal(requests[0].method, 'GET')
   assert.equal(requests[0].credentials, 'omit')
   assert.equal(requests[0].redirect, 'error')
@@ -50,7 +54,7 @@ test('no approved origin, unsafe codes and impossible windows send nothing', asy
   respond(pair)
   assert.equal((await loadPairs(null, signal)).status, 'unconfigured')
   for (const code of ['..', 'A/B', 'A?x=1', '']) assert.equal((await loadPair(origin, code, signal)).status, 'notFound')
-  for (const bad of [{ from: 1, to: 3601 }, { from: 5, to: 4 }, { from: 0, to: 5 }, { from: NaN, to: 5 }]) {
+  for (const bad of [{ from: 5, to: 4 }, { from: 0, to: 5 }, { from: NaN, to: 5 }, { from: 1, to: 5, limit: 0 }, { from: 1, to: 5, limit: NaN }]) {
     assert.equal((await loadCandles(origin, pair.code, bad, signal)).status, 'error')
   }
   assert.equal(requests.length, 0)
@@ -99,6 +103,19 @@ test('candles must belong to the pair, stay in the window and ascend', async () 
     respond(data)
     assert.equal((await loadCandles(origin, pair.code, window, signal)).status, 'error', JSON.stringify(data))
   }
+})
+
+test('the service clock is the newest candle of any pair, so a quiet pair still moves on', async () => {
+  respond([{ ...pair, latestCandleAt: 400 }, { ...pair, code: 'BBB-USDT', latestCandleAt: 1000 }, { ...pair, code: 'CCC-USDT', latestCandleAt: 0 }])
+  const { data } = await loadQuote(origin, pair.code, signal)
+  assert.deepEqual([data.pair.code, data.pair.updatedAt, data.now], [pair.code, 400, 1000])
+  assert.equal(requests[0].url, origin + '/api/market/pairs')
+  assert.equal((await loadQuote(origin, 'ZZZ-USDT', signal)).status, 'notFound')
+  respond(null, { status: 500 })
+  assert.equal((await loadQuote(origin, pair.code, signal)).status, 'error')
+  // More candles than asked for are not trusted.
+  respond({ code: pair.code, candles: [candle(941), candle(942)] })
+  assert.equal((await loadCandles(origin, pair.code, { ...window, limit: 1 }, signal)).status, 'error')
 })
 
 test('missing pairs, business, HTTP, network and cancelled requests are distinct from empty data', async () => {
@@ -193,23 +210,27 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
   assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000 - 1 + 0.016)
 })
 
-/** Service with one close per second from `start`, except `missing` seconds. The cursor is the latest candle. */
-function makeService({ start, cursor, missing = () => false }) {
+/**
+ * Service with one close per second from `start`, except seconds without trades (`quiet`). The cursor is the service clock.
+ * Like the real endpoint, a window returns its newest `limit` candles.
+ */
+function makeService({ start, cursor, quiet = () => false }) {
   const closes = new Map()
   const service = { cursor, closes, polls: [], windows: [], hold: null, reported: null, isBroken: false }
-  const fill = () => { for (let time = start; time <= service.cursor; time++) if (!missing(time) && !closes.has(time)) closes.set(time, String(time)) }
+  const fill = () => { for (let time = start; time <= service.cursor; time++) if (!quiet(time) && !closes.has(time)) closes.set(time, String(time)) }
   const feed = makeRoundFeed(
     async () => {
       fill()
       service.polls.push(Date.now())
-      const updatedAt = service.reported ?? service.cursor
-      return { status: 'ready', data: { code: 'AAA-USDT', price: closes.get(updatedAt), updatedAt } }
+      if (service.isDown) return { status: 'error' }
+      const updatedAt = service.reported ?? Math.max(...closes.keys())
+      return { status: 'ready', data: { pair: { code: 'AAA-USDT', price: closes.get(updatedAt), updatedAt }, now: service.reported ?? service.cursor } }
     },
-    async ({ from, to }, signal) => {
+    async ({ from, to, limit = 3600 }, signal) => {
       service.windows.push([from, to])
       if (to < service.cursor - 60) await service.hold
       if (signal.aborted || service.isBroken) return { status: 'error' }
-      return { status: 'ready', data: [...closes].filter(([time]) => time >= from && time <= to).sort(([a], [b]) => a - b).map(([time, close]) => flat(time, close)) }
+      return { status: 'ready', data: [...closes].filter(([time]) => time >= from && time <= to).sort(([a], [b]) => a - b).slice(-limit).map(([time, close]) => flat(time, close)) }
     },
   )
   return Object.assign(service, { feed })
@@ -224,11 +245,14 @@ const times = ({ candles }) => candles.map(({ time }) => time)
 
 test('the open round follows new seconds, keeps gaps, replaces corrections and ignores late responses', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] })
-  const service = makeService({ start: 0, cursor: 100_000, missing: (time) => [100_004, 100_005].includes(time) })
+  const service = makeService({ start: 0, cursor: 100_000, quiet: (time) => [100_004, 100_005].includes(time) })
   const { feed } = service
   const stop = feed.subscribe(() => {})
   await settle()
-  assert.deepEqual([times(feed.getState())[0], feed.getState().pair.price], [99_941, '100000'])
+  const first = feed.getState()
+  assert.deepEqual([first.pair.price, first.now, first.range, first.shown, first.status], ['100000', 100_000, lineRange(60), lineRange(60), 'ready'])
+  assert.ok(times(first)[0] <= 99_941)
+  assert.equal(service.windows.length, 1, 'a busy pair needs one request to fill its first range')
   for (const cursor of [100_001, 100_002, 100_003, 100_006]) {
     service.cursor = cursor
     await nextSecond()
@@ -252,15 +276,70 @@ test('the open round follows new seconds, keeps gaps, replaces corrections and i
   assert.deepEqual([feed.getState().pair.price, feed.getState().candles.at(-1).close], ['7', '7'])
   assert.equal(feed.getState().candles.length, settled.candles.length)
 
-  // After a long pause the old candles no longer connect to the new ones.
+  // A pause up to the request limit is read completely; after a longer one the chart starts again without a hole.
   service.cursor = 100_500
   await nextSecond()
-  assert.equal(times(feed.getState())[0], 100_441)
+  assert.deepEqual(times(feed.getState()).slice(-494), Array.from({ length: 494 }, (_, index) => 100_007 + index))
+  service.cursor = 110_000
+  await nextSecond()
+  assert.deepEqual([feed.getState().candles.length, times(feed.getState())[0], feed.getState().status], [3600, 106_401, 'ready'])
 
   stop()
   const polls = service.polls.length
   await nextSecond()
   assert.equal(service.polls.length, polls)
+})
+
+test('a pair without new trades keeps its price while the chart moves on with the service clock', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const service = makeService({ start: 0, cursor: 100_000, quiet: (time) => time % 40 !== 0 })
+  const { feed } = service
+  feed.subscribe(() => {})
+  await settle()
+  await settle()
+  assert.deepEqual([feed.getState().range, feed.getState().shown, feed.getState().status], [lineRange(3600), lineRange(3600), 'ready'])
+  // The price at the left edge comes from the last trade before the window.
+  assert.equal(times(feed.getState())[0], 96_400)
+  const requests = service.windows.length
+  service.cursor = 100_030
+  await nextSecond()
+  assert.deepEqual([feed.getState().now, feed.getState().candles.at(-1).time], [100_030, 100_000])
+  assert.equal(service.windows.length, requests, 'no trade, no candle request')
+  // The service stopped collecting: nothing moves.
+  const stopped = feed.getState()
+  await nextSecond()
+  assert.equal(feed.getState(), stopped)
+
+  feed.setRanges(candlePeriods)
+  await settle()
+  await settle()
+  assert.deepEqual([feed.getState().range, feed.getState().shown], [candlePeriods[2], candlePeriods[2]])
+  feed.setRange(candlePeriods[1])
+  feed.setRanges(chartRanges)
+  assert.equal(feed.getState().range, lineRange(3600), 'each chart type returns to its last range')
+  feed.setRanges(candlePeriods)
+  assert.equal(feed.getState().range, candlePeriods[1])
+})
+
+test('a first request that fails or finds no quote ends the loading state, and a later one recovers', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const service = makeService({ start: 0, cursor: 100_000 })
+  service.isDown = true
+  service.feed.subscribe(() => {})
+  await settle()
+  assert.deepEqual([service.feed.getState().status, service.feed.getState().pair], ['failed', undefined])
+  service.isDown = false
+  service.isBroken = true
+  await nextSecond()
+  assert.deepEqual([service.feed.getState().status, service.feed.getState().pair.price, service.feed.getState().candles.length], ['failed', '100000', 0])
+  service.isBroken = false
+  await nextSecond()
+  assert.deepEqual([service.feed.getState().status, service.feed.getState().shown], ['ready', lineRange(60)])
+
+  const empty = makeRoundFeed(async () => ({ status: 'ready', data: { pair: { code: 'AAA-USDT', price: null, updatedAt: null }, now: 0 } }), assert.fail)
+  empty.subscribe(() => {})
+  await settle()
+  assert.deepEqual([empty.getState().status, empty.getState().candles, empty.getState().shown], ['ready', [], null])
 })
 
 test('ranges change only the shown window, load in pages and never the polling rate', async () => {
@@ -276,39 +355,30 @@ test('ranges change only the shown window, load in pages and never the polling r
     const state = feed.getState()
     assert.deepEqual([state.shown, state.status], [lineRange(seconds), 'ready'])
     assert.ok(times(state)[0] <= service.cursor - seconds + 1)
-    assert.ok(service.windows.every(([from, to]) => to - from < 3600))
     if (seconds === 60) assert.equal(service.windows.length, 0, 'returning needs no request')
     service.cursor++
     await nextSecond()
     assert.equal(feed.getState().candles.at(-1).time, service.cursor)
   }
-  const state = feed.getState()
-  assert.equal(new Set(times(state)).size, state.candles.length)
+  const { candles } = feed.getState()
+  assert.ok(candles.every(({ time }, index) => index === 0 || time === candles[index - 1].time + 1), 'the pages join without holes or repeats')
   service.polls.slice(1).forEach((at, index) => assert.equal(at - service.polls[index], 1000))
 })
 
-test('a range without full coverage is unavailable, and a newer choice wins over a slow one', async () => {
+test('a newer choice wins over a slow one, and a failed range is retried', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const service = makeService({ start: 95_000, cursor: 100_000 })
   const { feed } = service
   feed.subscribe(() => {})
   await settle()
-  for (const seconds of [14_400, 86_400]) {
-    service.windows.length = 0
-    feed.setRange(lineRange(seconds))
-    await settle()
-    assert.deepEqual([feed.getState().status, feed.getState().shown], ['partial', null])
-    assert.equal(service.windows.length, 1, 'the missing start is enough to stop')
-  }
-  service.cursor = 100_001
-  await nextSecond()
-  assert.equal(feed.getState().pair.price, '100001', 'the price keeps updating')
-
   let release
   service.hold = new Promise((resolve) => { release = resolve })
   feed.setRange(lineRange(3600))
   await settle()
-  assert.deepEqual([feed.getState().status, feed.getState().shown], ['loading', null])
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['loading', lineRange(60)], 'the old range stays until the new one is read')
+  service.cursor = 100_001
+  await nextSecond()
+  assert.equal(feed.getState().pair.price, '100001', 'the price keeps updating')
   feed.setRange(lineRange(60))
   release()
   await settle()
@@ -318,36 +388,59 @@ test('a range without full coverage is unavailable, and a newer choice wins over
   service.isBroken = true
   feed.setRange(lineRange(900))
   await settle()
-  assert.equal(feed.getState().status, 'failed')
+  assert.deepEqual([feed.getState().status, feed.getState().shown], ['failed', null])
   service.isBroken = false
   await nextSecond()
   assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', lineRange(900)])
 })
 
-test('the candlestick chart shows the history that exists, and the line chart never joins its gaps', async () => {
+test('both chart types show the history that exists', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   // 20,000 seconds of history with 30 minutes missing.
-  const service = makeService({ start: 980_000, cursor: 1_000_000, missing: (time) => time > 990_000 && time <= 991_800 })
+  const service = makeService({ start: 980_000, cursor: 1_000_000, quiet: (time) => time > 990_000 && time <= 991_800 })
   const { feed } = service
   feed.subscribe(() => {})
   await settle()
-  for (const period of candlePeriods) {
-    feed.setRange(period)
+  for (const range of [...chartRanges, ...candlePeriods]) {
+    feed.setRange(range)
     await settle()
     await settle()
-    assert.deepEqual([feed.getState().shown, feed.getState().status], [period, 'ready'], period.label)
-    assert.ok(service.windows.every(([from, to]) => to - from < 3600))
+    assert.deepEqual([feed.getState().shown, feed.getState().status], [range, 'ready'], range.label)
   }
   assert.equal(times(feed.getState())[0], 980_000)
   assert.equal(new Set(times(feed.getState())).size, feed.getState().candles.length)
   const requests = service.windows.length
-  feed.setRange(lineRange(14_400))
-  await settle()
-  assert.deepEqual([feed.getState().status, feed.getState().shown], ['partial', null])
   feed.setRange(lineRange(3600))
   await settle()
-  assert.deepEqual([feed.getState().status, feed.getState().shown], ['ready', lineRange(3600)])
   assert.equal(service.windows.length, requests, 'history that is already loaded needs no request')
+})
+
+test('the default range follows how often a pair trades', () => {
+  const now = 1_000_000
+  const every = (seconds, count = 90) => Array.from({ length: count }, (_, index) => flat(now - (count - 1 - index) * seconds, '1'))
+  const getLabels = (candles) => [chartRanges, candlePeriods].map((ranges) => getDefaultRange(ranges, candles, now).label)
+  assert.deepEqual(getLabels(every(1)), ['1分钟', '1秒'])
+  assert.deepEqual(getLabels(every(5)), ['5分钟', '1分钟'])
+  assert.deepEqual(getLabels(every(60)), ['1小时', '5分钟'])
+  assert.deepEqual(getLabels(every(600)), ['1天', '1小时'])
+  assert.deepEqual(getLabels([flat(now - 30, '1')]), ['1分钟', '1分钟'], 'a single trade')
+})
+
+test('without trades the line holds the last price instead of drawing a slope', () => {
+  const candles = [flat(1000, '1'), flat(1002, '2'), flat(1062, '3')]
+  const line = holdPrices(candles, 1100)
+  assert.deepEqual(line.map(({ time, close }) => [time, close]), [[1000, '1'], [1002, '2'], [1060, '2'], [1062, '3'], [1100, '3']])
+  assert.ok(candles.every((item) => line.includes(item)), 'the service data is unchanged')
+  assert.deepEqual(holdPrices(candles, 1062).at(-1), candles[2])
+  assert.deepEqual(holdPrices([], 1100), [])
+
+  // The clock runs on without a trade, then one arrives: what was already drawn stays as it was.
+  const shift = { time: 0, value: 0, speed: 0 }
+  const quiet = holdPrices(candles.slice(0, 2), 1061)
+  const traded = holdPrices(candles, 1062)
+  for (let time = 1000; time <= 1060; time += 0.25) {
+    assert.ok(Math.abs(getPriceAt(quiet, time, shift) - getPriceAt(traded, time, shift)) < 1e-9, String(time))
+  }
 })
 
 test('candles merge whole periods and keep the exact prices', () => {
@@ -356,9 +449,12 @@ test('candles merge whole periods and keep the exact prices', () => {
     second(119, '1', '1', '1', '1'), second(120, '5.10', '5.20', '5.00', '5.15'), second(121, '5.15', '9.90', '5.15', '6'),
     second(179, '6', '10.10', '4.90', '7.00'), second(240, '7', '7', '7', '7'),
   ]
-  assert.deepEqual(groupCandles(candles, 60, 120), [
-    second(120, '5.10', '10.10', '4.90', '7.00'), second(240, '7', '7', '7', '7'),
+  // A period without trades is a flat candle at the previous close, up to the service clock.
+  assert.deepEqual(groupCandles(candles, 60, 120, 305), [
+    second(120, '5.10', '10.10', '4.90', '7.00'), second(180, '7.00', '7.00', '7.00', '7.00'), second(240, '7', '7', '7', '7'), second(300, '7', '7', '7', '7'),
   ])
+  assert.deepEqual(groupCandles(candles, 60, 600, 665).map(({ time, close }) => [time, close]), [[600, '7'], [660, '7']], 'no trade in the whole window')
+  assert.deepEqual(groupCandles(candles.slice(1, 3), 60, 0, 125).map(({ time }) => time), [120], 'nothing before the first trade')
   // 30 candles per period. The history limit cuts only the two longest, at the start of a whole candle.
   const now = 1_700_000_123
   for (const { barSeconds, ...period } of candlePeriods) {

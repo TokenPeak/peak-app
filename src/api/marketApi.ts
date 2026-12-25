@@ -19,8 +19,8 @@ export type MarketPair = {
 
 export type Candle = { time: number; open: string; high: string; low: string; close: string }
 
-/** from、to 均为 Unix 秒并且包含在内。 */
-export type CandleWindow = { from: number; to: number }
+/** from、to 均为 Unix 秒并且包含在内；窗口内超过 limit 根时接口返回最新的 limit 根，缺省为单次上限。 */
+export type CandleWindow = { from: number; to: number; limit?: number }
 
 export type MarketResult<T> =
   | { status: 'ready'; data: T }
@@ -78,8 +78,8 @@ function parseCandle(value: unknown): Candle | null {
   return { time, open, high, low, close }
 }
 
-function parseCandles(value: unknown, { from, to }: CandleWindow): Candle[] | null {
-  if (!Array.isArray(value) || value.length > maxCandles) return null
+function parseCandles(value: unknown, { from, to, limit = maxCandles }: CandleWindow): Candle[] | null {
+  if (!Array.isArray(value) || value.length > limit) return null
   const candles = value.map(parseCandle)
   if (!candles.every((candle) => candle !== null)) return null
   const isOrdered = candles.every(({ time }, index) =>
@@ -111,12 +111,26 @@ export async function loadPair(origin: string | null, code: string, signal: Abor
   })
 }
 
+/**
+ * 一个交易对的报价和行情服务此刻的时间 now（Unix 秒）：全部交易对里最新一根 K 线的时间。这个币种没有成交时 now 仍然前进，
+ * 说明行情在正常采集、价格没有变；行情服务中断时 now 停住。因此读取整个列表，不只读这一个交易对，也不依赖设备时钟。
+ */
+export async function loadQuote(
+  origin: string | null, code: string, signal: AbortSignal,
+): Promise<MarketResult<{ pair: MarketPair; now: number }>> {
+  const result = await loadPairs(origin, signal)
+  if (result.status !== 'ready') return result
+  const pair = result.data.find((item) => item.code === code)
+  if (!pair) return { status: 'notFound' }
+  return { status: 'ready', data: { pair, now: Math.max(...result.data.map(({ updatedAt }) => updatedAt ?? 0)) } }
+}
+
 export async function loadCandles(
   origin: string | null, code: string, window: CandleWindow, signal: AbortSignal,
 ): Promise<MarketResult<Candle[]>> {
-  const limit = window.to - window.from + 1
+  const limit = Math.min(window.limit ?? maxCandles, window.to - window.from + 1)
   if (!isPairCode(code)) return { status: 'notFound' }
-  if (!isTime(window.from) || !isTime(window.to) || limit < 1 || limit > maxCandles) return { status: 'error' }
+  if (!isTime(window.from) || !isTime(window.to) || !(limit >= 1)) return { status: 'error' }
   return getMarket(origin, `/${code}/candles?limit=${limit}&from=${window.from}&to=${window.to}`, signal,
     (data) => isObject(data) && data.code === code ? parseCandles(data.candles, window) : null)
 }

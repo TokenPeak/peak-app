@@ -57,6 +57,8 @@ export function PairPicker({ onPick }: { onPick: (pair: RecentPair) => void }) {
             label="全部市场"
             bases={shown}
             pairs={pairs}
+            // 搜索时只列出匹配的行，不加占位行。
+            isLoading={!result && !q}
             hasPair
             // 没有行情的交易对与原设计一样不可进入。
             getAction={(pair) => pair && (() => onPick(pair))}

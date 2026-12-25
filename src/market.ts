@@ -57,15 +57,47 @@ export function formatCandleTime(time: number, seconds: number) {
   }).format(time * 1000)
 }
 
+/** 没有成交时价格不变：time 这一刻沿用上一根的收盘价。 */
+function holdCandle({ close }: Candle, time: number): Candle {
+  return { time, open: close, high: close, low: close, close }
+}
+
 /**
- * 把秒级 K 线合并为每 seconds 秒一根（开始时间为 seconds 的整数倍，time 为开始时间），只取包含 from 的那一根及以后。
- * 价格仍是服务端的字符串；没有成交的时段没有对应的一根，不补值。
+ * 空档多长才补点，也是价格从旧值走到新值的时长。与动画中画面落后数据的 2 秒相同（chartMotion.ts）：
+ * 新成交到达时只改变还没有显示出来的那一段，已经画出的横线不会变形。
  */
-export function groupCandles(candles: Candle[], seconds: number, from: number): Candle[] {
-  const start = Math.floor(from / seconds) * seconds
+const holdSeconds = 2
+
+/**
+ * 趋势图要连接的点：没有成交的空档保持上一次成交价，直到下一笔成交前 holdSeconds 秒，最后一笔延续到 now。
+ * 直接用斜线连接相隔几分钟的两笔成交，会画出并不存在的缓慢涨跌。补的点只用于画图，不写回 K 线数据。
+ */
+export function holdPrices(candles: Candle[], now: number): Candle[] {
+  const points: Candle[] = []
+  let last: Candle | undefined
+  for (const candle of candles) {
+    if (last && candle.time - last.time > holdSeconds) points.push(holdCandle(last, candle.time - holdSeconds))
+    points.push(candle)
+    last = candle
+  }
+  if (last && last.time < now) points.push(holdCandle(last, now))
+  return points
+}
+
+/**
+ * 把秒级 K 线合并为每 seconds 秒一根（开始时间为 seconds 的整数倍，time 为开始时间），从包含 from 的那一根到包含 now 的那一根。
+ * 价格仍是服务端的字符串；没有成交的时段与交易所一样画成上一根收盘价的一条横线，之前没有成交过则没有对应的一根。
+ */
+export function groupCandles(candles: Candle[], seconds: number, from: number, now: number): Candle[] {
+  let next = Math.floor(from / seconds) * seconds
+  const start = next
   let index = candles.length
   while (index > 0 && candles[index - 1].time >= start) index--
   const groups: Candle[] = []
+  /** 补上 time 之前没有成交的时段。 */
+  const holdUntil = (time: number, last: Candle | undefined) => {
+    for (; last && next < time; next += seconds) groups.push(holdCandle(last, next))
+  }
   // 每秒重算一次，最多 48 小时的秒级 K 线，因此记住当前最高、最低价的数值，不重复解析。
   let [high, low] = [0, 0]
   for (; index < candles.length; index++) {
@@ -74,6 +106,8 @@ export function groupCandles(candles: Candle[], seconds: number, from: number): 
     const group = groups.at(-1)
     const [candleHigh, candleLow] = [Number(candle.high), Number(candle.low)]
     if (group?.time !== time) {
+      holdUntil(time, candles[index - 1])
+      next = time + seconds
       groups.push({ ...candle, time });
       [high, low] = [candleHigh, candleLow]
       continue
@@ -82,6 +116,7 @@ export function groupCandles(candles: Candle[], seconds: number, from: number): 
     if (candleHigh > high) [group.high, high] = [candle.high, candleHigh]
     if (candleLow < low) [group.low, low] = [candle.low, candleLow]
   }
+  holdUntil(now + 1, candles.at(-1))
   return groups
 }
 
@@ -231,16 +266,26 @@ export const candlePeriods: readonly ChartRange[] = [
 ].map((period) => ({ ...period, seconds: period.barSeconds * 30 }))
 
 /**
+ * 打开交易对或切换图表类型时默认展示的一项：最近 48 笔成交都在图内的最短一项，1 分钟趋势图和 1 秒蜡烛图放不下这么多，
+ * 平均每 2.5 秒一笔即可；都不满足时为最长一项。BTC 每秒都有成交，仍是 1 分钟和 1 秒；其他币种常常几分钟才成交一次，
+ * 固定用 1 分钟只能画出一条横线。candles 不能为空。
+ */
+export function getDefaultRange(ranges: readonly ChartRange[], candles: Candle[], now: number) {
+  return ranges.find(({ seconds }) => (candles.at(-Math.min(48, seconds * 0.4)) ?? candles[0]).time > now - seconds)
+    ?? ranges[ranges.length - 1]
+}
+
+/**
  * 蜡烛图最多读取的历史。
  * ponytail: 接口只有 1 秒 K 线，每小时一次请求，48 小时已是 48 次，因此 4 小时和 1 天周期画不满 30 根；
  * 接口能按周期返回 K 线后删除这个上限。
  */
-const maxHistorySeconds = 48 * 3600
+export const maxHistorySeconds = 48 * 3600
 
-/** 展示 range 需要的第一秒。蜡烛图受上限截断时从上限内第一根完整的蜡烛开始，不画残缺的一根。 */
-export function getRangeStart(last: number, { seconds, barSeconds }: ChartRange) {
-  if (!barSeconds || seconds <= maxHistorySeconds) return last - seconds + 1
-  return Math.ceil((last - maxHistorySeconds + 1) / barSeconds) * barSeconds
+/** 以 now 为终点展示 range 需要的第一秒。蜡烛图受上限截断时从上限内第一根完整的蜡烛开始，不画残缺的一根。 */
+export function getRangeStart(now: number, { seconds, barSeconds }: ChartRange) {
+  if (!barSeconds || seconds <= maxHistorySeconds) return now - seconds + 1
+  return Math.ceil((now - maxHistorySeconds + 1) / barSeconds) * barSeconds
 }
 
 /**
