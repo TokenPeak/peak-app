@@ -133,7 +133,7 @@ test('without a wallet the asset card offers to connect one, and the five origin
   assert.match(html, /<section class="summit" aria-busy="false" aria-label="我的资产，未连接钱包"><button type="button" class="summit-connect"><img [^>]*>连接我的钱包<\/button>/)
   assert.doesNotMatch(html, /summit-price|summit-change/)
   assert.match(html, /class="summit-qr".*class="summit-mesh"/)
-  assert.deepEqual(getRows(html), [`BTC|Bitcoin|46,377.00|${down}`, `ETH|Ethereum|1,548.90|${up}`, 'GRAM|Gram|--|muted|24 小时涨跌 --',
+  assert.deepEqual(getRows(html), [`BTC|Bitcoin|$46,377.00|${down}`, `ETH|Ethereum|$1,548.90|${up}`, 'GRAM|Gram|--|muted|24 小时涨跌 --',
     'XRP|XRP Ledger|--|muted|--', 'BNB|BNB Chain|--|muted|--'])
   assert.equal(buttons.filter(byClass('summit')).length, 0)
   // Rows without quotes are static, as on the pair list.
@@ -236,7 +236,7 @@ test('choosing a pair with quotes opens the original round page for that pair', 
   // Nothing was viewed yet: no heading and no placeholder.
   assert.doesNotMatch(html, /最近浏览|class="recent/)
   assert.match(html, /class="section-note">本轮涨跌</)
-  assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|muted|--', `BTC / USDT|Bitcoin|46,377.00|${down}`, `ETH / USDT|Ethereum|1,548.90|${up}`,
+  assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|muted|--', `BTC / USDT|Bitcoin|$46,377.00|${down}`, `ETH / USDT|Ethereum|$1,548.90|${up}`,
     'GRAM / USDT|Gram|--|muted|24 小时涨跌 --', 'BNB / USDT|BNB Chain|--|muted|--', 'XRP / USDT|XRP Ledger|--|muted|--'])
   // Rows without quotes are static, like the original rows that could not be opened.
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))

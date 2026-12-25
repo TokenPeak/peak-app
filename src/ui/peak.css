@@ -986,8 +986,9 @@
   letter-spacing: -0.3px;
 }
 
-.summit-price span {
-  color: var(--smoke);
+/* 小数部分。整数也由 Ticker 渲染成 span，不能按 span 选择。 */
+.summit-price small {
+  color: var(--summit-fraction);
   font: 700 23px/29px var(--inter);
   letter-spacing: -0.65px;
 }
@@ -1004,6 +1005,13 @@
   gap: 8px;
   font: 500 14px/20px var(--inter);
   letter-spacing: -0.1px;
+}
+
+/* 比 14px 的数字小，上移 1px 后与数字垂直居中。 */
+.summit-trend {
+  margin-right: 4px;
+  font-size: 10px;
+  vertical-align: 1px;
 }
 
 /* 没有连接钱包时代替总值和涨跌，占同一块区域。白底紫字在两种主题的紫色卡片上相同。 */

@@ -37,6 +37,7 @@
   --caution: #fff1c2; /* 下单弹层提示条底色（Figma 绑定的是 SDS 变量） */
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
   --summit-to: #8066ee;
+  --summit-fraction: #e6e6ec; /* 资产卡总值的小数，卡片底色不随主题变，深浅色相同 */
   /* 探索横幅渐变与浅色横幅上的文字（Figma 探索 242:4984，无深色画板），深浅色相同 */
   --explore-learn-from: #2a1c62;
   --explore-learn-to: #6044dd;

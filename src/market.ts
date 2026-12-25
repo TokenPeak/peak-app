@@ -194,6 +194,7 @@ function toCentsText(cents: bigint) {
 /**
  * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串。原生币 GRAM（余额字段 ton）按行情接口的 GRAM/USDT 最新价和
  * 24 小时涨跌额折算，USD₮ 按 1:1。全程用 bigint；持有 GRAM 但没有价格时返回 null，不猜。只用于展示。
+ * trend 按舍入前的涨跌判断：余额很少时涨跌额不足一分，百分比仍有涨跌。
  */
 export function getWalletWorth(balances: WalletBalances, ton: { price: string | null; change: string | null } | undefined) {
   let total = balances.usdt
@@ -205,11 +206,13 @@ export function getWalletWorth(balances: WalletBalances, ton: { price: string | 
     change = ton.change === null ? null : balances.ton * toAtto(ton.change) / 10n ** 21n
   }
   const previous = change === null ? 0n : total - change
+  const trend: Trend = change === null ? 'unknown' : change > 0n ? 'up' : change < 0n ? 'down' : 'flat'
   return {
+    trend,
     total: formatCents(divideRounded(total, 10_000n)),
     change: change === null ? null : toCentsText(divideRounded(change, 10_000n)),
-    // 相对 24 小时前的总值；那时总值为 0 时没有百分比。
-    percent: change === null || previous <= 0n ? null : toCentsText(divideRounded(change * 10_000n, previous)),
+    // 相对 24 小时前的总值；没有涨跌（包括空钱包）时为 0，那时总值为 0 而现在不为 0 时没有百分比。
+    percent: change === 0n ? '0.00' : change === null || previous <= 0n ? null : toCentsText(divideRounded(change * 10_000n, previous)),
   }
 }
 

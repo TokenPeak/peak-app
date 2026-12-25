@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { formatPercent, formatPrice, getTrend, trendTone } from '../market.ts'
+import { formatPercent, formatUsd, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
 import type { MarketPair } from '../api/marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
@@ -71,7 +71,7 @@ function MarketRow({ base, pair, hasPair, isLoading, onClick }: {
           <small>{getToken(base)?.name}</small>
         </span>
         <span className="end">
-          <b>{isLoading ? <Skeleton>0,000.00</Skeleton> : <Ticker text={formatPrice(pair?.price)} />}</b>
+          <b>{isLoading ? <Skeleton>$0,000.00</Skeleton> : <Ticker text={formatUsd(pair?.price)} />}</b>
           {/* 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅。 */}
           <small className={`tone-${trendTone[getTrend(pair?.change ?? null)]}`}>
             {isLoading ? <Skeleton>00.00%</Skeleton> : pair ? <Change pair={pair} /> : '--'}
@@ -121,7 +121,7 @@ export function MarketList({ label, bases, pairs, hasPair, isLoading = false, ge
             <span className={hasPair ? 'skeleton token-skeleton pair' : 'skeleton token-skeleton'} />
             <span className="quote">
               <span><b><Skeleton>TOKEN</Skeleton></b><small><Skeleton>Token name</Skeleton></small></span>
-              <span className="end"><b><Skeleton>0,000.00</Skeleton></b><small><Skeleton>00.00%</Skeleton></small></span>
+              <span className="end"><b><Skeleton>$0,000.00</Skeleton></b><small><Skeleton>00.00%</Skeleton></small></span>
             </span>
           </div>
         </div>
