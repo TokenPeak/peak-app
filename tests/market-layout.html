@@ -22,6 +22,7 @@
   import { LoginScreen } from '../src/screens/LoginScreen.tsx'
   import { MemberAuthScreen } from '../src/screens/MemberAuthScreen.tsx'
   import { MeScreen } from '../src/screens/MeScreen.tsx'
+  import { market } from '../src/useMarket.ts'
   import { makeMemberSession } from '../src/memberSession.ts'
   import base from '../src/index.css?inline'
   import styles from '../src/ui/peak.css?inline'
@@ -44,6 +45,8 @@
     vef: rate('Venezuelan bolívar fuerte', 'Bs.F', 4_728_500_000_000), lbp: rate('Lebanese Pound', 'ل.ل', 4_478_000_000),
   }
   const longCurrencies = ['idr', 'vef', 'btc', 'lbp']
+  // The market stream never answers, so the screens show the synthetic HTTP responses.
+  window.WebSocket = class extends EventTarget { readyState = 0; close() {} }
   window.fetch = async (request) => {
     const url = new URL(request.url)
     if (url.pathname.endsWith('/exchange_rates')) return new Response(JSON.stringify({ rates }))
@@ -258,6 +261,12 @@
       flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App, { key: route }))))
       click('.login .primary')
     }
+    // The screens share their quotes, so a new mode starts without the ones of the mode before.
+    function setMode(mode) {
+      flushSync(() => root.render(null))
+      market.stop()
+      marketMode = mode
+    }
     // On a scrolled home the card is gone, and its total and change stand between the wallet and the buttons without touching them.
     async function checkDocked(label) {
       const getProblem = () => {
@@ -353,7 +362,7 @@
       }
     }
     for (const mode of ['ready', 'loading', 'error', 'empty']) {
-      marketMode = mode
+      setMode(mode)
       for (const route of ['market', 'pairs', 'round/open']) {
         render(route)
         if (mode === 'ready') await waitForQuotes()
@@ -364,7 +373,7 @@
         checkLayout(route + '/' + mode)
       }
     }
-    marketMode = 'ready'
+    setMode('ready')
     for (const code of longCurrencies) {
       const { name, unit, value, type } = rates[code]
       flushSync(() => setCurrency({ code, name, unit, isFiat: type === 'fiat', rate: value / rates.usd.value }))

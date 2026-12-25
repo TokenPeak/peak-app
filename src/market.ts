@@ -1,4 +1,4 @@
-import type { Activity, Candle, CandleWindow, MarketPair } from './api/marketApi.ts'
+import type { Activity, Candle, CandleWindow, MarketPair, Trades } from './api/marketApi.ts'
 import type { WalletBalances } from './api/walletApi.ts'
 import { formatCents } from './amount.ts'
 import { currentCurrency } from './currency.ts'
@@ -28,6 +28,25 @@ export function getTrend(change: string | null): Trend {
   if (change === null) return 'unknown'
   if (!/[1-9]/.test(change)) return 'flat'
   return change.startsWith('-') ? 'down' : 'up'
+}
+
+/** 相同时间的一秒以 fresh 为准，其余保留，因此重复或迟到的数据不会让走势倒退。两个参数都按时间升序。 */
+export function mergeSeconds<T extends { time: number }>(old: T[], fresh: T[]) {
+  if (!fresh.length) return old
+  const start = old.findLastIndex(({ time }) => time < fresh[0].time) + 1
+  const byTime = new Map([...old.slice(start), ...fresh].map((second) => [second.time, second]))
+  return [...old.slice(0, start), ...[...byTime.values()].sort((a, b) => a.time - b.time)]
+}
+
+/** 从 from 这一秒起的成交合计。 */
+export function sumTrades(list: Trades[], from: number): Activity {
+  const total = { trades: 0, turnover: 0 }
+  for (const { time, trades, turnover } of list) {
+    if (time < from) continue
+    total.trades += trades
+    total.turnover += turnover
+  }
+  return total
 }
 
 /**

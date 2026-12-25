@@ -19,8 +19,14 @@ export type MarketPair = {
 
 export type Candle = { time: number; open: string; high: string; low: string; close: string }
 
-/** 一段时间内的成交笔数和以报价币计的成交额，只用于列表排序，不展示也不参与金额计算，所以成交额用浮点数。 */
+/** 成交笔数和以报价币计的成交额，只用于列表排序，不展示也不参与金额计算，所以成交额用浮点数。 */
 export type Activity = { trades: number; turnover: number }
+
+/** 一秒内的成交统计。 */
+export type Trades = Activity & { time: number }
+
+/** 实时推送的一秒：K 线加成交统计。迟到的成交会让服务端重新推送同一秒。 */
+export type StreamCandle = Candle & Trades & { code: string }
 
 /** from、to 均为 Unix 秒并且包含在内；窗口内超过 limit 根时接口返回最新的 limit 根，缺省为单次上限。 */
 export type CandleWindow = { from: number; to: number; limit?: number }
@@ -91,16 +97,29 @@ function parseCandles(value: unknown, { from, to, limit = maxCandles }: CandleWi
 }
 
 /** 各币种的单位不同，成交量乘以收盘价后才能互相比较。 */
-function parseActivity(value: unknown): Activity | null {
+function parseTrades(value: unknown): Trades | null {
+  if (!isObject(value)) return null
+  const { time, close, volume, tradeCount } = value
+  if (!isTime(time) || !isPrice(close) || !isPrice(volume)
+    || typeof tradeCount !== 'number' || !Number.isSafeInteger(tradeCount) || tradeCount < 0) return null
+  return { time, trades: tradeCount, turnover: Number(volume) * Number(close) }
+}
+
+function parseTradeList(value: unknown): Trades[] | null {
   if (!Array.isArray(value)) return null
-  const activity = { trades: 0, turnover: 0 }
-  for (const item of value) {
-    if (!isObject(item) || !isPrice(item.close) || !isPrice(item.volume)
-      || typeof item.tradeCount !== 'number' || !Number.isSafeInteger(item.tradeCount) || item.tradeCount < 0) return null
-    activity.trades += item.tradeCount
-    activity.turnover += Number(item.volume) * Number(item.close)
-  }
-  return activity
+  const list = value.map(parseTrades)
+  return list.every((item) => item !== null) ? list : null
+}
+
+/**
+ * 行情 WebSocket（/ws/market）推送的一条 candle 消息，格式不符时为 null。
+ * 契约（/v3/api-docs）没有这个地址；字段取自 2026-12-26 的实际推送，与 K 线接口相同，交易对代码在 pair 里。
+ */
+export function parseStreamCandle(value: unknown): StreamCandle | null {
+  const candle = parseCandle(value)
+  const trades = parseTrades(value)
+  if (!isObject(value) || !candle || !trades || !isPairCode(value.pair)) return null
+  return { ...candle, ...trades, code: value.pair }
 }
 
 async function getMarket<T>(
@@ -127,23 +146,12 @@ export async function loadPair(origin: string | null, code: string, signal: Abor
   })
 }
 
-/** 行情服务此刻的时间（Unix 秒）：全部交易对里最新一根 K 线的时间。没有任何行情时为 0。 */
+/**
+ * 行情服务此刻的时间（Unix 秒）：全部交易对里最新一根 K 线的时间，没有任何行情时为 0。一个币种没有成交时它仍然前进，
+ * 说明行情在正常采集、价格没有变；行情服务中断时停住。不依赖设备时钟。
+ */
 export function getServiceTime(pairs: readonly MarketPair[]) {
   return Math.max(0, ...pairs.map(({ updatedAt }) => updatedAt ?? 0))
-}
-
-/**
- * 一个交易对的报价和行情服务此刻的时间 now（getServiceTime）。这个币种没有成交时 now 仍然前进，
- * 说明行情在正常采集、价格没有变；行情服务中断时 now 停住。因此读取整个列表，不只读这一个交易对，也不依赖设备时钟。
- */
-export async function loadQuote(
-  origin: string | null, code: string, signal: AbortSignal,
-): Promise<MarketResult<{ pair: MarketPair; now: number }>> {
-  const result = await loadPairs(origin, signal)
-  if (result.status !== 'ready') return result
-  const pair = result.data.find((item) => item.code === code)
-  if (!pair) return { status: 'notFound' }
-  return { status: 'ready', data: { pair, now: getServiceTime(result.data) } }
 }
 
 async function loadSeconds<T>(
@@ -160,7 +168,7 @@ export function loadCandles(origin: string | null, code: string, window: CandleW
   return loadSeconds(origin, code, window, signal, (candles) => parseCandles(candles, window))
 }
 
-/** 列表接口没有成交笔数和成交量，从这个交易对的秒级 K 线汇总。 */
-export function loadActivity(origin: string | null, code: string, window: CandleWindow, signal: AbortSignal) {
-  return loadSeconds(origin, code, window, signal, parseActivity)
+/** 列表接口没有成交笔数和成交量，从这个交易对的秒级 K 线读取。 */
+export function loadTrades(origin: string | null, code: string, window: CandleWindow, signal: AbortSignal) {
+  return loadSeconds(origin, code, window, signal, parseTradeList)
 }
