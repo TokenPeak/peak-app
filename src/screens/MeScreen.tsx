@@ -7,6 +7,7 @@ import { currentLanguage, languages, setLanguage, translate, translateNodes } fr
 import type { TextKey } from '../language.ts'
 import { coingeckoUrl, getLinks } from '../links.ts'
 import type { Member } from '../memberSession.ts'
+import { clearAssetView } from '../assetView.ts'
 import { clearRecentPairs } from '../recentPairs.ts'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -296,8 +297,9 @@ export function MeScreen({ member, onLogout }: {
       setLogoutState('error')
       return
     }
-    // 会话由 onLogout 清除，这里清除这位用户留在本机的浏览记录和钱包连接。深色模式、语言和货币是设备偏好，保留。
+    // 会话由 onLogout 清除，这里清除这位用户留在本机的浏览记录、资产卡的显示状态和钱包连接。深色模式、语言和货币是设备偏好，保留。
     clearRecentPairs()
+    clearAssetView()
     dropWallet(ui).catch(() => {})
   }
 

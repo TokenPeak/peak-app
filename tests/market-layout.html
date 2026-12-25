@@ -135,13 +135,19 @@
         if (name === 'market') {
           for (const selector of ['.summit', '.summit-mesh', '.card.list', '.market-row']) checkBox(selector, 16)
           // The design's total: large white dollars, small light gray cents, in both themes.
-          const total = ['.summit-price > .ticker', '.summit-price small .ticker'].map(selector => {
+          const total = ['.summit-price .spoiler-text > .ticker', '.summit-price small .ticker'].map(selector => {
             const { fontSize, color } = frame.contentWindow.getComputedStyle(find(selector))
             return fontSize + ' ' + color
           }).join(', ')
           if (total !== '38px rgb(255, 255, 255), 23px rgb(230, 230, 236)') failures.push(label + ' asset total ' + total)
           // GRAM did not change here; the triangle stays.
           if (find('.summit-change .summit-trend')?.textContent !== '▲') failures.push(label + ' asset trend')
+        }
+        for (const item of doc.querySelectorAll('.spoiler')) {
+          // The particles cover the whole value, and even the exact total keeps its distance from the edges of the card.
+          const [box, dots, card] = [item, item.querySelector('canvas'), find('.summit')].map(element => element.getBoundingClientRect())
+          if (dots.left > box.left || dots.right < box.right || dots.height < box.height) failures.push(label + ' uncovered value')
+          if (box.left < card.left + 12 || box.right > card.right - 12) failures.push(label + ' asset value width ' + box.width)
         }
         if (find('.market-top .address-chip')) {
           // The chip drops parts instead of wrapping or pushing the three buttons out; the network stays.
@@ -239,11 +245,27 @@
       for (let i = 0; i < 500 && !hasQuotes(); i++) await nextTask()
       if (!hasQuotes()) failures.push(location.hash + ' never showed quotes')
     }
+    // Balance requests wait 1.1 seconds for each other, also for those of the pages before.
+    async function waitForAssets() {
+      for (let i = 0; i < 100 && !find('.summit-values'); i++) await new Promise(resolve => setTimeout(resolve, 100))
+      if (!find('.summit-values')) throw new Error(location.hash + ' never showed the assets')
+    }
+    // The first visit below starts without a remembered asset view.
+    localStorage.removeItem('peak.assets')
     const initial = location.hash || '#/market'
     function render(route) {
       history.replaceState(null, '', '#/' + route)
       flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App, { key: route }))))
       click('.login .primary')
+    }
+    // Taps on the asset card: hidden under particles, shown, exact, hidden again.
+    function checkAssets(route) {
+      const labels = ['hidden', 'shown', 'exact', 'hidden'].map((view, index) => {
+        if (index) click('.summit-values')
+        if (view === 'exact') checkLayout(route + '/exact')
+        return find('.summit-values').getAttribute('aria-label')
+      })
+      if (new Set(labels).size !== 3 || labels[0] !== labels[3] || /\d/.test(labels[0])) failures.push(route + ' asset views ' + labels.join(' | '))
     }
     const routes = [
       ...tabNames, ...pageNames,
@@ -253,8 +275,9 @@
     for (const route of routes) {
       render(route)
       if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
-      if (route === 'market') for (let i = 0; i < 500 && !find('.summit-price small'); i++) await nextTask()
+      if (route === 'market') await waitForAssets()
       checkLayout(route)
+      if (route === 'market') checkAssets(route)
       if (route !== 'round/open') continue
       frame.contentWindow.scrollTo(0, 95)
       const isScrolled = () => find('.round-head').style.getPropertyValue('--collapse') === '1'
@@ -305,10 +328,11 @@
       for (const route of ['market', 'pairs', 'round/open', 'round/locked', 'settings']) {
         render(route)
         if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
-        if (route === 'market') for (let i = 0; i < 500 && !find('.summit-price .ticker'); i++) await nextTask()
+        if (route === 'market') await waitForAssets()
         const dollars = [...doc.querySelectorAll('#root :not(.skeleton)')].filter(el => !el.children.length && el.textContent.includes('$'))
         if (dollars.length) failures.push(route + ' shows $ in ' + code + ': ' + dollars.map(el => el.className + ' ' + el.textContent))
         checkLayout(route + '/' + code)
+        if (route === 'market') checkAssets(route + '/' + code)
       }
     }
     // The list itself: every currency, the search and the check on the current one.

@@ -1000,8 +1000,8 @@
 }
 
 .summit-price {
-  /* 左右各留 16px，小数部分约 60px。 */
-  --fit: 100cqi - 92px;
+  /* 左右各留 16px，小数点约 32px，每位小数约 14px（--decimals 是位数，完整精度时更多）。 */
+  --fit: 100cqi - 64px - 14px * var(--decimals, 2);
   position: absolute;
   top: 21.5px;
   left: 0;
@@ -1012,6 +1012,8 @@
 
 /* 小数部分。整数也由 Ticker 渲染成 span，不能按 span 选择。 */
 .summit-price small {
+  /* 完整精度可以有十几位小数（如 BTC），给整数部分留约 90px。 */
+  --fit: 100cqi - 122px;
   color: var(--summit-fraction);
   font: 700 23px/29px var(--inter);
   letter-spacing: -0.65px;
@@ -1026,7 +1028,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
   font: 500 14px/20px var(--inter);
   letter-spacing: -0.1px;
 }
@@ -1037,6 +1038,50 @@
   font-size: 10px;
   vertical-align: 1px;
 }
+
+.summit-change .spoiler-text {
+  display: flex;
+  gap: 8px;
+}
+
+/* 总值和涨跌的点击区：卡片二维码图标以上的整块。 */
+.summit-values {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 98px;
+  border-radius: 24px;
+  letter-spacing: inherit;
+}
+
+.summit-values:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: -6px;
+}
+
+/* 粒子遮罩（Telegram 剧透效果，src/spoiler.ts）：文字只在圆内显示，圆的半径和圆心由脚本设置，默认全部遮住。
+   粒子的颜色是 canvas 的文字颜色，默认与文字相同。 */
+.spoiler {
+  position: relative;
+  display: inline-block;
+}
+
+.spoiler-text {
+  display: inline-block;
+  clip-path: circle(var(--radius, 0px) at var(--x, 50%) var(--y, 50%));
+}
+
+.spoiler canvas {
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: calc(100% + 8px);
+  height: 100%;
+  pointer-events: none;
+}
+
+.spoiler-up canvas { color: var(--summit-up); }
+.spoiler-down canvas { color: var(--summit-down); }
 
 /* 没有连接钱包时代替总值和涨跌，占同一块区域。白底紫字在两种主题的紫色卡片上相同。 */
 .summit-connect {
@@ -1062,8 +1107,11 @@
 .summit-connect:active { transform: translateX(-50%) scale(0.98); }
 .summit-connect:focus-visible { outline-color: var(--white); }
 
+/* 数值很长时会伸到标签下面，标签始终看得清，点击仍落在数值上。 */
 .summit-network {
   position: absolute;
+  z-index: 1;
+  pointer-events: none;
   top: 16px;
   right: 16px;
 }

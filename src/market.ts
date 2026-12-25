@@ -206,7 +206,7 @@ function toCentsText(cents: bigint) {
 }
 
 /**
- * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串。原生币 GRAM（余额字段 ton）按行情接口的 GRAM/USDT 最新价和
+ * 钱包总值和 24 小时涨跌，以 USDT 计、两位小数的字符串，总值另有完整精度。原生币 GRAM（余额字段 ton）按行情接口的 GRAM/USDT 最新价和
  * 24 小时涨跌额折算，USD₮ 按 1:1。全程用 bigint；持有 GRAM 但没有价格时返回 null，不猜。只用于展示。
  * trend 按舍入前的涨跌判断：余额很少时涨跌额不足一分，百分比仍有涨跌。
  */
@@ -224,6 +224,8 @@ export function getWalletWorth(balances: WalletBalances, ton: { price: string | 
   return {
     trend,
     total: formatCents(divideRounded(total, 10_000n)),
+    /** 完整精度：USDT 的 6 位小数。 */
+    exact: toFixedText(total, 6),
     change: change === null ? null : toCentsText(divideRounded(change, 10_000n)),
     // 相对 24 小时前的总值；没有涨跌（包括空钱包）时为 0，那时总值为 0 而现在不为 0 时没有百分比。
     percent: change === 0n ? '0.00' : change === null || previous <= 0n ? null : toCentsText(divideRounded(change * 10_000n, previous)),
@@ -273,16 +275,16 @@ function toCurrencyAtto(value: string) {
 
 /**
  * 不带正负号的美元价按所选货币显示。有效数字与原价相近：小数位按汇率的数量级增减，例如 $1.2345 为 ¥199.82（日元）或
- * BTC 0.000024886。十亿以上（越南盾等的 BTC 价格）写成 2,261.13M，否则手机上放不下。汇率为 1 时原样显示。
+ * BTC 0.000024886。十亿以上（越南盾等的 BTC 价格）写成 2,261.13M，否则手机上放不下；isExact 时不缩写。汇率为 1 时原样显示。
  */
-function formatConverted(value: string) {
+function formatConverted(value: string, isExact = false) {
   const { rate } = currentCurrency()
   if (rate === 1) return withUnit(formatPrice(value))
   const atto = toCurrencyAtto(value)
   const shift = -Math.log10(rate)
   const decimals = (value.split('.')[1]?.length ?? 0) + (shift > 1 ? Math.ceil(shift) : Math.trunc(shift))
   // 货币不写一位小数，补到两位。
-  return withUnit(atto < 10n ** 27n ? formatAtto(atto, decimals === 1 ? 2 : decimals) : formatAtto(atto, decimals, 6, 2))
+  return withUnit(isExact || atto < 10n ** 27n ? formatAtto(atto, decimals === 1 ? 2 : decimals) : formatAtto(atto, decimals, 6, 2))
 }
 
 /** 图表右侧只有几十像素：刻度和最新价标签在百万以上缩写，例如 ₩116.04M。 */
@@ -298,6 +300,11 @@ export function formatLatest(value: string, digits: number) {
 /** 美元价按所选货币显示，带货币符号，例如 $87,000.12 或 ¥581,770.80；报价币种为 USDT，按 1 美元计。 */
 export function formatUsd(value: string | null | undefined) {
   return value == null ? '--' : formatConverted(value)
+}
+
+/** 同 formatUsd，但再大的金额也不缩写成 M。 */
+export function formatExactUsd(value: string) {
+  return formatConverted(value, true)
 }
 
 /** 带符号的涨跌额，例如 +$4.80，按所选货币显示。 */
