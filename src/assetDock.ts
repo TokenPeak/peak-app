@@ -8,6 +8,8 @@ const changeScale = 0.8
 /** 地址收起后只剩图标的宽度，以及图标与地址的间距。 */
 const logoWidth = 45
 const chipGap = 6
+/** 收起时右侧按钮缩小并向右靠拢，给数值多让出这么多像素。 */
+const buttonsShift = 10
 /** 数值与两侧按钮至少隔开这么多像素。 */
 const gap = 6
 /** 卡片与下方列表的间距。 */
@@ -77,7 +79,7 @@ export function useAssetDock(headRef: RefObject<HTMLElement | null>, cardRef: Re
         width: valueWidth,
         chipRight: chip.left + chipWidth + gap,
         logoRight: chip.left + Math.min(chipWidth, logoWidth) + gap,
-        end: buttons.left - gap,
+        end: buttons.left + buttonsShift - gap,
       })
       for (const element of [head, card]) {
         element.style.setProperty('--collapse', String(progress))
