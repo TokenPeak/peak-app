@@ -36,7 +36,10 @@ const hooks = registerHooks({
     }
     if (!url.endsWith('/src/useMarket.ts')) return next(url, context)
     return { shortCircuit: true, format: 'module', source: `
-      export const usePairs = () => globalThis.testMarket.pairs
+      export const useRankedPairs = () => {
+        const { result } = globalThis.testMarket.pairs
+        return { result, pairs: result?.status === 'ready' ? result.data : [], isWaiting: !result }
+      }
       export const useRoundMarket = (code, isEnabled) => globalThis.testMarket.round(code, isEnabled)
       export const usePair = () => {}
       export const useCandles = () => {}
@@ -236,8 +239,9 @@ test('choosing a pair with quotes opens the original round page for that pair', 
   // Nothing was viewed yet: no heading and no placeholder.
   assert.doesNotMatch(html, /最近浏览|class="recent/)
   assert.match(html, /class="section-note">本轮涨跌</)
-  assert.deepEqual(getRows(html), ['SOL / USDT|Solana|--|muted|--', `BTC / USDT|Bitcoin|$46,377.00|${down}`, `ETH / USDT|Ethereum|$1,548.90|${up}`,
-    'GRAM / USDT|Gram|--|muted|24 小时涨跌 --', 'BNB / USDT|BNB Chain|--|muted|--', 'XRP / USDT|XRP Ledger|--|muted|--'])
+  // Offered pairs keep the ranked order; the design's other pairs follow without values.
+  assert.deepEqual(getRows(html), [`BTC / USDT|Bitcoin|$46,377.00|${down}`, `ETH / USDT|Ethereum|$1,548.90|${up}`,
+    'GRAM / USDT|Gram|--|muted|24 小时涨跌 --', 'SOL / USDT|Solana|--|muted|--', 'BNB / USDT|BNB Chain|--|muted|--', 'XRP / USDT|XRP Ledger|--|muted|--'])
   // Rows without quotes are static, like the original rows that could not be opened.
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
 })
@@ -293,7 +297,11 @@ test('the open round shows live values in the original price and chart positions
   assert.deepEqual(ranges.map((props) => props['aria-pressed']), [true, false, false, false, false, false])
   ranges.forEach((props) => props.onClick())
   assert.deepEqual(events.slice(1), chartRanges)
-  assert.match(html, /目标价<\/span><b>未知<\/b>/)
+  assert.match(html, /目标价<span class="summary-countdown" aria-hidden="true">.*?\d\d:\d\d<\/span><\/span><b>未知<\/b>/)
+  // The fixed header holds a second copy of the price and its change for scrolling. Screen readers skip it.
+  const copy = html.match(/<header class="round-head">.*<span class="round-quote" aria-hidden="true"><b>(.*?)<\/b><small>(.*?)<\/small><\/span><\/div><\/header>/)
+  assert.equal(copy[1], '$46,377.00')
+  assert.ok(html.includes(`<p class="price-change sm">${copy[2]}</p>`))
   assert.doesNotMatch(html, /SOL|104\.80|\$100\.00|NaN|Infinity/)
   assert.deepEqual(click((props) => props['aria-label'] === '返回'), ['market'])
 })

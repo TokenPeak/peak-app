@@ -168,6 +168,14 @@
           }
           if (find('.round-head .icon-button').offsetWidth < 44) failures.push(label + ' back target')
         }
+        if (name === 'round/open/scrolled') {
+          // The header stays at the top and holds the quote: as high as the pair icon, right aligned, clear of the pair name.
+          const [head, icon, pairName, quote, countdown, divider] = ['.round-head', '.round-pair .pair', '.round-name', '.round-quote', '.summary-countdown', '.summary i']
+            .map(selector => find(selector).getBoundingClientRect())
+          if (head.top !== 0 || quote.top !== icon.top || quote.height !== icon.height || Math.abs(head.right - quote.right - 20) > 0.1) failures.push(label + ' header quote')
+          if (quote.left < pairName.right) failures.push(label + ' header quote covers the pair by ' + (pairName.right - quote.left))
+          if (Math.abs(divider.left - countdown.right - 14) > 0.1 || countdown.left < find('.summary .overline .icon').getBoundingClientRect().right + 38) failures.push(label + ' summary countdown')
+        }
         if (name.startsWith('sheet/')) {
           checkBox('dialog[open]')
           checkBox('.sheet-dock .primary', 16)
@@ -215,6 +223,12 @@
       if (route === 'market') for (let i = 0; i < 500 && !find('.summit-price small'); i++) await nextTask()
       checkLayout(route)
       if (route !== 'round/open') continue
+      frame.contentWindow.scrollTo(0, 95)
+      const isScrolled = () => find('.round-head').style.getPropertyValue('--collapse') === '1'
+      for (let i = 0; i < 100 && !isScrolled(); i++) await new Promise(resolve => setTimeout(resolve, 200))
+      if (!isScrolled()) failures.push('The price never reached the header')
+      checkLayout('round/open/scrolled')
+      frame.contentWindow.scrollTo(0, 0)
       for (const side of ['up', 'down']) {
         click('.direction-dock .' + side)
         checkLayout('sheet/' + side + '/amount')

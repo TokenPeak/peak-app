@@ -12,6 +12,7 @@ import { Change, Ticker } from '../ui/market.tsx'
 import { PairPicker } from '../ui/PairPicker.tsx'
 import { links } from '../links.ts'
 import { useNav } from '../nav.tsx'
+import { useQuoteFlight } from '../quoteFlight.ts'
 import { saveRecentPair } from '../recentPairs.ts'
 import type { RoundPhase, Screen } from '../routes.ts'
 import { openLink, useTelegramBack } from '../telegram.ts'
@@ -407,6 +408,8 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const quoteSymbol = open ? selected?.quote ?? '--' : 'USDT'
   const roundBack = () => tab(open || !down ? 'market' : 'orders')
   const isNativeBack = useTelegramBack(roundBack)
+  const headRef = useRef<HTMLElement>(null)
+  useQuoteFlight(headRef, open)
 
   // 只记录真实行情中打开过的交易对；演示用的封盘和结算页没有 selected。
   const { code, base: selectedBase, quote: selectedQuote } = selected ?? {}
@@ -423,6 +426,21 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
     const timer = window.setTimeout(() => push(next), settling ? 5000 : 10000)
     return () => window.clearTimeout(timer)
   }, [open, settling, down, push])
+
+  // 当前价格和涨跌各画两份：原处，和上滑后标题栏右侧的副本。
+  const livePrice = isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />
+  const liveChange = isLoading ? <Skeleton>00.00% +$000.00</Skeleton> : (
+    // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
+    <>
+      <span className={{ up: 'pill', down: 'pill down', muted: 'pill tone-muted' }[tone]}>
+        {tone !== 'muted' && <Icon src={tone === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={12} />}
+        {pointChange ? formatPercent(pointChange.changePercent) : data ? <Change pair={data} mark={noMark} /> : '--'}
+      </span>
+      <span className={`tone-${tone}`}>
+        {pointChange ? formatDelta(pointChange.change) : <Ticker text={formatDelta(data?.change)} />}
+      </span>
+    </>
+  )
 
   const dock = open ? (
     <div className="dock direction-dock">
@@ -447,37 +465,45 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
 
   return (
     <Phone dock={dock}>
-      <div className={open ? 'round-panel' : 'round-panel sealed'}>
-        {/* Telegram 原生返回接管时没有页面返回键：交易对图标移到左侧，名称居中（native-back）。 */}
-        <header className={isNativeBack ? 'round-head native-back' : 'round-head'}>
-          {!isNativeBack && (
-            <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>
-              <Icon src={assets.iconArrowLeft} size={20} />
-            </button>
-          )}
-          <h1 className="round-title">
-            <button type="button" className="round-pair" onClick={() => setIsChoosingPair(true)}>
-              <Pair base={base} size={34} />
-              <span className="round-name">
-                <span>
-                  {base} / {quoteSymbol}<span className="sr-only">，切换交易对</span>
-                </span>
-                <Icon src={assets.iconCaretDown} size={16} />
+      {/* 固定在页面顶部。Telegram 原生返回接管时没有页面返回键：交易对图标移到左侧，名称居中（native-back）。 */}
+      <header ref={headRef} className={isNativeBack ? 'round-head native-back' : 'round-head'}>
+        {!isNativeBack && (
+          <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>
+            <Icon src={assets.iconArrowLeft} size={20} />
+          </button>
+        )}
+        <h1 className="round-title">
+          <button type="button" className="round-pair" onClick={() => setIsChoosingPair(true)}>
+            <Pair base={base} size={34} />
+            <span className="round-name">
+              <span>
+                {base} / {quoteSymbol}<span className="sr-only">，切换交易对</span>
               </span>
-            </button>
-          </h1>
+              <Icon src={assets.iconCaretDown} size={16} />
+            </span>
+          </button>
+        </h1>
+        <div className="round-side">
           <button type="button" className="chip" onClick={() => openLink(links.rules)}>
             <Icon src={assets.iconClock} size={15} />
             <span>
               <span className="num">5</span> 分钟<span className="sr-only">一轮，查看规则</span>
             </span>
           </button>
-        </header>
+          {open && (
+            <span className="round-quote" aria-hidden="true">
+              <b>{livePrice}</b>
+              <small>{liveChange}</small>
+            </span>
+          )}
+        </div>
+      </header>
+      <div className={open ? 'round-panel' : 'round-panel sealed'}>
         <section className="price">
           <p className="price-label">当前价格<span className="sr-only"><Loading>{isLoading ? '行情加载中' : ''}</Loading></span></p>
           <p className="price-row">
             <span className="price-now">
-              {!open ? sealed.price : isLoading ? <Skeleton>$00,000.00</Skeleton> : point ? formatUsd(point.price) : <Ticker text={formatUsd(data?.price)} />}
+              {open ? livePrice : sealed.price}
             </span>
             {open && (
               <span className="countdown">
@@ -488,18 +514,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             )}
           </p>
           <p className={open ? 'price-change sm' : 'price-change'}>
-            {open && isLoading ? <Skeleton>00.00% +$000.00</Skeleton> : open ? (
-              // 原设计此处为本轮涨跌；按项目负责人 2026-12-22 的决定显示接口的涨跌幅和涨跌额。
-              <>
-                <span className={{ up: 'pill', down: 'pill down', muted: 'pill tone-muted' }[tone]}>
-                  {tone !== 'muted' && <Icon src={tone === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={12} />}
-                  {pointChange ? formatPercent(pointChange.changePercent) : data ? <Change pair={data} mark={noMark} /> : '--'}
-                </span>
-                <span className={`tone-${tone}`}>
-                  {pointChange ? formatDelta(pointChange.change) : <Ticker text={formatDelta(data?.change)} />}
-                </span>
-              </>
-            ) : (
+            {open ? liveChange : (
               <>
                 <span className="pill">
                   <Icon src={assets.iconArrowUp} size={14} />
@@ -525,6 +540,13 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             <span className="overline">
               <Icon src={assets.iconTarget} size={14} />
               目标价
+              {/* 上滑后代替当前价格右侧的倒计时，读屏只读那一份。 */}
+              {open && (
+                <span className="summary-countdown" aria-hidden="true">
+                  <Icon src={assets.iconHourglass} size={12} />
+                  {closesIn}
+                </span>
+              )}
             </span>
             <b>{!open ? sampleTarget : isTargetLoading ? <Skeleton>$00,000.00</Skeleton> : <Ticker text={targetText} />}</b>
           </p>

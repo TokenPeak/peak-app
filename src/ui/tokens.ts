@@ -54,8 +54,8 @@ export function getToken(symbol: string) {
   return tokens.get(symbol)
 }
 
-/** 列表要显示的币种：先是设计稿里的，再按接口顺序补上其余有图标的 USDT 交易对。 */
+/** 列表要显示的币种：按 pairs 的顺序列出有图标的 USDT 交易对，再补上接口没有提供的设计稿币种。 */
 export function getListedBases(designed: string[], pairs: MarketPair[]) {
   const offered = pairs.filter((pair) => pair.quote === 'USDT' && tokens.has(pair.base)).map((pair) => pair.base)
-  return [...new Set([...designed, ...offered])]
+  return [...new Set([...offered, ...designed])]
 }

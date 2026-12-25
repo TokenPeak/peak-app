@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from 'react'
 import { marketOrigin } from './api/apiConfig.ts'
-import { chartRanges, getCandleWindow, getSampleTarget, maxHistorySeconds } from './market.ts'
-import { loadCandles, loadPair, loadPairs, loadQuote } from './api/marketApi.ts'
-import type { MarketResult } from './api/marketApi.ts'
+import { anySignal } from './api/http.ts'
+import { chartRanges, getCandleWindow, getSampleTarget, maxHistorySeconds, sortPairs } from './market.ts'
+import { getServiceTime, loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from './api/marketApi.ts'
+import type { Activity, MarketPair, MarketResult } from './api/marketApi.ts'
 import type { ChartRange } from './market.ts'
 import { emptyRound, makeRoundFeed } from './roundFeed.ts'
 
@@ -53,6 +54,58 @@ export function usePairs(isEnabled = true) {
     return () => clearTimeout(timer)
   }, [isEnabled, isLoading, isUnconfigured, reload])
   return query
+}
+
+const activitySeconds = 300
+const activityRefreshMs = 60_000
+const activityTimeoutMs = 3000
+const noPairs: MarketPair[] = []
+// 留在内存里：换页或打开弹层时沿用上次的统计，列表不会先按别的顺序显示再跳动。
+let lastActivity: ReadonlyMap<string, Activity> | null = null
+let lastActivityAt = 0
+
+/**
+ * 首页、交易对页面和弹层的币种列表：报价同 usePairs，按最近 5 分钟的成交笔数、成交额和涨跌幅排序（sortPairs）。
+ * 每分钟重新统计一次。读取失败的交易对沿用上次的统计。第一次统计完成前 isWaiting 为 true，最多等 3 秒。
+ * ponytail: 列表接口没有成交笔数和成交量，每次为每个交易对读一次秒级 K 线（共约 26 KB）；接口在列表里提供后改用它。
+ */
+export function useRankedPairs() {
+  const { result } = usePairs()
+  const isReady = result?.status === 'ready'
+  const pairs = isReady ? result.data : noPairs
+  const [activity, setActivity] = useState(lastActivity)
+
+  const refresh = useEffectEvent(async (signal: AbortSignal) => {
+    const to = getServiceTime(pairs)
+    const next = new Map(lastActivity)
+    await Promise.all(pairs.map(async ({ code }) => {
+      const answer = await loadActivity(marketOrigin, code, { from: to - activitySeconds + 1, to }, anySignal(signal, AbortSignal.timeout(activityTimeoutMs)))
+      if (answer.status === 'ready') next.set(code, answer.data)
+    }))
+    if (signal.aborted) return
+    lastActivity = next
+    lastActivityAt = Date.now()
+    setActivity(next)
+  })
+  useEffect(() => {
+    if (!isReady) return
+    const controller = new AbortController()
+    let timer = 0
+    const schedule = () => {
+      timer = window.setTimeout(async () => {
+        await refresh(controller.signal)
+        if (!controller.signal.aborted) schedule()
+      }, Math.max(0, lastActivityAt + activityRefreshMs - Date.now()))
+    }
+    schedule()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
+  }, [isReady])
+
+  const ranked = useMemo(() => sortPairs(pairs, activity ?? new Map()), [pairs, activity])
+  return { result, pairs: ranked, isWaiting: !result || (isReady && !activity) }
 }
 
 export function usePair(code: string) {
