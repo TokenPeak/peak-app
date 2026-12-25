@@ -8,6 +8,7 @@ import {
 import { translate } from '../src/language.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadActivity, loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
+import { loadWalletBalances } from '../src/api/walletApi.ts'
 
 // Synthetic values only. Field names match the schemas published at /v3/api-docs on 2026-12-24.
 const origin = 'https://api.example.invalid'
@@ -449,6 +450,32 @@ test('the wallet total keeps the direction of a change that rounds to zero cents
   assert.deepEqual(getWalletWorth({ ton: 0n, usdt: 0n }, undefined), { trend: 'flat', total: '0.00', change: '0.00', percent: '0.00' })
   assert.equal(getWalletWorth({ ton: 1n, usdt: 0n }, undefined), null)
   assert.deepEqual(getWalletWorth({ ton: 1_000_000_000n, usdt: 0n }, { price: '2.50', change: null }), { trend: 'unknown', total: '2.50', change: null, percent: null })
+})
+
+test('testnet balances come from TON Center v2, mainnet balances from v3', async (t) => {
+  // The requests wait 1.1 seconds for each other: move the clock past the queue before each load.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() })
+  const load = async (network, answers) => {
+    const urls = []
+    globalThis.fetch = async (request) => {
+      urls.push(request.url)
+      t.mock.timers.tick(1100)
+      const answer = answers.shift()
+      return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer), { status: typeof answer === 'string' ? 503 : 200 })
+    }
+    t.mock.timers.tick(1100)
+    return { balances: await loadWalletBalances(network, '0:00', signal), urls }
+  }
+  assert.deepEqual(await load('testnet', [{ ok: true, result: '901593211057', '@extra': 'synthetic' }]),
+    { balances: { ton: 901593211057n, usdt: 0n }, urls: ['https://testnet.toncenter.com/api/v2/getAddressBalance?address=0%3A00'] })
+  assert.deepEqual((await load('testnet', [{ ok: true, result: '0' }])).balances, { ton: 0n, usdt: 0n })
+  // An outage, a rate limit inside the body and a number instead of text stay unknown, never 0.
+  for (const answer of ['<h1>503 Service Unavailable</h1>', { ok: false, result: 'Ratelimit exceed', code: 429 }, { ok: false, result: '5' }, { ok: true, result: 5 }]) {
+    assert.equal((await load('testnet', [answer])).balances, null)
+  }
+  const main = await load('mainnet', [{ balance: '7' }, { jetton_wallets: [] }])
+  assert.deepEqual(main.balances, { ton: 7n, usdt: 0n })
+  assert.deepEqual(main.urls.map((url) => new URL(url).pathname), ['/api/v3/walletInformation', '/api/v3/jetton/wallets'])
 })
 
 test('the default range follows how often a pair trades', () => {

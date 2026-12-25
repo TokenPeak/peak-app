@@ -1,7 +1,7 @@
 import type { TonNetwork } from '../network.ts'
-import { fetchJson, isObject } from './http.ts'
+import { anySignal, fetchJson, isObject } from './http.ts'
 
-// 已连接钱包的余额，只读，来自 TON 官方的 TON Center v3。请求只带钱包地址，不带身份或密钥。
+// 已连接钱包的余额，只读，来自 TON 官方的 TON Center。请求只带钱包地址，不带身份或密钥。
 const toncenterOrigin: Record<TonNetwork, string> = {
   mainnet: 'https://toncenter.com',
   testnet: 'https://testnet.toncenter.com',
@@ -22,20 +22,26 @@ async function getJson(url: string, signal: AbortSignal) {
   const wait = nextRequestAt - Date.now()
   nextRequestAt = Math.max(nextRequestAt, Date.now()) + 1100
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-  return signal.aborted ? null : fetchJson(url, signal)
+  return signal.aborted ? null : fetchJson(url, anySignal(signal, AbortSignal.timeout(10_000)))
 }
 
-/** 未使用过的地址余额为 0。响应不符合预期时返回 null，不用 0 代替。 */
+/**
+ * 未使用过的地址余额为 0。响应不符合预期时返回 null，不用 0 代替。
+ * 测试网只需要原生币余额，用 v2 直接读节点；v3 依赖索引服务，2026-12-25 测试网的 v3 全部返回 503。
+ */
 export async function loadWalletBalances(
   network: TonNetwork, address: string, signal: AbortSignal,
 ): Promise<WalletBalances | null> {
   const origin = toncenterOrigin[network]
   const owner = encodeURIComponent(address)
+  if (network === 'testnet') {
+    const answer = await getJson(`${origin}/api/v2/getAddressBalance?address=${owner}`, signal)
+    return isObject(answer) && answer.ok === true && isUnits(answer.result) ? { ton: BigInt(answer.result), usdt: 0n } : null
+  }
+
   const wallet = await getJson(`${origin}/api/v3/walletInformation?address=${owner}&use_v2=false`, signal)
   if (!isObject(wallet) || !isUnits(wallet.balance)) return null
   const ton = BigInt(wallet.balance)
-  if (network === 'testnet') return { ton, usdt: 0n }
-
   const master = encodeURIComponent(usdtMaster)
   const jettons = await getJson(`${origin}/api/v3/jetton/wallets?owner_address=${owner}&jetton_address=${master}&limit=1`, signal)
   const list: unknown[] | null = isObject(jettons) && Array.isArray(jettons.jetton_wallets) ? jettons.jetton_wallets : null

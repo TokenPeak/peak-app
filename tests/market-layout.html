@@ -51,6 +51,7 @@
     if (marketMode === 'error') return new Response('{}', { status: 500 })
     // TON Center: a large GRAM balance, so the asset card shows a long total. No USD₮.
     if (url.pathname.endsWith('/walletInformation')) return new Response('{"balance":"9000000000000000000"}')
+    if (url.pathname.endsWith('/getAddressBalance')) return new Response('{"ok":true,"result":"9000000000000000000"}')
     if (url.pathname.endsWith('/jetton/wallets')) return new Response('{"jetton_wallets":[]}')
     const [code, isCandles] = url.pathname.split('/').slice(4)
     let data = marketMode === 'empty' ? [] : marketPairs

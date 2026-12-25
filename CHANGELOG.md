@@ -42,6 +42,7 @@ The newest section below `Unreleased` is the production version. See [applicatio
 
 ### Fixed
 
+- The 我的资产 (my assets) card shows the balance on testnet again while TON Center's newer testnet service is down, and a balance that could not be read is requested again instead of staying at dashes.
 - While a sheet is open the page behind it no longer scrolls. A sheet with a field to fill in opens together with the phone's keyboard and stays right above it.
 - Email login reports its progress and results with toasts, also above the code sheet. A new code can be requested after a 60-second countdown, and 未收到验证码？ explains what to check.
 - TON Connect login no longer cancels its proof request as soon as the wallet window opens. It waits for the wallet's answer, and a cancelled, wrong-network or failed connection resets the login form with a message.

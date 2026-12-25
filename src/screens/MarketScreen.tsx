@@ -28,7 +28,13 @@ const maxRows = 10
 const trendMark = { up: '▲', down: '▼', flat: '▲', unknown: '' }
 const trendWord = { up: 'quote.up', down: 'quote.down', flat: 'quote.flat', unknown: 'quote.change' } as const
 
-/** 打开首页或换钱包时读一次余额；换钱包、断开或离开页面时取消。结果只属于发出请求的地址，读完之前为 undefined，读取失败为 null。 */
+const firstRetryMs = 5000
+const maxRetryMs = 60_000
+
+/**
+ * 打开首页或换钱包时读一次余额，失败后从 5 秒起逐次加倍重试，最长间隔 1 分钟，直到成功；换钱包、断开或离开页面时取消。
+ * 结果只属于发出请求的地址，读完之前为 undefined，读取失败为 null。
+ */
 function useWalletBalances(wallet: { network: TonNetwork; address: string } | null) {
   const [loaded, setLoaded] = useState<{ address: string; balances: WalletBalances | null } | null>(null)
   const network = wallet?.network
@@ -37,10 +43,18 @@ function useWalletBalances(wallet: { network: TonNetwork; address: string } | nu
   useEffect(() => {
     if (!network || !address) return
     const controller = new AbortController()
-    void loadWalletBalances(network, address, controller.signal).then((balances) => {
-      if (!controller.signal.aborted) setLoaded({ address, balances })
-    })
-    return () => controller.abort()
+    let timer = 0
+    const load = async (retryMs: number) => {
+      const balances = await loadWalletBalances(network, address, controller.signal)
+      if (controller.signal.aborted) return
+      setLoaded({ address, balances })
+      if (!balances) timer = window.setTimeout(load, retryMs, Math.min(retryMs * 2, maxRetryMs))
+    }
+    void load(firstRetryMs)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+    }
   }, [network, address])
 
   return loaded && loaded.address === address ? loaded.balances : undefined
