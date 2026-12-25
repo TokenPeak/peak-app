@@ -1,5 +1,6 @@
 import { barCount, formatPrice, formatTime, getExtremes, toBars } from '../market.ts'
 import type { Candle, CandleWindow } from '../api/marketApi.ts'
+import { translate } from '../language.ts'
 
 /** K 线走势图，只用于展示。candles 不能为空。 */
 export function PriceChart({ candles, window }: { candles: Candle[]; window: CandleWindow }) {
@@ -16,7 +17,10 @@ export function PriceChart({ candles, window }: { candles: Candle[]; window: Can
       <div
         className="kline-plot"
         role="img"
-        aria-label={`K 线走势，${formatTime(window.from)} 至 ${formatTime(window.to)}，区间最高 ${formatPrice(high)}，最低 ${formatPrice(low)}，最新收盘 ${formatPrice(candles[candles.length - 1].close)}`}
+        aria-label={translate('pair.chart', {
+          from: formatTime(window.from), to: formatTime(window.to), high: formatPrice(high), low: formatPrice(low),
+          close: formatPrice(candles[candles.length - 1].close),
+        })}
       >
         <svg viewBox={`0 0 ${barCount} 100`} preserveAspectRatio="none" aria-hidden="true">
           {bars.map((bar) => {

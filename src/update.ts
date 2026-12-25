@@ -1,6 +1,7 @@
 import type { TonConnectUI } from '@tonconnect/ui-react'
 import { fetchJson, hasText, isObject } from './api/http.ts'
 import { confirmNative } from './telegram.ts'
+import { translate } from './language.ts'
 
 // 构建时写入的版本，与同一次构建的 version.json 相同；本站部署新版本后两者不同。
 declare const peakVersion: string
@@ -41,10 +42,10 @@ export function watchUpdates(ui: Pick<TonConnectUI, 'modalState'>, current = pea
       setTimeout(check, settleMs)
     } else if (latest !== current && latest !== declined && isInterruptible()) {
       const answer = await confirmNative({
-        title: '发现新版本',
-        message: 'Peak 已更新。立即更新会刷新页面；也可以暂不更新，继续使用当前版本。',
-        action: '立即更新',
-        cancel: '暂不更新',
+        title: translate('update.title'),
+        message: translate('update.message'),
+        action: translate('update.accept'),
+        cancel: translate('update.decline'),
       })
       if (answer) openLatest()
       // null 表示弹窗没能显示，下次再问。

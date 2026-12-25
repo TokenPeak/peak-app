@@ -2,15 +2,16 @@ import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Detail, NavBar, Pair, PairName, Phone, PrimaryButton, SidePill } from '../ui/chrome.tsx'
 import type { Side, Tone } from '../ui/chrome.tsx'
-import { links } from '../links.ts'
+import { getLinks } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { openLink } from '../telegram.ts'
 import type { OrderId, Screen } from '../routes.ts'
+import { translate } from '../language.ts'
 
 type Row = { k: string; v: string; tone?: Tone }
 
 type OrderView = {
-  title: '订单详情' | '收款凭证'
+  title: string
   badge: 'tint' | 'wash' | 'cream' | 'hair'
   icon: string
   iconSize?: number
@@ -27,212 +28,211 @@ type OrderView = {
   action: { label: string; to: Screen; tint?: boolean }
 }
 
-// 以下全部为 Figma 画板中的示例数据（sample），不是真实订单。
+// 以下全部为 Figma 画板中的示例数据（sample），不是真实订单。写成函数，渲染时才按当前语言取文字。
 const sampleWallet = 'UQBu…0LqT'
-const roundOpen: Row[] = [
-  { k: '轮次（UTC）', v: '12:00 – 12:05' },
-  { k: '目标价', v: '100.00 USDT' },
-  { k: '到期取价', v: '12:05:00 UTC' },
+const roundOpen = (): Row[] => [
+  { k: translate('order.roundUtc'), v: '12:00 – 12:05' },
+  { k: translate('common.target'), v: '100.00 USDT' },
+  { k: translate('common.finalPriceAt'), v: '12:05:00 UTC' },
 ]
 const roundEnded = (time = '12:00 – 12:05'): Row[] => [
-  { k: '轮次（UTC）', v: time },
-  { k: '目标价', v: '100.00 USDT' },
-  { k: '结束价', v: '103.00 USDT' },
+  { k: translate('order.roundUtc'), v: time },
+  { k: translate('common.target'), v: '100.00 USDT' },
+  { k: translate('common.finalPrice'), v: '103.00 USDT' },
 ]
 const acceptedBill = (id: string): Row[] => [
-  { k: '订单编号', v: id },
-  { k: '收款钱包', v: sampleWallet },
-  { k: '封盘时间', v: '12:04:50 UTC' },
+  { k: translate('order.id'), v: id },
+  { k: translate('order.payoutWallet'), v: sampleWallet },
+  { k: translate('common.closesAt'), v: '12:04:50 UTC' },
 ]
 const payout = (status: Row): Row[] => [
-  { k: '下单本金', v: '100.00 USDT' },
-  { k: '毛收益', v: '20.00 USDT' },
-  { k: '手续费', v: '0.20 USDT' },
+  { k: translate('order.stake'), v: '100.00 USDT' },
+  { k: translate('order.grossProfit'), v: '20.00 USDT' },
+  { k: translate('common.fee'), v: '0.20 USDT' },
   status,
 ]
-const progressNote = '关闭页面后，可从订单查看最新进度。'
 const toOrders: Screen = { kind: 'tab', tab: 'orders' }
 
 const accepted = (side: Side, id: string): OrderView => ({
-  title: '订单详情',
+  title: translate('order.details'),
   badge: 'tint',
   icon: assets.iconCheckBrand,
-  status: '已受理',
+  status: translate('order.accepted'),
   statusTone: 'brand',
-  label: '订单金额',
+  label: translate('order.amount'),
   amount: '100.00',
-  sub: '受理时间 12:03:00 UTC',
+  sub: translate('order.acceptedAt', { time: '12:03:00 UTC' }),
   side,
-  round: roundOpen,
+  round: roundOpen(),
   bill: acceptedBill(id),
-  foot: progressNote,
-  action: { label: '查看行情', tint: true, to: { kind: 'round', phase: side === 'up' ? 'closed' : 'closed-down' } },
+  foot: translate('order.acceptedNote'),
+  action: { label: translate('order.viewMarket'), tint: true, to: { kind: 'round', phase: side === 'up' ? 'closed' : 'closed-down' } },
 })
 
 const confirming = (side: Side, id: string): OrderView => ({
   ...accepted(side, id),
   icon: assets.iconHourglass,
   iconSize: 40,
-  status: '链上确认中',
-  sub: '已提交签名，请勿重复下单',
-  action: { label: '我的订单', tint: true, to: toOrders },
+  status: translate('order.confirming'),
+  sub: translate('order.confirmingNote'),
+  action: { label: translate('order.mine'), tint: true, to: toOrders },
 })
 
 const reviewing = (status: string, round: Row[], id: string): OrderView => ({
-  title: '订单详情',
+  title: translate('order.details'),
   badge: 'cream',
   icon: assets.iconClockWarn,
   status,
   statusTone: 'warn',
-  label: '订单金额',
+  label: translate('order.amount'),
   amount: '100.00',
-  sub: '核对完成前，款项保留在原资金池',
+  sub: translate('order.reviewNote'),
   side: 'up',
-  round: [...round, { k: '结束价', v: '核对中' }],
+  round: [...round, { k: translate('common.finalPrice'), v: translate('order.inReview') }],
   bill: [
-    { k: '订单编号', v: id },
-    { k: '收款钱包', v: sampleWallet },
-    { k: '核对事项', v: '边界报价' },
+    { k: translate('order.id'), v: id },
+    { k: translate('order.payoutWallet'), v: sampleWallet },
+    { k: translate('order.reviewReason'), v: translate('order.boundaryQuote') },
   ],
-  foot: '若确认缺少有效报价，将原路退还本金。',
-  action: { label: '我的订单', tint: true, to: toOrders },
+  foot: translate('order.reviewFoot'),
+  action: { label: translate('order.mine'), tint: true, to: toOrders },
 })
 
 const paid = (paidAt: string, hash: string, round: Row[]): OrderView => ({
-  title: '收款凭证',
+  title: translate('order.receipt'),
   badge: 'wash',
   icon: assets.iconCheckLg,
-  status: '已到账',
+  status: translate('order.paid'),
   statusTone: 'up',
-  label: '收到',
+  label: translate('order.received'),
   amount: '119.80',
-  sub: '净收益  +19.80 USDT',
+  sub: translate('order.netProfit', { amount: '+19.80 USDT' }),
   subTone: 'up',
   side: 'up',
   round,
   bill: [
-    { k: '网络', v: 'TON' },
-    { k: '收款钱包', v: sampleWallet },
-    { k: '到账时间', v: paidAt },
-    { k: '交易哈希', v: hash },
+    { k: translate('common.network'), v: 'TON' },
+    { k: translate('order.payoutWallet'), v: sampleWallet },
+    { k: translate('order.paidAt'), v: paidAt },
+    { k: translate('order.hash'), v: hash },
   ],
-  action: { label: '完成', to: toOrders },
+  action: { label: translate('common.done'), to: toOrders },
 })
 
-const orders: Record<OrderId, OrderView> = {
+const makeOrders = (): Record<OrderId, OrderView> => ({
   accepted: accepted('up', 'PK-1200-0428'),
   'accepted-down': accepted('down', 'PK-1200-0429'),
   signed: confirming('up', 'PK-1200-0428'),
   confirming: confirming('down', 'PK-1200-0429'),
   settled: {
-    title: '订单详情',
+    title: translate('order.details'),
     badge: 'wash',
     icon: assets.iconCheckLg,
-    status: '已结算',
+    status: translate('order.settled'),
     statusTone: 'up',
-    label: '应收金额',
+    label: translate('order.payout'),
     amount: '119.80',
-    sub: '净收益  +19.80 USDT',
+    sub: translate('order.netProfit', { amount: '+19.80 USDT' }),
     subTone: 'up',
     side: 'up',
     round: roundEnded(),
-    bill: payout({ k: '支付状态', v: '派发中', tone: 'brand' }),
-    foot: '资金已在派发，实际到账以钱包记录为准。',
-    action: { label: '查看收款', to: { kind: 'order', id: 'receipt' } },
+    bill: payout({ k: translate('order.payment'), v: translate('order.sending'), tone: 'brand' }),
+    foot: translate('order.sendingNote'),
+    action: { label: translate('order.viewReceipt'), to: { kind: 'order', id: 'receipt' } },
   },
   lost: {
-    title: '订单详情',
+    title: translate('order.details'),
     badge: 'hair',
     icon: assets.iconXCircle,
     iconSize: 40,
-    status: '未押中',
+    status: translate('order.lost'),
     statusTone: 'muted',
-    label: '应收金额',
+    label: translate('order.payout'),
     amount: '0.00',
-    sub: '净亏损  −100.00 USDT',
+    sub: translate('order.netLoss', { amount: '−100.00 USDT' }),
     subTone: 'down',
     side: 'down',
     round: roundEnded(),
     bill: [
-      { k: '下单本金', v: '100.00 USDT' },
-      { k: '毛收益', v: '0.00 USDT' },
-      { k: '手续费', v: '0.00 USDT' },
-      { k: '支付状态', v: '无应付款', tone: 'muted' },
+      { k: translate('order.stake'), v: '100.00 USDT' },
+      { k: translate('order.grossProfit'), v: '0.00 USDT' },
+      { k: translate('common.fee'), v: '0.00 USDT' },
+      { k: translate('order.payment'), v: translate('order.nothingDue'), tone: 'muted' },
     ],
-    action: { label: '完成', to: toOrders },
+    action: { label: translate('common.done'), to: toOrders },
   },
   receipt: paid('12:05:09 UTC', '02cf…b7a0', roundEnded()),
-  pending: reviewing('待核对', [{ k: '轮次（UTC）', v: '11:55 – 12:00' }, { k: '目标价', v: '100.00 USDT' }], 'PK-1155-0318'),
-  review: reviewing('正在核对价格', roundOpen.slice(0, 2), 'PK-1200-0428'),
+  pending: reviewing(translate('order.pending'), [{ k: translate('order.roundUtc'), v: '11:55 – 12:00' }, { k: translate('common.target'), v: '100.00 USDT' }], 'PK-1155-0318'),
+  review: reviewing(translate('order.checkingPrice'), roundOpen().slice(0, 2), 'PK-1200-0428'),
   missed: {
-    title: '订单详情',
+    title: translate('order.details'),
     badge: 'cream',
     icon: assets.iconClockWarn,
-    status: '未成交',
+    status: translate('order.missed'),
     statusTone: 'warn',
-    label: '退款中',
+    label: translate('order.refunding'),
     amount: '100.00',
-    sub: '到达合约时已封盘',
+    sub: translate('order.missedReason'),
     side: 'up',
     round: [
-      { k: '轮次（UTC）', v: '12:00 – 12:05' },
-      { k: '受理检查时间', v: '12:04:50 UTC' },
-      { k: '截止时间', v: '12:04:50 UTC' },
+      { k: translate('order.roundUtc'), v: '12:00 – 12:05' },
+      { k: translate('order.checkedAt'), v: '12:04:50 UTC' },
+      { k: translate('order.deadline'), v: '12:04:50 UTC' },
     ],
     bill: [
-      { k: '订单编号', v: 'PK-1200-0432' },
-      { k: '退款钱包', v: sampleWallet },
-      { k: '手续费', v: '0.00 USDT' },
+      { k: translate('order.id'), v: 'PK-1200-0432' },
+      { k: translate('order.refundWallet'), v: sampleWallet },
+      { k: translate('common.fee'), v: '0.00 USDT' },
     ],
-    foot: '可带入下轮草稿，原订单不会自动续投。',
-    action: { label: '查看下一轮', to: { kind: 'draft' } },
+    foot: translate('order.missedNote'),
+    action: { label: translate('order.viewNextRound'), to: { kind: 'draft' } },
   },
   refunded: {
-    title: '收款凭证',
+    title: translate('order.receipt'),
     badge: 'tint',
     icon: assets.iconRefund,
-    status: '已退款',
+    status: translate('order.refunded'),
     statusTone: 'brand',
-    label: '原路退回',
+    label: translate('order.refundedTo'),
     amount: '100.00',
-    sub: '本轮作废，免手续费',
+    sub: translate('order.voidNote'),
     side: 'up',
     round: [
-      { k: '轮次（UTC）', v: '11:45 – 11:50' },
-      { k: '目标价', v: '100.00 USDT' },
-      { k: '结束价', v: '无有效报价' },
+      { k: translate('order.roundUtc'), v: '11:45 – 11:50' },
+      { k: translate('common.target'), v: '100.00 USDT' },
+      { k: translate('common.finalPrice'), v: translate('order.noQuote') },
     ],
     bill: [
-      { k: '网络', v: 'TON' },
-      { k: '原付款钱包', v: sampleWallet },
-      { k: '到账时间', v: '11:50:11 UTC' },
-      { k: '交易哈希', v: 'af81…aaf4' },
+      { k: translate('common.network'), v: 'TON' },
+      { k: translate('order.paymentWallet'), v: sampleWallet },
+      { k: translate('order.paidAt'), v: '11:50:11 UTC' },
+      { k: translate('order.hash'), v: 'af81…aaf4' },
     ],
-    action: { label: '完成', to: toOrders },
+    action: { label: translate('common.done'), to: toOrders },
   },
   claimable: {
-    title: '订单详情',
+    title: translate('order.details'),
     badge: 'tint',
     icon: assets.iconWallet,
-    status: '待领取',
+    status: translate('order.toClaim'),
     statusTone: 'brand',
-    label: '应收金额',
+    label: translate('order.payout'),
     amount: '119.80',
-    sub: '净收益  +19.80 USDT',
+    sub: translate('order.netProfit', { amount: '+19.80 USDT' }),
     subTone: 'up',
     side: 'up',
     round: roundEnded('11:50 – 11:55'),
-    bill: payout({ k: '支付状态', v: '已确认未付', tone: 'brand' }),
-    foot: '仅可领取至下单时确认的收款钱包。',
+    bill: payout({ k: translate('order.payment'), v: translate('order.unpaid'), tone: 'brand' }),
+    foot: translate('order.claimNote'),
     // 静态版本只跳转到“补领到账”示例页，不发起领取交易。
-    action: { label: '领取至原收款钱包', to: { kind: 'order', id: 'claimed' } },
+    action: { label: translate('order.claim'), to: { kind: 'order', id: 'claimed' } },
   },
   claimed: paid('12:06:12 UTC', '903d…51aa', roundEnded('11:50 – 11:55')),
-}
+})
 
 export function OrderScreen({ id }: { id: OrderId }) {
   const { push, tab } = useNav()
-  const order = orders[id]
+  const order = makeOrders()[id]
   const { action } = order
 
   return (
@@ -243,7 +243,7 @@ export function OrderScreen({ id }: { id: OrderId }) {
         </PrimaryButton>
       }
     >
-      <NavBar title={order.title} onBack={() => tab('orders')} onInfo={() => openLink(links.rules)} />
+      <NavBar title={order.title} onBack={() => tab('orders')} onInfo={() => openLink(getLinks().rules)} />
       <div className="phone-body result-body">
         <section className="result" role="status">
           <span className="result-badge">
@@ -260,7 +260,7 @@ export function OrderScreen({ id }: { id: OrderId }) {
           </p>
           <p className={order.subTone ? `result-sub tone-${order.subTone}` : 'result-sub'}>{order.sub}</p>
         </section>
-        <section className="card card-rows" aria-label="轮次">
+        <section className="card card-rows" aria-label={translate('order.round')}>
           <div className="pair-row">
             <span className="pair-name">
               <Pair />
@@ -273,7 +273,7 @@ export function OrderScreen({ id }: { id: OrderId }) {
             <Detail key={row.k} {...row} />
           ))}
         </section>
-        <section className="card card-rows" aria-label="账单">
+        <section className="card card-rows" aria-label={translate('order.bill')}>
           {order.bill.map((row) => (
             <Detail key={row.k} {...row} />
           ))}

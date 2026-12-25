@@ -3,14 +3,15 @@ import type { TonConnectUI } from '@tonconnect/ui-react'
 import { getNetworkNotice, getWalletNetworkState, networkFromChain, targetNetwork, useWalletNetwork } from './network.ts'
 import { addBackHandler, alertNative, confirmNative } from './telegram.ts'
 import { showToast } from './toast.ts'
+import { translate } from './language.ts'
 
-const prompt = {
-  title: '需要连接钱包',
-  message: '下单和使用钱包功能前，需要授权连接你的 TON 钱包。连接只提供钱包地址，不会转账。',
-  action: '连接钱包',
-}
+const getPrompt = () => ({
+  title: translate('wallet.neededTitle'),
+  message: translate('wallet.neededMessage'),
+  action: translate('common.connectWallet'),
+})
 
-const explain = (message: string) => alertNative({ title: '暂不能使用这个钱包', message, action: '我已知晓' })
+const explain = (message: string) => alertNative({ title: translate('wallet.unusable'), message, action: translate('common.gotIt') })
 
 let stopListening = () => {}
 
@@ -36,13 +37,13 @@ export async function connectWallet(ui: TonConnectUI, target = targetNetwork) {
     stopListening = ui.connector.onStatusChange((wallet) => {
       if (!wallet) return
       stopListening()
-      showToast('钱包已连接')
+      showToast(translate('wallet.connected'))
     }, (error) => {
       stopListening()
       ui.closeModal()
       if (error instanceof WalletWrongNetworkError) {
         explain(getNetworkNotice({ status: 'mismatch', target, actual: networkFromChain(error.cause.actualChainId), isConnected: false }) ?? '')
-      } else showToast(error instanceof UserRejectsError ? '已取消连接钱包' : '钱包连接失败，请重试')
+      } else showToast(error instanceof UserRejectsError ? translate('wallet.cancelled') : translate('wallet.failed'))
     })
     await ui.openModal()
     // 列表挂在页面之外，不随页面卸载。它打开时按 Telegram 顶栏返回只关闭它，留在当前页面。
@@ -54,7 +55,7 @@ export async function connectWallet(ui: TonConnectUI, target = targetNetwork) {
     })
   } catch {
     stopListening()
-    showToast('无法打开钱包连接，请重试')
+    showToast(translate('wallet.listFailed'))
   }
 }
 
@@ -70,7 +71,7 @@ export function useWalletPrompt() {
     if (network.status === 'connected') return action()
     const notice = getNetworkNotice(network)
     if (network.status !== 'invalid-config'
-      && !(await confirmNative(notice ? { title: '钱包网络不符', message: notice, action: '重新连接' } : prompt))) return
+      && !(await confirmNative(notice ? { title: translate('wallet.wrongNetwork'), message: notice, action: translate('common.reconnect') } : getPrompt()))) return
     // 提示打开期间，上次的钱包会话可能刚恢复完成。
     if (getWalletNetworkState(targetNetwork, ui.account, null).status === 'connected') return action()
     await connectWallet(ui)

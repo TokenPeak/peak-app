@@ -4,8 +4,9 @@ import { TonConnect, TonConnectUI, TonConnectUIProvider } from '@tonconnect/ui-r
 import { apiConfig } from './api/apiConfig.ts'
 import App from './App.tsx'
 import { watchKeyboard } from './keyboard.ts'
+import { startLanguage } from './language.ts'
 import { targetNetwork, watchWalletNetwork } from './network.ts'
-import { getWalletReturn, startTelegram } from './telegram.ts'
+import { getTelegramUser, getWalletReturn, startTelegram } from './telegram.ts'
 import { currentTheme, tonConnectTheme } from './theme.ts'
 import { watchUpdates } from './update.ts'
 import { walletStorage } from './walletStorage.ts'
@@ -16,6 +17,7 @@ const manifestUrl = new URL('/tonconnect-manifest.json', appUrl).href
 
 // 首次渲染前确定是否在 Telegram 内使用顶栏原生返回（最多等 3 秒）。
 await startTelegram()
+startLanguage(getTelegramUser()?.language || navigator.language)
 
 const uiPreferences = { theme: tonConnectTheme(currentTheme()), borderRadius: 's' } as const
 

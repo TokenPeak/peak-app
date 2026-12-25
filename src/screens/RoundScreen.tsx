@@ -10,7 +10,8 @@ import { candlePeriods, chartRanges, formatDelta, formatPercent, formatUsd, getC
 import type { ChartRange } from '../market.ts'
 import { Change, Ticker } from '../ui/market.tsx'
 import { PairPicker } from '../ui/PairPicker.tsx'
-import { links } from '../links.ts'
+import type { TextKey } from '../language.ts'
+import { getLinks } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { useQuoteFlight } from '../quoteFlight.ts'
 import { readRecentPairs, saveRecentPair } from '../recentPairs.ts'
@@ -20,6 +21,7 @@ import { currentTheme } from '../theme.ts'
 import { useRoundMarket, useSampleTarget } from '../useMarket.ts'
 import type { RoundMarket } from '../useMarket.ts'
 import { useWalletPrompt } from '../walletPrompt.ts'
+import { translate, translateNodes } from '../language.ts'
 
 // 本轮走势的涨跌用箭头图标，不用文字箭头。
 const noMark = { up: '', down: '', flat: '', unknown: '' }
@@ -69,7 +71,7 @@ const sampleClosed: Round = {
 }
 const sampleClosedDown: Round = { ...sampleClosed, up: ['400.00', 67], down: ['200.00', 33] }
 
-const sideLabel: Record<Side, string> = { up: '看涨', down: '看跌' }
+const sideLabel: Record<Side, TextKey> = { up: 'common.up', down: 'common.down' }
 
 const yLabels = ['$107.00', '$105.00', '$103.00', '$101.00', '$99.00']
 const xLabels = ['12:00', '12:01', '12:02', '12:03', '12:04', '12:05']
@@ -78,7 +80,7 @@ const xLabels = ['12:00', '12:01', '12:02', '12:03', '12:04', '12:05']
 function Chart({ phase }: { phase: RoundPhase }) {
   const ended = phase.startsWith('settling')
   return (
-    <div className="chart" role="img" aria-label="本轮价格走势示意图">
+    <div className="chart" role="img" aria-label={translate('chart.label')}>
       {yLabels.map((label) => (
         <span key={label} className="chart-y">
           <i />
@@ -87,7 +89,7 @@ function Chart({ phase }: { phase: RoundPhase }) {
       ))}
       <img className="chart-full" src={ended ? assets.chartEnded : assets.chartLocked} alt="" width={350} height={210} />
       <span className={ended ? 'chart-dot ended' : 'chart-dot locked'} />
-      <span className="chart-tag">目标价</span>
+      <span className="chart-tag">{translate('common.target')}</span>
       <span className="chart-x">
         {xLabels.map((label) => (
           <span key={label}>{label}</span>
@@ -125,19 +127,19 @@ function Ranges({ ranges = chartRanges, selected, onSelect, onSwitch }: {
   return (
     <div className={isCandle ? 'ranges scroll' : 'ranges'}>
       <div ref={trackRef} className={isCandle ? 'ranges-track scroll' : 'ranges-track'} role="group"
-        aria-label={isCandle ? '蜡烛周期' : '走势时间范围'} aria-hidden={!onSelect}>
+        aria-label={isCandle ? translate('chart.periods') : translate('chart.ranges')} aria-hidden={!onSelect}>
         {ranges.map((range) => {
           const isSelected = range === selected
           const className = isSelected ? 'on' : undefined
           return onSelect ? (
             <button key={range.label} type="button" className={className} aria-pressed={isSelected} onClick={() => onSelect(range)}>
-              {range.label}
+              {translate(range.label)}
             </button>
-          ) : <span key={range.label} className={className}>{range.label}</span>
+          ) : <span key={range.label} className={className}>{translate(range.label)}</span>
         })}
       </div>
       {onSwitch ? (
-        <button type="button" className="ranges-k" aria-label={isCandle ? '切换为趋势图' : '切换为蜡烛图'}
+        <button type="button" className="ranges-k" aria-label={isCandle ? translate('chart.showLine') : translate('chart.showCandles')}
           onClick={() => onSwitch(isCandle ? chartRanges : candlePeriods)}>{icon}</button>
       ) : <span className="ranges-k" aria-hidden="true">{icon}</span>}
     </div>
@@ -151,7 +153,7 @@ function LiveMarket({ market, targetPrice, onPoint }: {
   onPoint: (point: ChartPoint | undefined) => void
 }) {
   const { selected, candles, now, shown, range, status, isLoading, ranges, setRange, setRanges } = market
-  const note = range && candles.length > 0 && status === 'failed' ? `${range.label}走势暂不可用，正在重新获取` : ''
+  const note = range && candles.length > 0 && status === 'failed' ? translate('chart.unavailable', { range: translate(range.label) }) : ''
   return (
     <>
       <div className="chart-area" aria-busy={candles.length > 0 && status === 'loading'}>
@@ -166,7 +168,7 @@ function LiveMarket({ market, targetPrice, onPoint }: {
 /** round 缺省时资金池未知：保留原设计的比例条，两段等宽只是占位，文字显示 --%。 */
 function Pool({ round }: { round?: Pools }) {
   return (
-    <section className="pool" aria-label="本轮资金池（资金比例，不是胜率）">
+    <section className="pool" aria-label={translate('round.pool')}>
       <p className="pool-row">
         <span className="tone-up">
           {round ? `${round.up[0]} · ${round.up[1]}%` : '-- · --%'}
@@ -182,11 +184,11 @@ function Pool({ round }: { round?: Pools }) {
       <p className="pool-row">
         <span className="tone-up">
           <Icon src={assets.iconArrowUp} size={17} />
-          看涨
+          {translate('common.up')}
         </span>
         <span className="tone-down">
           <Icon src={assets.iconArrowDownRed} size={17} />
-          看跌
+          {translate('common.down')}
         </span>
       </p>
     </section>
@@ -198,10 +200,10 @@ type Step = 'amount' | 'confirm' | 'wallet'
 function PayoutAddress() {
   return (
     <div className="confirm-address">
-      <dt>收款地址</dt>
+      <dt>{translate('trade.payoutAddress')}</dt>
       <dd>
-        <span>未知</span>
-        <button type="button" className="copy-address" aria-label="复制完整收款地址" disabled>
+        <span>{translate('common.unknown')}</span>
+        <button type="button" className="copy-address" aria-label={translate('trade.copyAddress')} disabled>
           <Icon src={assets.iconCopy} size={16} />
         </button>
       </dd>
@@ -244,14 +246,14 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
             <header className="sheet-head">
               <span className="slot" />
               <h2 id="sheet-title">
-                {sideLabel[side]} <span className="latin">{base}</span>
+                {translate(sideLabel[side])} <span className="latin">{base}</span>
               </h2>
               <span className="slot" />
             </header>
             <div className="sheet-main">
               <p className="sheet-line">
-                <span>下单金额</span>
-                <span className="tone-brand">{closesIn} 后封盘</span>
+                <span>{translate('trade.amount')}</span>
+                <span className="tone-brand">{translate('trade.closesIn', { time: closesIn })}</span>
               </p>
               <label className="amount-input">
                 <input
@@ -259,7 +261,7 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
                   value={amount}
                   inputMode="decimal"
                   autoComplete="off"
-                  aria-label="下单金额（USDT）"
+                  aria-label={translate('trade.amountInput')}
                   aria-describedby="amount-hint"
                   onChange={(event) => {
                     if (isAmountDraft(event.target.value)) setAmount(event.target.value)
@@ -272,38 +274,38 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
               </label>
               <p className="available">
                 <Icon src={assets.iconWalletMuted} size={17} />
-                <span id="amount-hint"><span className="sr-only">可用余额 </span>-- USDT</span>
+                <span id="amount-hint"><span className="sr-only">{translate('trade.available')} </span>-- USDT</span>
               </p>
               <div className="divider full" />
               <dl className="sheet-rows">
                 <div>
-                  <dt>目标价</dt>
+                  <dt>{translate('common.target')}</dt>
                   <dd>{target}</dd>
                 </div>
                 <div>
-                  <dt>下单网络</dt>
+                  <dt>{translate('trade.network')}</dt>
                   <dd>
                     <Icon src={assets.tokenTon} size={16} />
                     TON
                   </dd>
                 </div>
                 <div>
-                  <dt>手续费</dt>
-                  <dd>未知</dd>
+                  <dt>{translate('common.fee')}</dt>
+                  <dd>{translate('common.unknown')}</dd>
                 </div>
                 <div>
-                  <dt>预估收益</dt>
-                  <dd className="strong">未知</dd>
+                  <dt>{translate('trade.payout')}</dt>
+                  <dd className="strong">{translate('common.unknown')}</dd>
                 </div>
               </dl>
               <p className="caution">
                 <Icon src={assets.iconNotice} size={15} />
-                含本金，实际金额按封盘时的资金池计算。费率与收益为报价币种。
+                {translate('trade.payoutNote')}
               </p>
             </div>
             <div className="sheet-dock">
               <button type="button" className={`primary ${side}`} disabled={!valid} onClick={() => setStep('confirm')}>
-                核对订单
+                {translate('trade.review')}
               </button>
             </div>
           </>
@@ -311,13 +313,13 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
         {step === 'confirm' && (
           <>
             <header className="sheet-head">
-              <button type="button" className="icon-button soft" aria-label="返回修改金额" onClick={() => setStep('amount')}>
+              <button type="button" className="icon-button soft" aria-label={translate('trade.backToAmount')} onClick={() => setStep('amount')}>
                 <span>
                   <Icon src={assets.iconArrowLeft} size={22} />
                 </span>
               </button>
               <h2 id="sheet-title" ref={titleRef} tabIndex={-1}>
-                确认订单
+                {translate('trade.confirmTitle')}
               </h2>
               <span className="slot" />
             </header>
@@ -325,7 +327,7 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
               <div className="confirm-pair">
                 <div className="confirm-logo">
                   <Pair base={base} size={44} />
-                  <span className={`confirm-direction ${side}`} role="img" aria-label={sideLabel[side]}>
+                  <span className={`confirm-direction ${side}`} role="img" aria-label={translate(sideLabel[side])}>
                     <Icon src={side === 'up' ? assets.confirmUp : assets.confirmDown} size={20} />
                     <Icon src={assets.iconConfirmDirection} size={11} />
                   </span>
@@ -338,17 +340,17 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
               </p>
               <div className="divider full" />
               <dl className="sheet-rows confirm-rows">
-                <div><dt>目标价</dt><dd>{target}</dd></div>
-                <div><dt>轮期</dt><dd>未知</dd></div>
-                <div><dt>手续费</dt><dd>未知</dd></div>
-                <div><dt>预估收益</dt><dd>未知</dd></div>
-                <div><dt>网络费</dt><dd>未知</dd></div>
+                <div><dt>{translate('common.target')}</dt><dd>{target}</dd></div>
+                <div><dt>{translate('trade.round')}</dt><dd>{translate('common.unknown')}</dd></div>
+                <div><dt>{translate('common.fee')}</dt><dd>{translate('common.unknown')}</dd></div>
+                <div><dt>{translate('trade.payout')}</dt><dd>{translate('common.unknown')}</dd></div>
+                <div><dt>{translate('trade.networkFee')}</dt><dd>{translate('common.unknown')}</dd></div>
                 <PayoutAddress />
               </dl>
             </div>
             <div className="sheet-dock">
               <button type="button" className={`primary ${side}`} onClick={() => setStep('wallet')}>
-                确认{sideLabel[side]} · <span className="latin">{short} USDT</span>
+                {translate('trade.confirm', { side: translate(sideLabel[side]) })} · <span className="latin">{short} USDT</span>
               </button>
             </div>
           </>
@@ -357,7 +359,7 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
           <>
             <header className="sheet-head">
               <h2 id="sheet-title" ref={titleRef} tabIndex={-1} className="heading">
-                等待钱包签名
+                {translate('trade.awaitingSignature')}
               </h2>
             </header>
             <div className="sheet-main wallet-wait" role="status">
@@ -366,14 +368,14 @@ function TradeSheet({ side, base, quoteSymbol, target, closesIn, onClose }: {
               </span>
               <p className="wait-amount">{amountText} USDT</p>
               <p className="wait-meta">
-                <span className="latin">{base} / {quoteSymbol}</span>  ·  {sideLabel[side]}  ·  <span className="latin">TON</span>
+                <span className="latin">{base} / {quoteSymbol}</span>  ·  {translate(sideLabel[side])}  ·  <span className="latin">TON</span>
               </p>
-              <p className="wait-copy">请在钱包中确认，签名后等待链上受理。</p>
-              <p className="fine">示例流程：不会唤起钱包，也不会发起交易。</p>
+              <p className="wait-copy">{translate('trade.signatureNote')}</p>
+              <p className="fine">{translate('trade.demoNote')}</p>
             </div>
             <div className="sheet-dock">
               <button type="button" className="primary soft" onClick={onClose}>
-                返回行情
+                {translate('trade.backToMarket')}
               </button>
             </div>
           </>
@@ -400,7 +402,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
   const { selected, data, isLoading } = market
   const { closesIn, roundStart } = useCloseCountdown(open)
   const sampleLiveTarget = useSampleTarget(open ? selected?.code : undefined, roundStart)
-  const targetText = sampleLiveTarget ? formatUsd(sampleLiveTarget) : '未知'
+  const targetText = sampleLiveTarget ? formatUsd(sampleLiveTarget) : translate('common.unknown')
   const isTargetLoading = isLoading || (!!data && sampleLiveTarget === undefined)
   /** 指针或手指在走势图上时，当前价格、涨跌幅和涨跌额改为竖线处的值（参考价不变），涨跌后显示那一刻的时间。 */
   const [point, setPoint] = useState<ChartPoint>()
@@ -448,20 +450,20 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
     <div className="dock direction-dock">
       <button type="button" className="primary up" onClick={() => withWallet(() => setSheet('up'))}>
         <Icon src={assets.iconArrowUpWhite} size={22} />
-        看涨
+        {translate('common.up')}
       </button>
       <button type="button" className="primary down" onClick={() => withWallet(() => setSheet('down'))}>
         <Icon src={assets.iconArrowDownWhite} size={22} />
-        看跌
+        {translate('common.down')}
       </button>
     </div>
   ) : (
     <div className="dock progress-dock">
       <p className="progress" role="status">
         <Icon src={settling ? assets.iconHourglassMuted : assets.iconLock} size={20} />
-        {settling ? '结算中' : '本轮已封盘'}
+        {settling ? translate('round.settling') : translate('round.closed')}
       </p>
-      <p className="fine center">{settling ? '正在核对结束价和有效订单' : '价格仍在变化，等待本轮到期'}</p>
+      <p className="fine center">{settling ? translate('round.settlingNote') : translate('round.closedNote')}</p>
     </div>
   )
 
@@ -470,7 +472,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
       {/* 固定在页面顶部，名称居中。Telegram 原生返回接管时没有页面返回键，交易对图标移到左侧（native-back）。 */}
       <header ref={headRef} className={isNativeBack ? 'round-head native-back' : 'round-head'}>
         {!isNativeBack && (
-          <button type="button" className="icon-button" aria-label="返回" onClick={roundBack}>
+          <button type="button" className="icon-button" aria-label={translate('common.back')} onClick={roundBack}>
             <Icon src={assets.iconArrowLeft} size={20} />
           </button>
         )}
@@ -479,17 +481,17 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             <Pair base={base} size={34} />
             <span className="round-name">
               <span>
-                {base} / {quoteSymbol}<span className="sr-only">，切换交易对</span>
+                {base} / {quoteSymbol}<span className="sr-only">{translate('round.changePair')}</span>
               </span>
               <Icon src={assets.iconCaretDown} size={16} />
             </span>
           </button>
         </h1>
         <div className="round-side">
-          <button type="button" className="chip" onClick={() => openLink(links.rules)}>
+          <button type="button" className="chip" onClick={() => openLink(getLinks().rules)}>
             <Icon src={assets.iconClock} size={15} />
             <span>
-              <span className="num">5</span> 分钟<span className="sr-only">一轮，查看规则</span>
+              {translateNodes('round.length', { count: <span className="num">5</span> })}<span className="sr-only">{translate('round.rules')}</span>
             </span>
           </button>
           {open && (
@@ -502,7 +504,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
       </header>
       <div className={open ? 'round-panel' : 'round-panel sealed'}>
         <section className="price">
-          <p className="price-label">当前价格<span className="sr-only"><Loading>{isLoading ? '行情加载中' : ''}</Loading></span></p>
+          <p className="price-label">{translate('round.currentPrice')}<span className="sr-only"><Loading>{isLoading ? translate('quote.loading') : ''}</Loading></span></p>
           <p className="price-row">
             <span className="price-now">
               {open ? livePrice : sealed.price}
@@ -510,7 +512,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             {open && (
               <span className="countdown">
                 <Icon src={assets.iconHourglass} size={16} />
-                <span className="sr-only">距封盘</span>
+                <span className="sr-only">{translate('round.closesIn')}</span>
                 {closesIn}
               </span>
             )}
@@ -526,7 +528,7 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
               </>
             )}
             {open ? point && <span className="price-ref">{point.time}</span>
-              : <span className="price-ref">{settling ? '结束价' : '较目标价'}</span>}
+              : <span className="price-ref">{settling ? translate('common.finalPrice') : translate('round.versusTarget')}</span>}
           </p>
           {open ? <LiveMarket market={market} targetPrice={sampleLiveTarget ?? null} onPoint={setPoint} /> : (
             <>
@@ -537,11 +539,11 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
         </section>
       </div>
       <div className="phone-body round-body">
-        <section className="summary" aria-label="本轮概况">
+        <section className="summary" aria-label={translate('round.overview')}>
           <p>
             <span className="overline">
               <Icon src={assets.iconTarget} size={14} />
-              目标价
+              {translate('common.target')}
               {/* 上滑后代替当前价格右侧的倒计时，读屏只读那一份。 */}
               {open && (
                 <span className="summary-countdown" aria-hidden="true">
@@ -556,19 +558,19 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           <p>
             <span className="overline">
               <Icon src={assets.iconMoneyBag} size={14} />
-              总资产
+              {translate('round.totalPool')}
             </span>
             <b>{round?.pool ?? '-- USDT'}</b>
           </p>
         </section>
         <Pool round={round} />
         {open ? (
-          <table className="history" aria-label="本轮最近订单">
+          <table className="history" aria-label={translate('round.recentOrders')}>
             <thead>
               <tr>
-                <th>地址</th>
-                <th>时间</th>
-                <th>金额</th>
+                <th>{translate('round.address')}</th>
+                <th>{translate('round.time')}</th>
+                <th>{translate('round.amount')}</th>
               </tr>
             </thead>
             <tbody>
@@ -590,13 +592,13 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
           >
             <span className="my-order-head">
               <span>
-                我的订单
+                {translate('round.myOrder')}
                 <SidePill side={side} />
               </span>
               <b>100.00 USDT</b>
             </span>
             <span className="detail">
-              <span className="k">{settling ? '预计结算' : '到期取价'}</span>
+              <span className="k">{settling ? translate('round.settlesAt') : translate('common.finalPriceAt')}</span>
               <span className="v">{settling ? '12:05:05 UTC' : '12:05:00 UTC'}</span>
             </span>
           </button>
@@ -609,8 +611,8 @@ export function RoundScreen({ phase, pair }: Omit<Extract<Screen, { kind: 'round
             <header className="sheet-head">
               <span className="slot" />
               {/* 弹层打开时焦点落在标题上：不落在搜索框，手机不会马上弹出键盘；也不落在关闭按钮，不画出焦点框。 */}
-              <h2 id="pairs-title" tabIndex={-1}>选择交易对</h2>
-              <RoundButton label="关闭" onClick={() => setIsChoosingPair(false)}>
+              <h2 id="pairs-title" tabIndex={-1}>{translate('common.selectPair')}</h2>
+              <RoundButton label={translate('common.close')} onClick={() => setIsChoosingPair(false)}>
                 <Icon src={assets.iconX} size={20} />
               </RoundButton>
             </header>

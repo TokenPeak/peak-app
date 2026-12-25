@@ -1,20 +1,22 @@
-import { InfoButton, Pair, Phone, TabBar } from '../ui/chrome.tsx'
+import { InfoButton, Marquee, Pair, Phone, TabBar } from '../ui/chrome.tsx'
 import type { Tone } from '../ui/chrome.tsx'
-import { links } from '../links.ts'
+import type { TextKey } from '../language.ts'
+import { getLinks } from '../links.ts'
 import { useNav } from '../nav.tsx'
 import { openLink } from '../telegram.ts'
 import type { OrderId } from '../routes.ts'
+import { translate } from '../language.ts'
 
-type OrderRow = { id: OrderId; time: string; amount: string; status: string; tone: Tone }
+type OrderRow = { id: OrderId; day?: TextKey; time: string; amount: string; status: TextKey; tone: Tone }
 
 // Figma 10 / 我的订单 的示例订单。
-const sampleActive: OrderRow[] = [{ id: 'accepted', time: '12:00 – 12:05', amount: '100.00', status: '已受理', tone: 'brand' }]
+const sampleActive: OrderRow[] = [{ id: 'accepted', time: '12:00 – 12:05', amount: '100.00', status: 'order.accepted', tone: 'brand' }]
 const sampleHistory: OrderRow[] = [
-  { id: 'missed', time: '12:00 – 12:05', amount: '100.00', status: '未成交', tone: 'muted' },
-  { id: 'pending', time: '11:55 – 12:00', amount: '100.00', status: '待核对', tone: 'warn' },
-  { id: 'claimable', time: '11:50 – 11:55', amount: '119.80', status: '可补领', tone: 'brand' },
-  { id: 'refunded', time: '11:45 – 11:50', amount: '100.00', status: '已退款', tone: 'muted' },
-  { id: 'receipt', time: '昨日 12:00', amount: '119.80', status: '已到账', tone: 'up' },
+  { id: 'missed', time: '12:00 – 12:05', amount: '100.00', status: 'order.missed', tone: 'muted' },
+  { id: 'pending', time: '11:55 – 12:00', amount: '100.00', status: 'order.pending', tone: 'warn' },
+  { id: 'claimable', time: '11:50 – 11:55', amount: '119.80', status: 'order.claimable', tone: 'brand' },
+  { id: 'refunded', time: '11:45 – 11:50', amount: '100.00', status: 'order.refunded', tone: 'muted' },
+  { id: 'receipt', day: 'order.yesterday', time: '12:00', amount: '119.80', status: 'order.paid', tone: 'up' },
 ]
 
 function OrderList({ label, rows }: { label: string; rows: OrderRow[] }) {
@@ -28,13 +30,13 @@ function OrderList({ label, rows }: { label: string; rows: OrderRow[] }) {
             <Pair size={34} />
             <span className="order-main">
               <b>SOL / USDT</b>
-              <small>{row.time}</small>
+              <small><Marquee>{row.day ? `${translate(row.day)} ${row.time}` : row.time}</Marquee></small>
             </span>
             <span className="order-side">
               <b>{row.amount} USDT</b>
               <small>
-                <span className="tone-up">看涨</span>
-                <span className={`tone-${row.tone}`}>{row.status}</span>
+                <span className="tone-up">{translate('common.up')}</span>
+                <span className={`tone-${row.tone}`}>{translate(row.status)}</span>
               </small>
             </span>
           </button>
@@ -48,17 +50,17 @@ export function OrdersScreen() {
   return (
     <Phone dock={<TabBar current="orders" />}>
       <header className="topbar title-bar">
-        <h1>订单</h1>
+        <h1>{translate('tab.orders')}</h1>
         <span className="title-side">
           <span>UTC</span>
-          <InfoButton onClick={() => openLink(links.rules)} />
+          <InfoButton onClick={() => openLink(getLinks().rules)} />
         </span>
       </header>
       <div className="phone-body orders-body">
-        <h2 className="section-label">进行中</h2>
-        <OrderList label="进行中" rows={sampleActive} />
-        <h2 className="section-label">其他订单</h2>
-        <OrderList label="其他订单" rows={sampleHistory} />
+        <h2 className="section-label">{translate('order.active')}</h2>
+        <OrderList label={translate('order.active')} rows={sampleActive} />
+        <h2 className="section-label">{translate('order.others')}</h2>
+        <OrderList label={translate('order.others')} rows={sampleHistory} />
       </div>
     </Phone>
   )

@@ -1,18 +1,20 @@
 import type { Activity, Candle, CandleWindow, MarketPair } from './api/marketApi.ts'
 import type { WalletBalances } from './api/walletApi.ts'
 import { formatCents } from './amount.ts'
+import { currentLanguage } from './language.ts'
+import type { TextKey } from './language.ts'
 
 // 行情展示用的纯函数。价格文字始终来自服务端字符串；浮点数只用于图形坐标和涨跌幅取整，不参与金额或结算。
 
 export type Trend = 'up' | 'down' | 'flat' | 'unknown'
 
 /** 接口单次最多返回 3600 根秒级 K 线，因此最长 1 小时；没有更粗的周期可用。 */
-export const candleRanges = [
-  { label: '1分钟', seconds: 60 },
-  { label: '5分钟', seconds: 300 },
-  { label: '15分钟', seconds: 900 },
-  { label: '1小时', seconds: 3600 },
-] as const
+export const candleRanges: readonly { label: TextKey; seconds: number }[] = [
+  { label: 'range.1m', seconds: 60 },
+  { label: 'range.5m', seconds: 300 },
+  { label: 'range.15m', seconds: 900 },
+  { label: 'range.1h', seconds: 3600 },
+]
 
 /** 图上的柱数。各时间范围都能整除，每柱分别为 1、5、15、60 秒。 */
 export const barCount = 60
@@ -65,10 +67,10 @@ export function formatTime(seconds: number, hasDate = false) {
   }).format(seconds * 1000)
 }
 
-/** 蜡烛图浮层中一根蜡烛的开始时间，例如“12月22日 12:22”；每根不足 1 分钟时带秒。 */
+/** 蜡烛图浮层中一根蜡烛的开始时间，例如“12月22日 12:22”或“Dec 22, 12:22”；每根不足 1 分钟时带秒。 */
 export function formatCandleTime(time: number, seconds: number) {
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds < 60 && { second: '2-digit' }), hourCycle: 'h23',
+  return new Intl.DateTimeFormat(currentLanguage(), {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds < 60 && { second: '2-digit' }), hourCycle: 'h23',
   }).format(time * 1000)
 }
 
@@ -260,28 +262,30 @@ export function formatDelta(value: string | null | undefined) {
 }
 
 /** 图表横轴的长度和时间刻度的间隔；barSeconds 只有蜡烛图有，为一根蜡烛的时长。 */
-export type ChartRange = { label: string; seconds: number; tickSeconds: number; barSeconds?: number }
+export type ChartRange = { label: TextKey; seconds: number; tickSeconds: number; barSeconds?: number }
 
 /** 趋势图可选的展示窗口。 */
 export const chartRanges: readonly ChartRange[] = [
-  { label: '1分钟', seconds: 60, tickSeconds: 15 },
-  { label: '5分钟', seconds: 300, tickSeconds: 60 },
-  { label: '15分钟', seconds: 900, tickSeconds: 180 },
-  { label: '1小时', seconds: 3600, tickSeconds: 600 },
-  { label: '4小时', seconds: 14_400, tickSeconds: 3600 },
-  { label: '1天', seconds: 86_400, tickSeconds: 14_400 },
+  { label: 'range.1m', seconds: 60, tickSeconds: 15 },
+  { label: 'range.5m', seconds: 300, tickSeconds: 60 },
+  { label: 'range.15m', seconds: 900, tickSeconds: 180 },
+  { label: 'range.1h', seconds: 3600, tickSeconds: 600 },
+  { label: 'range.4h', seconds: 14_400, tickSeconds: 3600 },
+  { label: 'range.1d', seconds: 86_400, tickSeconds: 14_400 },
 ]
 
 /** 蜡烛图可选的周期，即一根蜡烛的时长；横轴固定为 30 根。日线从 UTC 零点开始，与交易所相同。 */
-export const candlePeriods: readonly ChartRange[] = [
-  { label: '1秒', barSeconds: 1, tickSeconds: 10 },
-  { label: '1分钟', barSeconds: 60, tickSeconds: 300 },
-  { label: '5分钟', barSeconds: 300, tickSeconds: 1800 },
-  { label: '15分钟', barSeconds: 900, tickSeconds: 7200 },
-  { label: '1小时', barSeconds: 3600, tickSeconds: 21_600 },
-  { label: '4小时', barSeconds: 14_400, tickSeconds: 86_400 },
-  { label: '1天', barSeconds: 86_400, tickSeconds: 432_000 },
-].map((period) => ({ ...period, seconds: period.barSeconds * 30 }))
+const candleSteps: readonly (Omit<ChartRange, 'seconds'> & { barSeconds: number })[] = [
+  { label: 'range.1s', barSeconds: 1, tickSeconds: 10 },
+  { label: 'range.1m', barSeconds: 60, tickSeconds: 300 },
+  { label: 'range.5m', barSeconds: 300, tickSeconds: 1800 },
+  { label: 'range.15m', barSeconds: 900, tickSeconds: 7200 },
+  { label: 'range.1h', barSeconds: 3600, tickSeconds: 21_600 },
+  { label: 'range.4h', barSeconds: 14_400, tickSeconds: 86_400 },
+  { label: 'range.1d', barSeconds: 86_400, tickSeconds: 432_000 },
+]
+
+export const candlePeriods: readonly ChartRange[] = candleSteps.map((period) => ({ ...period, seconds: period.barSeconds * 30 }))
 
 /**
  * 打开交易对或切换图表类型时默认展示的一项：最近 48 笔成交都在图内的最短一项，1 分钟趋势图和 1 秒蜡烛图放不下这么多，

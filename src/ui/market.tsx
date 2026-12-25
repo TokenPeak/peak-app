@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import type { TextKey } from '../language.ts'
 import { formatPercent, formatUsd, getTrend, trendTone } from '../market.ts'
 import type { Trend } from '../market.ts'
 import type { MarketPair } from '../api/marketApi.ts'
 import type { MarketQuery } from '../useMarket.ts'
 import { Loading, Pair, Skeleton, TokenMark } from './chrome.tsx'
 import { getToken } from './tokens.ts'
+import { translate } from '../language.ts'
 
 const trendMark: Record<Trend, string> = { up: '↗ ', down: '↘ ', flat: '', unknown: '' }
-const trendLabel: Record<Trend, string> = { up: '上涨', down: '下跌', flat: '持平', unknown: '涨跌' }
+const trendLabel: Record<Trend, TextKey> = { up: 'quote.up', down: 'quote.down', flat: 'quote.flat', unknown: 'quote.change' }
 
 const toNumber = (text: string) => Number(text.replace(/[^\d.-]/g, ''))
 
@@ -48,7 +50,7 @@ export function Change({ pair, mark = trendMark }: { pair: MarketPair; mark?: Re
     <>
       {/* 没有箭头文字时不留空元素，否则在 flex 的标签里多出一个间距。 */}
       {mark[trend] && <span aria-hidden="true">{mark[trend]}</span>}
-      <span className="sr-only">24 小时{trendLabel[trend]} </span>
+      <span className="sr-only">{translate('quote.dayTrend', { trend: translate(trendLabel[trend]) })} </span>
       <Ticker text={formatPercent(pair.changePercent)} />
     </>
   )
@@ -104,7 +106,7 @@ export function MarketList({ label, bases, pairs, hasPair, isLoading = false, ge
 }) {
   return (
     <section className="card list" aria-label={label} aria-busy={isLoading}>
-      <span className="sr-only"><Loading>{isLoading ? '行情加载中' : ''}</Loading></span>
+      <span className="sr-only"><Loading>{isLoading ? translate('quote.loading') : ''}</Loading></span>
       {bases.map((base, index) => {
         const pair = pairs.find((item) => item.base === base && item.quote === 'USDT')
         return (
@@ -130,10 +132,10 @@ export function MarketList({ label, bases, pairs, hasPair, isLoading = false, ge
   )
 }
 
-const failureText = {
-  unconfigured: '行情服务未启用',
-  notFound: '交易对不存在或未启用',
-  error: '行情加载失败，请检查网络后重试',
+const failureText: Record<'unconfigured' | 'notFound' | 'error', TextKey> = {
+  unconfigured: 'quote.off',
+  notFound: 'quote.notFound',
+  error: 'quote.failed',
 }
 
 /** 仅未使用的 PairScreen 引用。行情请求的加载、失败和空数据提示；有数据且不为空时只渲染 children。 */
@@ -144,14 +146,14 @@ export function MarketContent<T>({ query, empty, children }: {
   children: (data: T) => ReactNode
 }) {
   const { result, isLoading, reload } = query
-  const message = !result || (isLoading && result.status !== 'ready') ? '行情同步中'
-    : result.status === 'ready' ? empty(result.data) : failureText[result.status]
+  const message = !result || (isLoading && result.status !== 'ready') ? translate('quote.syncing')
+    : result.status === 'ready' ? empty(result.data) : translate(failureText[result.status])
   if (message === null && result?.status === 'ready') return children(result.data)
   return (
     <div className="market-status" aria-busy={isLoading}>
       <p className="note"><Loading>{message}</Loading></p>
       {result && result.status !== 'unconfigured' && (
-        <button type="button" className="link" disabled={isLoading} onClick={reload}>重试</button>
+        <button type="button" className="link" disabled={isLoading} onClick={reload}>{translate('common.retry')}</button>
       )}
     </div>
   )

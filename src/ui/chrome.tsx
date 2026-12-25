@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
+import type { TextKey } from '../language.ts'
 import { getNetworkNotice, networkLabel, shortAddress } from '../network.ts'
 import type { TonNetwork, WalletNetworkState } from '../network.ts'
 import { assets } from './assets.ts'
@@ -9,6 +10,7 @@ import { useNav } from '../nav.tsx'
 import type { TabName } from '../routes.ts'
 import { useTelegramBack } from '../telegram.ts'
 import { useToast } from '../toast.ts'
+import { translate } from '../language.ts'
 
 export function Loading({ children }: { children: ReactNode }) {
   return <span role="status" aria-atomic="true">{children}</span>
@@ -17,6 +19,14 @@ export function Loading({ children }: { children: ReactNode }) {
 /** 首次加载时占住文字位置的骨骼条：宽高取自 children 里的示意文字，文字本身不显示、不朗读。加载状态另用 Loading 播报。 */
 export function Skeleton({ children }: { children: string }) {
   return <span className="skeleton" aria-hidden="true">{children}</span>
+}
+
+/**
+ * 单行文字：放得下时静止，放不下时在原位来回滚动，不换行，也不撑开所在的块。只用于译文已经不能再短的地方。
+ * 宽度取自外层，外层要有确定的宽度（例如纵向 flex 里的一行）。
+ */
+export function Marquee({ children }: { children: string }) {
+  return <span className="marquee"><span>{children}</span></span>
 }
 
 /** 全局短提示，内容来自 showToast（toast.ts）。由 Shell 挂载一次；弹层打开时页面不可用，改由弹层里的那一个显示。容器一直存在，读屏才会播报新提示。 */
@@ -156,13 +166,13 @@ export function RoundButton({
 export function TabBar({ current }: { current: TabName | null }) {
   const { tab } = useNav()
   const items: { id: TabName; label: string; icon: string; active: string }[] = [
-    { id: 'market', label: '市场', icon: assets.iconMarket, active: assets.iconMarketBrand },
-    { id: 'orders', label: '订单', icon: assets.iconOrders, active: assets.iconOrdersBrand },
-    { id: 'explore', label: '探索', icon: assets.iconCompass, active: assets.iconCompassBrand },
+    { id: 'market', label: translate('tab.markets'), icon: assets.iconMarket, active: assets.iconMarketBrand },
+    { id: 'orders', label: translate('tab.orders'), icon: assets.iconOrders, active: assets.iconOrdersBrand },
+    { id: 'explore', label: translate('tab.explore'), icon: assets.iconCompass, active: assets.iconCompassBrand },
   ]
   return (
     <div className="dock">
-      <nav className="tabs" aria-label="主导航">
+      <nav className="tabs" aria-label={translate('tab.label')}>
         {items.map((item) => {
           const selected = item.id === current
           return (
@@ -205,7 +215,7 @@ export function PrimaryButton({
 
 /** 已连接钱包所在的 TON 网络（只在网络与本次构建的目标一致时显示）。 */
 export function NetworkTag({ network }: { network: TonNetwork }) {
-  return <span className={`network-tag ${network}`}>{networkLabel[network]}</span>
+  return <span className={`network-tag ${network}`}>{translate(networkLabel[network])}</span>
 }
 
 /** 钱包地址胶囊：TON 标志、缩略地址、已连接时的网络和箭头（设置页、市场首页）。 */
@@ -241,7 +251,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
   const isNativeBack = useTelegramBack(onClick)
   if (isNativeBack) return <div className="icon-button" />
   return (
-    <RoundButton label="返回" onClick={onClick}>
+    <RoundButton label={translate('common.back')} onClick={onClick}>
       <Icon src={assets.iconArrowLeft} size={20} />
     </RoundButton>
   )
@@ -249,7 +259,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
 
 export function InfoButton({ onClick }: { onClick: () => void }) {
   return (
-    <RoundButton label="说明" onClick={onClick}>
+    <RoundButton label={translate('common.info')} onClick={onClick}>
       <Icon src={assets.iconInfo} size={20} />
     </RoundButton>
   )
@@ -302,14 +312,14 @@ export function PairName({ base = 'SOL' }: { base?: string }) {
 
 export type Side = 'up' | 'down'
 
-const sideLabel: Record<Side, string> = { up: '看涨', down: '看跌' }
+const sideLabel: Record<Side, TextKey> = { up: 'common.up', down: 'common.down' }
 
 /** 方向用箭头、文字和色彩共同表达（Figma Peak / Direction）。 */
 export function SidePill({ side }: { side: Side }) {
   return (
     <span className={`pill ${side}`}>
       <Icon src={side === 'up' ? assets.iconArrowUp : assets.iconArrowDownRed} size={15} />
-      {sideLabel[side]}
+      {translate(sideLabel[side])}
     </span>
   )
 }

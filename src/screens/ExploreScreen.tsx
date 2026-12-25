@@ -3,13 +3,15 @@ import type { UIEvent } from 'react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
 import { Phone, TabBar } from '../ui/chrome.tsx'
+import type { TextKey } from '../language.ts'
 import { useNav } from '../nav.tsx'
+import { translate } from '../language.ts'
 
 type Topic = {
   id: 'learn' | 'guide' | 'news'
-  title: string
-  banner: string
-  summary: string
+  title: TextKey
+  banner: TextKey
+  summary: TextKey
   thumb: string
   visual: string
   caret: string
@@ -19,27 +21,27 @@ type Topic = {
 const topics: Topic[] = [
   {
     id: 'learn',
-    title: '市场入门',
-    banner: '看懂行情、轮期与结算',
-    summary: '认识当前价、目标价与结算状态。',
+    title: 'explore.learn',
+    banner: 'explore.learnBanner',
+    summary: 'explore.learnSummary',
     thumb: assets.exploreLearnThumb,
     visual: assets.exploreLearnVisual,
     caret: assets.iconCaretRightWhite,
   },
   {
     id: 'guide',
-    title: '活动参与指南',
-    banner: '从活动说明找到参与路径',
-    summary: '了解参与流程与注意事项。',
+    title: 'explore.guide',
+    banner: 'explore.guideBanner',
+    summary: 'explore.guideSummary',
     thumb: assets.exploreGuideThumb,
     visual: assets.exploreGuideVisual,
     caret: assets.iconCaretRightActive,
   },
   {
     id: 'news',
-    title: '社区资讯',
-    banner: '浏览社区公告与活动动态',
-    summary: '在浏览器中阅读社区资讯。',
+    title: 'explore.news',
+    banner: 'explore.newsBanner',
+    summary: 'explore.newsSummary',
     thumb: assets.exploreNewsThumb,
     visual: assets.exploreNewsVisual,
     caret: assets.iconExternalWhite,
@@ -56,12 +58,12 @@ function Banner({ topic, isCopy, onOpen }: { topic: Topic; isCopy: boolean; onOp
       <img className="explore-visual" src={topic.visual} alt="" width={190} height={146} />
       <span className="explore-copy">
         <span className="explore-title">
-          {topic.title}
+          {translate(topic.title)}
           <span className="explore-mark">
             <Icon src={topic.caret} size={topic.id === 'news' ? 20 : 22} />
           </span>
         </span>
-        <span className="explore-note">{topic.banner}</span>
+        <span className="explore-note">{translate(topic.banner)}</span>
       </span>
     </>
   )
@@ -81,8 +83,8 @@ function ActivityRow({ topic, onOpen }: { topic: Topic; onOpen?: () => void }) {
     <>
       <img className="activity-thumb" src={topic.thumb} alt="" width={68} height={68} />
       <span className="activity-text">
-        <b>{topic.title}</b>
-        <small>{topic.summary}</small>
+        <b>{translate(topic.title)}</b>
+        <small>{translate(topic.summary)}</small>
       </span>
       <span className="activity-mark">
         <Icon src={isExternal ? assets.iconExternalInk : assets.iconCaretRightInk} size={isExternal ? 20 : 22} />
@@ -144,12 +146,12 @@ export function ExploreScreen() {
   return (
     <Phone dock={<TabBar current="explore" />}>
       <header className="topbar explore-top">
-        <h1>探索</h1>
+        <h1>{translate('tab.explore')}</h1>
       </header>
       <div className="phone-body">
         <section
           className={`explore-carousel ${topics[current].id}`}
-          aria-label="推荐"
+          aria-label={translate('explore.featured')}
           onTouchStart={() => setIsTouched(true)}
           onTouchEnd={() => setIsTouched(false)}
           onTouchCancel={() => setIsTouched(false)}
@@ -167,7 +169,7 @@ export function ExploreScreen() {
           <button
             type="button"
             className="explore-dots"
-            aria-label={`切换到下一张横幅，当前第 ${current + 1} 张，共 ${topics.length} 张`}
+            aria-label={translate('explore.nextBanner', { current: current + 1, count: topics.length })}
             onClick={() => showSlide(current + 2)}
           >
             {topics.map((topic, index) => (
@@ -175,8 +177,8 @@ export function ExploreScreen() {
             ))}
           </button>
         </section>
-        <h2 className="explore-heading">活动</h2>
-        <section className="activity-list" aria-label="活动">
+        <h2 className="explore-heading">{translate('explore.events')}</h2>
+        <section className="activity-list" aria-label={translate('explore.events')}>
           {topics.map((topic, index) => (
             <div key={topic.id}>
               {index > 0 && <div className="activity-divider" />}
