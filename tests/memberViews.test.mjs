@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
 import { after, test } from 'node:test'
 import { createElement } from 'react'
 import { TonConnectUIContext } from '@tonconnect/ui-react'
@@ -14,7 +15,20 @@ globalThis.testElement = (tag, props, ...children) => {
   if (tag === 'button') buttons.push(element.props)
   return element
 }
+const hooks = registerHooks({
+  load(url, context, next) {
+    const loaded = next(url, context)
+    if (!url.endsWith('/src/screens/MemberAuthScreen.tsx')) return loaded
+    // Static rendering runs no state updates, so the code sheet and its countdown start from test values.
+    const source = String(loaded.source)
+      .replace('useState(false)', 'useState(globalThis.testCode?.isOpen ?? false)')
+      .replace('useState(0)', 'useState(globalThis.testCode?.resendAt ?? 0)')
+    assert.equal(source.split('testCode').length, 3)
+    return { ...loaded, source }
+  },
+})
 after(() => {
+  hooks.deregister()
   unloadComponents()
   delete globalThis.document
   delete globalThis.peakVersionLabel
@@ -195,6 +209,36 @@ test('member login results are toasts and never expose server responses', async 
   render(MemberAuthScreen, { status: 'signedOut', session: noopSession, config: { ...config, domain: '' } })
   await click('使用 TON Connect 登录')
   assert.ok(renderToStaticMarkup(createElement(Toast)).includes('当前环境未配置 TON Connect 登录'))
+})
+
+test('the code sheet offers a new code after 60 seconds and explains a missing one in a native popup', (t) => {
+  const popups = []
+  t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 })
+  globalThis.window = {
+    Telegram: { WebApp: { platform: 'ios', isVersionAtLeast: () => true, showPopup: (params) => popups.push(params) } },
+  }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.testCode
+  })
+  const renderCode = (waitMs) => {
+    globalThis.testCode = { isOpen: true, resendAt: Date.now() + waitMs }
+    render(MemberAuthScreen, { status: 'signedOut', session: noopSession, config })
+    const { children, disabled } = buttons.at(buttons.findIndex((button) => button.className === 'code-help') + 1)
+    return [buttonText(children), disabled]
+  }
+  assert.deepEqual(renderCode(60_000), ['60 秒后重新发送', true])
+  assert.deepEqual(renderCode(1), ['1 秒后重新发送', true])
+  assert.deepEqual(renderCode(0), ['重新发送', false])
+  assert.deepEqual(renderCode(-60_000), ['重新发送', false])
+
+  click('未收到验证码？')
+  assert.equal(popups.length, 1)
+  const [{ title, message, buttons: actions }] = popups
+  assert.deepEqual(actions, [{ text: '我已知晓' }])
+  // Telegram's limits.
+  assert.ok(title.length <= 64 && message.length <= 256)
+  for (const hint of ['邮箱地址', '垃圾邮件', '刷新']) assert.ok(message.includes(hint), hint)
 })
 
 test('TON login starts a challenge, prepares the proof and opens the wallet modal', async () => {

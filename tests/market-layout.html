@@ -245,6 +245,8 @@
       frame.contentWindow.scrollTo(0, 0)
       for (const side of ['up', 'down']) {
         click('.direction-dock .' + side)
+        // The components run in this page, so the lock is on it and not on the frame.
+        if (document.documentElement.style.overflow !== 'hidden') failures.push('The page scrolls behind the sheet')
         checkLayout('sheet/' + side + '/amount')
         click('.sheet-amount .primary')
         checkLayout('sheet/' + side + '/confirm')
@@ -253,7 +255,7 @@
         click('.sheet-confirm .primary')
         checkLayout('sheet/' + side + '/wallet')
         click('.sheet-wallet .primary')
-        if (find('dialog')) failures.push('Sheet did not close')
+        if (find('dialog') || document.documentElement.style.overflow) failures.push('Sheet did not close')
       }
     }
     for (const mode of ['ready', 'loading', 'error', 'empty']) {

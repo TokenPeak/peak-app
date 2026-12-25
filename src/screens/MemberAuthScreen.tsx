@@ -5,6 +5,7 @@ import type { Wallet, WalletInfo } from '@tonconnect/ui-react'
 import type { ApiConfig } from '../api/apiConfig.ts'
 import type { MemberSession, MemberState } from '../memberSession.ts'
 import { networkLabel } from '../network.ts'
+import { alertNative } from '../telegram.ts'
 import { showToast } from '../toast.ts'
 import type { Challenge } from '../tonProof.ts'
 import { getTonLogin } from '../tonProof.ts'
@@ -19,11 +20,18 @@ type LoginStatus = Exclude<MemberState['status'], 'ready'>
 type Step = 'idle' | 'sending' | 'email' | 'telegram' | 'preparing' | 'connecting' | 'verifying'
 
 const codeLength = 6
+/** 发出验证码后，多久可以重新发送。 */
+const resendMs = 60_000
+/** 邮件服务最多等 20 秒（memberSession.ts），进行中的提示留到结果替换它。 */
+const mailProgressMs = 20_000
 
-const progress: Record<Step, string> = {
-  idle: '',
+/** 邮箱登录的进度用短提示，其余写在按钮上方。 */
+const mailProgress: Partial<Record<Step, string>> = {
   sending: '正在发送验证码…',
   email: '正在登录…',
+}
+
+const progress: Partial<Record<Step, string>> = {
   telegram: '正在登录…',
   preparing: '准备钱包验证…',
   connecting: '请在钱包中确认…',
@@ -96,13 +104,24 @@ function getWalletName(wallet: Wallet, wallets: WalletInfo[]) {
   return wallets.find((info) => isSame(info.appName) || isSame(info.name))?.name ?? appName.slice(0, 64)
 }
 
-const resentNotice = '验证码已重新发送'
+function explainMissingCode() {
+  alertNative({
+    title: '未收到验证码？',
+    message: [
+      '1. 检查邮箱地址是否填写正确。',
+      '2. 查看垃圾邮件和广告邮件文件夹。',
+      '3. 邮件可能延迟，稍等片刻后刷新收件箱。',
+      '4. 仍未收到时，倒计时结束后点“重新发送”。',
+    ].join('\n'),
+    action: '我已知晓',
+  })
+}
 
-/** 验证码弹层（Figma 268:3597，重新发送失败 295:3660）：输满 6 位自动提交。真正的输入框透明地盖在 6 个格子上，粘贴、自动填充和删除都由浏览器处理。 */
-function CodeSheet({ email, busyNotice, notice, isBusy, onSubmit, onResend, onClose }: {
+/** 验证码弹层（Figma 268:3597）：输满 6 位自动提交，结果用短提示。真正的输入框透明地盖在 6 个格子上，粘贴、自动填充和删除都由浏览器处理。 */
+function CodeSheet({ email, resendAt, isBusy, onSubmit, onResend, onClose }: {
   email: string
-  busyNotice: string
-  notice: string
+  /** 可以重新发送的时间（毫秒时间戳）。 */
+  resendAt: number
   isBusy: boolean
   onSubmit: (code: string) => Promise<void>
   onResend: () => void
@@ -110,8 +129,17 @@ function CodeSheet({ email, busyNotice, notice, isBusy, onSubmit, onResend, onCl
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [code, setCode] = useState('')
+  const [now, setNow] = useState(Date.now)
+  const waitSeconds = Math.min(resendMs / 1000, Math.max(0, Math.ceil((resendAt - now) / 1000)))
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(timer)
+  }, [])
 
   async function changeCode(value: string) {
+    // 不用 readOnly：iOS 会因此收起键盘，验证码错误后还要再点一次才能重输。
+    if (isBusy) return
     const digits = value.replace(/\D/g, '').slice(0, codeLength)
     setCode(digits)
     if (digits.length < codeLength) return
@@ -134,7 +162,6 @@ function CodeSheet({ email, busyNotice, notice, isBusy, onSubmit, onResend, onCl
             aria-label={`${codeLength} 位验证码`}
             aria-describedby="code-hint"
             value={code}
-            readOnly={isBusy}
             // 文字不可见，点按任何格子都从末尾继续输入。
             onClick={(event) => event.currentTarget.setSelectionRange(codeLength, codeLength)}
             onChange={(event) => void changeCode(event.target.value)}
@@ -149,23 +176,24 @@ function CodeSheet({ email, busyNotice, notice, isBusy, onSubmit, onResend, onCl
             </span>
           ))}
         </div>
-        <div className="code-resend">
-          未收到验证码？
+        {/* 点按这一行时焦点留在输入框，键盘不收起。 */}
+        <div className="code-resend" onMouseDown={(event) => event.preventDefault()}>
+          <button type="button" className="code-help" onClick={explainMissingCode}>
+            <span>未收到验证码？</span>
+          </button>
           <button
             type="button"
-            disabled={isBusy}
+            className={waitSeconds > 0 ? 'waiting' : undefined}
+            disabled={isBusy || waitSeconds > 0}
             onClick={() => {
               setCode('')
               inputRef.current?.focus()
               onResend()
             }}
           >
-            重新发送
+            {waitSeconds > 0 ? `${waitSeconds} 秒后重新发送` : '重新发送'}
           </button>
         </div>
-        <p className={busyNotice || notice === resentNotice ? 'login-notice' : 'login-notice tone-down'}>
-          <Loading>{busyNotice || notice}</Loading>
-        </p>
       </div>
     </Sheet>
   )
@@ -179,12 +207,11 @@ export function MemberAuthScreen({ status, session, config }: {
 }) {
   /** 打开本页时说明为什么需要重新登录，之后只提示用户操作的结果。 */
   const [entryNotice] = useState(() => loginNotice(status))
-  /** 验证码弹层里的结果；弹层没打开时用 Toast。 */
-  const [message, setMessage] = useState('')
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState('')
+  const [resendAt, setResendAt] = useState(0)
   const [isCodeOpen, setIsCodeOpen] = useState(false)
-  const isCodeOpenRef = useRef(false)
+  const emailRef = useRef<HTMLInputElement>(null)
   const [step, setStep] = useState<Step>('idle')
   const stepRef = useRef<Step>('idle')
   const challengeRef = useRef<Challenge | null>(null)
@@ -197,23 +224,12 @@ export function MemberAuthScreen({ status, session, config }: {
     if (entryNotice) showToast(entryNotice)
   }, [entryNotice])
 
-  // 弹层打开时 Toast 在遮罩后面，结果写在弹层里。
-  const report = useCallback((result: string) => {
-    if (isCodeOpenRef.current) setMessage(result)
-    else if (result) showToast(result)
-  }, [])
-
+  /** 结果替换进度提示；没有结果时收起它。 */
   const finish = useCallback((result = '') => {
     stepRef.current = 'idle'
     setStep('idle')
-    report(result)
-  }, [report])
-
-  function toggleCode(isOpen: boolean) {
-    isCodeOpenRef.current = isOpen
-    setIsCodeOpen(isOpen)
-    setMessage('')
-  }
+    showToast(result)
+  }, [])
 
   // 开始其他操作时作废上一次钱包登录，之后才到的连接不再登录。SDK 里的连接参数留到下次打开钱包列表时再换（walletPrompt.ts）：
   // 钱包连上后弹窗还在退场，此时改参数会让弹窗里的二维码重新发起连接并抛错，后面的提示全部丢失。
@@ -221,7 +237,7 @@ export function MemberAuthScreen({ status, session, config }: {
     challengeRef.current = null
     stepRef.current = next
     setStep(next)
-    setMessage('')
+    showToast(mailProgress[next] ?? '', mailProgressMs)
   }
 
   const submitTon = useCallback(async (wallet: Wallet, challenge: Challenge) => {
@@ -273,16 +289,18 @@ export function MemberAuthScreen({ status, session, config }: {
   }, [])
 
   async function sendCode(address: string) {
+    const isResend = isCodeOpen
     begin('sending')
     const result = await session.sendEmailCode(address)
     if (result.status !== 'ok') {
-      const failure = isCodeOpenRef.current ? '验证码重新发送失败，请重试' : '验证码发送失败，请重试'
+      const failure = isResend ? '验证码重新发送失败，请重试' : '验证码发送失败，请重试'
       finish(result.status === 'error' ? failure : loginNotice(result.status))
       return
     }
-    finish(isCodeOpenRef.current ? resentNotice : '')
+    finish(isResend ? '验证码已重新发送' : '验证码已发送')
     setSentTo(address)
-    if (!isCodeOpenRef.current) toggleCode(true)
+    setResendAt(Date.now() + resendMs)
+    setIsCodeOpen(true)
   }
 
   function submitEmail(event: FormEvent<HTMLFormElement>) {
@@ -290,11 +308,13 @@ export function MemberAuthScreen({ status, session, config }: {
     if (isBusy) return
     const address = email.trim()
     if (!event.currentTarget.checkValidity()) {
-      report(address ? '邮箱格式不正确' : '请输入电子邮箱')
+      showToast(address ? '邮箱格式不正确' : '请输入电子邮箱')
     } else if (address === sentTo) {
       // 弹层误关后直接回到输入，不重复发信；需要新验证码时在弹层里重新发送。
-      toggleCode(true)
+      setIsCodeOpen(true)
     } else {
+      // 让键盘在发送期间留着：iOS 只允许在点按时唤起键盘，弹层要等发送成功才打开，那时只能接着用。
+      emailRef.current?.focus()
       void sendCode(address)
     }
   }
@@ -313,7 +333,7 @@ export function MemberAuthScreen({ status, session, config }: {
 
   async function startTon() {
     if (!ui || !config?.domain || !config.payloadField) {
-      report('当前环境未配置 TON Connect 登录')
+      showToast('当前环境未配置 TON Connect 登录')
       return
     }
     begin('preparing')
@@ -342,10 +362,11 @@ export function MemberAuthScreen({ status, session, config }: {
 
   return (
     <LoginFrame>
-      <p className="login-notice"><Loading>{isCodeOpen ? '' : progress[step]}</Loading></p>
+      <p className="login-notice"><Loading>{progress[step]}</Loading></p>
       <div className="login-actions">
         <form className="login-email" noValidate onSubmit={submitEmail}>
           <input
+            ref={emailRef}
             type="email"
             inputMode="email"
             autoComplete="email"
@@ -354,7 +375,8 @@ export function MemberAuthScreen({ status, session, config }: {
             aria-describedby="login-terms"
             placeholder="请输入电子邮箱"
             value={email}
-            readOnly={isBusy}
+            // 发送期间不设只读，否则 iOS 收起键盘。
+            readOnly={isBusy && step !== 'sending'}
             onChange={(event) => setEmail(event.target.value)}
           />
           <button type="submit" disabled={isBusy} aria-busy={step === 'sending'}>发送验证码</button>
@@ -388,12 +410,11 @@ export function MemberAuthScreen({ status, session, config }: {
       {isCodeOpen && (
         <CodeSheet
           email={sentTo}
-          busyNotice={progress[step]}
-          notice={message}
+          resendAt={resendAt}
           isBusy={isBusy}
           onSubmit={submitCode}
           onResend={() => void sendCode(sentTo)}
-          onClose={() => toggleCode(false)}
+          onClose={() => setIsCodeOpen(false)}
         />
       )}
     </LoginFrame>
