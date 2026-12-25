@@ -13,7 +13,7 @@ after(() => {
 })
 beforeEach(() => {
   mock.timers.reset()
-  mock.timers.enable({ apis: ['setInterval'] })
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
   deployed = { version: '1.0.2' }
   requests = []
   popups = []
@@ -39,9 +39,16 @@ beforeEach(() => {
   }
 })
 const settle = () => new Promise((resolve) => setImmediate(resolve))
-const nextCheck = async () => {
-  mock.timers.tick(60_000)
+const wait = async (ms) => {
+  mock.timers.tick(ms)
   for (let turn = 0; turn < 5; turn += 1) await settle()
+}
+const nextCheck = () => wait(60_000)
+// The next check finds the version and a second one confirms it 20 seconds later.
+const deploy = async (version) => {
+  deployed = { version }
+  await nextCheck()
+  await wait(20_000)
 }
 
 test('a new version asks once and reloads only after the update button', async () => {
@@ -51,8 +58,7 @@ test('a new version asks once and reloads only after the update button', async (
   assert.equal(requests[0].cache, 'no-store')
   assert.equal(popups.length, 0, 'the same version')
 
-  deployed = { version: '1.0.3' }
-  await nextCheck()
+  await deploy('1.0.3')
   await nextCheck()
   assert.equal(popups.length, 1, 'no second popup while the first is open')
   const { title, message, buttons, press } = popups[0]
@@ -66,14 +72,12 @@ test('a new version asks once and reloads only after the update button', async (
 
 test('a declined version stays quiet until another one is deployed', async () => {
   watchUpdates(ui, '1.0.2')
-  deployed = { version: '1.0.3' }
-  await nextCheck()
+  await deploy('1.0.3')
   popups[0].press('')
   await nextCheck()
   await nextCheck()
   assert.equal(popups.length, 1)
-  deployed = { version: '1.0.4' }
-  await nextCheck()
+  await deploy('1.0.4')
   assert.equal(popups.length, 2)
   assert.equal(reloads, 0)
 })
@@ -119,12 +123,30 @@ test('an ordinary browser asks with its own confirm', async () => {
   const messages = []
   globalThis.window.confirm = (message) => { messages.push(message); return messages.length > 1 }
   watchUpdates(ui, '1.0.2')
-  deployed = { version: '1.0.3' }
-  await nextCheck()
+  await deploy('1.0.3')
   await nextCheck()
   assert.equal(messages.length, 1)
   assert.match(messages[0], /^Peak 已更新。/)
-  deployed = { version: '1.0.4' }
-  await nextCheck()
+  await deploy('1.0.4')
   assert.equal(reloads, 1)
+})
+
+test('a new version is confirmed 20 seconds later, once the page itself has switched too', async () => {
+  watchUpdates(ui, '1.0.2')
+  deployed = { version: '1.0.3' }
+  await wait(60_000)
+  assert.equal(popups.length, 0)
+  await wait(19_999)
+  assert.equal(popups.length, 0)
+  await wait(1)
+  assert.equal(popups.length, 1)
+  popups[0].press('')
+
+  // A deployment that was switched back in the meantime is never offered.
+  deployed = { version: '1.0.4' }
+  await wait(40_000)
+  deployed = { version: '1.0.2' }
+  await wait(20_000)
+  await nextCheck()
+  assert.equal(popups.length, 1)
 })
