@@ -382,29 +382,29 @@ export function getRangeStart(now: number, { seconds, barSeconds }: ChartRange) 
   return Math.ceil((now - maxHistorySeconds + 1) / barSeconds) * barSeconds
 }
 
-/** 纵轴 4 格，间隔取 1、2、5 的十进倍数，使刻度文字与网格线位置一致；digits 是刻度的小数位，间隔为十、百等时为负。 */
-function getAxis(low: number, high: number) {
-  for (let power = Math.floor(Math.log10((high - low) / 4 || high / 10_000 || 1)); ; power++) {
-    for (const factor of [1, 2, 5]) {
-      const step = factor * 10 ** power
-      const bottom = Math.floor(low / step) * step
-      if (bottom + 4 * step >= high) return { step, top: bottom + 4 * step, digits: -power }
-    }
-  }
-}
+/** 纵轴上下边和网格线间隔，都是所选货币的金额。digits 是刻度的小数位，间隔为十、百等时为负。 */
+type Axis = { top: number; bottom: number; step: number; digits: number }
 
 /**
- * center（目标价）固定在正中间的纵轴：价格离它越近，刻度越细，上下各留 8%。高度按 1.25 倍分档，档内的变化不改刻度；
- * 比 held（正在显示的高度）更细的一档要多出 15% 的余量才换过去，刻度不来回跳。最小一档是 center 的 0.06%，几乎不动的
- * 币种不会被放大成剧烈波动。digits 按最小一档取，换档时刻度文字的宽度不变，文字与网格线最多差十分之一格。
+ * 紧贴 low 到 high 的纵轴，让起伏占满图高：上下边各自取整到 1、2、5 的十进倍数，共 3 到 6 格，6 格时隔一格画网格线。
+ * 总高至少是价格的 0.06%，几乎不动的币种不会被放大成剧烈波动。held 是正在显示的纵轴：价格仍在其中，又不到新的 1.6 倍高时沿用，
+ * 刻度不来回跳。
  */
-function getCenteredAxis(low: number, high: number, center: number, held: number) {
-  const least = center * 0.0006
-  const toLevel = (height: number) => Math.log(height / least) / Math.log(1.25)
-  const needed = 2 * Math.max(high - center, center - low) / 0.84
-  const level = Math.max(0, Math.ceil(toLevel(needed)), Math.min(Math.round(toLevel(held)), Math.ceil(toLevel(needed / 0.85))))
-  const step = least * 1.25 ** level / 4
-  return { step, top: center + 2 * step, digits: -Math.floor(Math.log10(least / 20)) }
+function getAxis(low: number, high: number, held?: Axis): Axis {
+  const needed = Math.max(high - low, high * 0.0006) || 1
+  const spare = (needed - high + low) / 2
+  for (let power = Math.floor(Math.log10(needed / 5)); ; power++) {
+    for (const factor of [1, 2, 5]) {
+      const unit = factor * 10 ** power
+      if (unit < needed / 5) continue
+      // 1e-6 格以内的误差来自浮点数，不多取一格。
+      const bottom = Math.max(0, Math.floor((low - spare) / unit + 1e-6)) * unit
+      const top = Math.ceil((high + spare) / unit - 1e-6) * unit
+      const isHeld = held && held.top > high - unit * 1e-5 && held.bottom < low + unit * 1e-5 && held.top - held.bottom < 1.6 * (top - bottom)
+      if (isHeld) return held
+      return { top, bottom, step: Math.round((top - bottom) / unit) > 5 ? 2 * unit : unit, digits: -power }
+    }
+  }
 }
 
 const minuteFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
@@ -428,19 +428,16 @@ export type ChartTarget = {
   height: number
   tickSeconds: number
   yTicks: Tick[]
-  /** 纵轴刻度在所选货币中的小数位，间隔为十、百等时为负。 */
-  digits: number
+  axis: Axis
 }
 
 /**
- * candles 不能为空。include 是纵轴必须包含的价格（目标价），趋势图中在正中间，那里只有目标价标签，没有刻度。hasWicks（蜡烛图）时纵轴按最高、最低价计算，
- * include 不居中：居中会把纵轴拉长几倍，蜡烛只剩一条线。坐标始终是美元价，刻度按 rate 换算后在所选货币中取整。
- * held 是趋势图正在显示的 height，见 getCenteredAxis。
+ * candles 不能为空。include 是纵轴必须包含的价格（目标价），位置不固定。hasWicks（蜡烛图）时纵轴按最高、最低价计算。
+ * 坐标始终是美元价，刻度按 rate 换算后在所选货币中取整。held 是正在显示的纵轴，见 getAxis。
  */
-export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false, rate = 1, held = 0): ChartTarget {
+export function getChartTarget(candles: Candle[], seconds: number, include?: number, hasWicks = false, rate = 1, held?: Axis): ChartTarget {
   const last = candles[candles.length - 1]
   const { from, to } = getCandleWindow(last.time, seconds)
-  const isCentered = !hasWicks && !!include
   // 趋势图画面最多比数据慢 2 秒，左边刚离开窗口的价格也算在内，不会画到图外。
   const start = hasWicks ? from : from - 2
   let [low, high] = [Infinity, -Infinity]
@@ -450,14 +447,15 @@ export function getChartTarget(candles: Candle[], seconds: number, include?: num
     high = Math.max(high, Number(hasWicks ? candle.high : candle.close))
   }
   if (include !== undefined) [low, high] = [Math.min(low, include), Math.max(high, include)]
-  const { step, top, digits } = isCentered ? getCenteredAxis(low * rate, high * rate, include * rate, held * rate) : getAxis(low * rate, high * rate)
+  const axis = getAxis(low * rate, high * rate, held)
+  const { top, bottom, step, digits } = axis
+  const lines = Array.from({ length: 7 }, (_, line) => (Math.floor(top / step + 1e-6) - line) * step).filter((price) => price >= bottom - step * 1e-6)
   return {
-    candles, last, to, span: to - from, middle: (top - 2 * step) / rate, height: 4 * step / rate, digits,
+    candles, last, to, span: to - from, middle: (top + bottom) / 2 / rate, height: (top - bottom) / rate, axis,
     tickSeconds: chartRanges.find((range) => range.seconds >= seconds)?.tickSeconds ?? seconds,
-    yTicks: (isCentered ? [0, 1, 3, 4] : [0, 1, 2, 3, 4]).map((line) => {
-      const price = Math.abs(top - line * step)
-      const text = price.toFixed(Math.min(18, Math.max(0, digits)))
-      return { value: (isCentered ? price : Number(text)) / rate, label: withUnit(formatAtto(toAtto(text), digits, getChartPower(toAtto(text)))) }
+    yTicks: lines.map((price) => {
+      const text = Math.abs(price).toFixed(Math.min(18, Math.max(0, digits)))
+      return { value: Number(text) / rate, label: withUnit(formatAtto(toAtto(text), digits, getChartPower(toAtto(text)))) }
     }),
   }
 }

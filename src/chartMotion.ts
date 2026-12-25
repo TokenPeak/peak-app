@@ -12,10 +12,11 @@ export type Frame = {
   to: Motion
   /** 最后一根 K 线出现后经过的秒数。 */
   elapsed: number
-  /** 窗口长度和纵轴高度取对数，缩放速度均匀且不会变成负数。 */
+  /** 窗口长度取对数，缩放速度均匀且不会变成负数。 */
   span: Motion
-  height: Motion
-  middle: Motion
+  /** 纵轴上下边的价格，各自移动。 */
+  top: Motion
+  bottom: Motion
   last: Candle
   /** 同一秒的收盘价被修正时，该点从旧位置移到新位置的剩余距离。 */
   shift: Motion & { time: number }
@@ -29,7 +30,7 @@ export type Frame = {
 const lagSeconds = 1
 const scrollRate = 2
 const zoomRate = 8
-/** 刻度变细时放慢，变粗时仍用 zoomRate：价格及时留在图内，刻度不来回跳。 */
+/** 纵轴的一边向内收（刻度变细）时放慢，向外扩时仍用 zoomRate：价格及时留在图内，刻度不来回跳。 */
 const magnifyRate = 1.5
 const fadeSeconds = 0.2
 
@@ -75,11 +76,14 @@ function follow({ value, speed }: Motion, target: number, velocity: number, rate
   return { value: next.value + target - behind, speed: next.speed + velocity }
 }
 
+const getEdges = ({ middle, height }: ChartTarget) => ({ top: middle + height / 2, bottom: middle - height / 2 })
+
 /** 静止的画面，用于首次显示和减少动态效果。首次显示从右端的起点开始，减少动态效果时直接显示到最后一根。 */
 export function makeFrame(target: ChartTarget, isStill = false): Frame {
-  const { to, span, height, middle, tickSeconds, yTicks, last } = target
+  const { to, span, tickSeconds, yTicks, last } = target
+  const { top, bottom } = getEdges(target)
   return {
-    to: rest(isStill ? to : to - lagSeconds), elapsed: 0, span: rest(Math.log(span)), height: rest(Math.log(height)), middle: rest(middle),
+    to: rest(isStill ? to : to - lagSeconds), elapsed: 0, span: rest(Math.log(span)), top: rest(top), bottom: rest(bottom),
     last, shift: { time: last.time, ...rest(0) },
     xTicks: fadeTicks([], getTimeTicks(to, span, tickSeconds), fadeSeconds),
     yTicks: fadeTicks([], yTicks, fadeSeconds),
@@ -105,13 +109,13 @@ export function stepFrame(frame: Frame, target: ChartTarget, seconds: number): F
     if (seconds > moving) to = ease(to, target.to, scrollRate, seconds - moving, target.span * 1e-4)
   }
   const span = ease(frame.span, Math.log(target.span), zoomRate, seconds, 1e-4)
-  const height = Math.log(target.height)
+  const { top, bottom } = getEdges(target)
   // 切换时间范围时横纵一起缩放。
-  const isMagnifying = height < frame.height.value && frame.span.value === Math.log(target.span)
+  const inwardRate = frame.span.value === Math.log(target.span) ? magnifyRate : zoomRate
   return {
     to, elapsed, span,
-    height: ease(frame.height, height, isMagnifying ? magnifyRate : zoomRate, seconds, 1e-4),
-    middle: ease(frame.middle, target.middle, zoomRate, seconds, target.height * 1e-4),
+    top: ease(frame.top, top, top < frame.top.value ? inwardRate : zoomRate, seconds, target.height * 1e-4),
+    bottom: ease(frame.bottom, bottom, bottom > frame.bottom.value ? inwardRate : zoomRate, seconds, target.height * 1e-4),
     last: target.last,
     shift: { time: shift.time, ...ease(shift, 0, zoomRate, seconds, target.height * 1e-4) },
     xTicks: fadeTicks(frame.xTicks, getTimeTicks(to.value, Math.exp(span.value), target.tickSeconds), seconds),
@@ -119,9 +123,9 @@ export function stepFrame(frame: Frame, target: ChartTarget, seconds: number): F
   }
 }
 
-export function isSettled({ to, span, height, middle, shift, xTicks, yTicks }: Frame, target: ChartTarget) {
-  return to.value === target.to && span.value === Math.log(target.span) && height.value === Math.log(target.height)
-    && middle.value === target.middle && shift.value === 0
+export function isSettled({ to, span, top, bottom, shift, xTicks, yTicks }: Frame, target: ChartTarget) {
+  const edges = getEdges(target)
+  return to.value === target.to && span.value === Math.log(target.span) && top.value === edges.top && bottom.value === edges.bottom && shift.value === 0
     && [...xTicks, ...yTicks].every(({ opacity }) => opacity === 1) && yTicks.length === target.yTicks.length
 }
 
