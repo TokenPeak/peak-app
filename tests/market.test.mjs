@@ -3,7 +3,7 @@ import { afterEach, mock, test } from 'node:test'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../src/chartMotion.ts'
 import {
   candlePeriods, chartRanges, formatDelta, formatPercent, formatPrice, formatTick, formatUsd, getChartTarget, getDefaultRange, getLineCandles, getRangeStart,
-  getTrend, groupCandles, holdPrices,
+  getTrend, getWalletWorth, groupCandles, holdPrices,
 } from '../src/market.ts'
 import { makeRoundFeed } from '../src/roundFeed.ts'
 import { loadCandles, loadPair, loadPairs, loadQuote } from '../src/api/marketApi.ts'
@@ -413,6 +413,17 @@ test('both chart types show the history that exists', async () => {
   feed.setRange(lineRange(3600))
   await settle()
   assert.equal(service.windows.length, requests, 'history that is already loaded needs no request')
+})
+
+test('the wallet total keeps the direction of a change that rounds to zero cents', () => {
+  const price = { price: '2.50', change: '0.50' }
+  assert.deepEqual(getWalletWorth({ ton: 2_000_000_000n, usdt: 1_000_000n }, price), { trend: 'up', total: '6.00', change: '1.00', percent: '20.00' })
+  assert.deepEqual(getWalletWorth({ ton: 1_000_000n, usdt: 0n }, price), { trend: 'up', total: '0.00', change: '0.00', percent: '25.00' })
+  assert.deepEqual(getWalletWorth({ ton: 1_000_000n, usdt: 0n }, { price: '2.00', change: '-0.50' }), { trend: 'down', total: '0.00', change: '0.00', percent: '-20.00' })
+  // An empty wallet did not change; a missing price or change stays unknown.
+  assert.deepEqual(getWalletWorth({ ton: 0n, usdt: 0n }, undefined), { trend: 'flat', total: '0.00', change: '0.00', percent: '0.00' })
+  assert.equal(getWalletWorth({ ton: 1n, usdt: 0n }, undefined), null)
+  assert.deepEqual(getWalletWorth({ ton: 1_000_000_000n, usdt: 0n }, { price: '2.50', change: null }), { trend: 'unknown', total: '2.50', change: null, percent: null })
 })
 
 test('the default range follows how often a pair trades', () => {

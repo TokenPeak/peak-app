@@ -39,6 +39,9 @@
     const url = new URL(request.url)
     if (marketMode === 'loading') return new Promise(() => {})
     if (marketMode === 'error') return new Response('{}', { status: 500 })
+    // TON Center: a large GRAM balance, so the asset card shows a long total. No USD₮.
+    if (url.pathname.endsWith('/walletInformation')) return new Response('{"balance":"9000000000000000000"}')
+    if (url.pathname.endsWith('/jetton/wallets')) return new Response('{"jetton_wallets":[]}')
     const [code, isCandles] = url.pathname.split('/').slice(4)
     let data = marketMode === 'empty' ? [] : marketPairs
     if (code) data = marketPairs.find(pair => pair.code === code) ?? null
@@ -71,7 +74,7 @@
     // Synthetic launch data, so the Telegram login lets every route open.
     window.Telegram = { WebApp: { platform: 'test', initDataUnsafe: { user: { id: 1 } } } }
     // A restored session with a synthetic wallet on the target network, so orders and wallet rows open without the prompt.
-    // Its TON Center requests reach the synthetic fetch above and show unknown balances.
+    // Its TON Center requests reach the synthetic fetch above.
     const offline = {
       wallet: targetNetwork && { account: { address: '0:' + '0'.repeat(64), chain: toChain(targetNetwork) } },
       connectionRestored: Promise.resolve(true), modal: { state: { status: 'closed' } },
@@ -111,6 +114,14 @@
         }
         if (name === 'market') {
           for (const selector of ['.summit', '.summit-mesh', '.card.list', '.market-row']) checkBox(selector, 16)
+          // The design's total: large white dollars, small light gray cents, in both themes.
+          const total = ['.summit-price > .ticker', '.summit-price small .ticker'].map(selector => {
+            const { fontSize, color } = frame.contentWindow.getComputedStyle(find(selector))
+            return fontSize + ' ' + color
+          }).join(', ')
+          if (total !== '38px rgb(255, 255, 255), 23px rgb(230, 230, 236)') failures.push(label + ' asset total ' + total)
+          // GRAM did not change here; the triangle stays.
+          if (find('.summit-change .summit-trend')?.textContent !== '▲') failures.push(label + ' asset trend')
         }
         if (find('.market-top .address-chip')) {
           // The chip drops parts instead of wrapping or pushing the three buttons out; the network stays.
@@ -163,7 +174,7 @@
           const content = frame.contentWindow.getComputedStyle(find('.sheet-main'))
           if (content.paddingLeft !== '20px' || content.paddingRight !== '20px') failures.push(label + ' sheet padding')
         }
-        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row')) {
+        for (const item of doc.querySelectorAll('.phone, .card, .dock, .sheet, .history td, .round-head, .ranges, .sheet-main, .chart, .market-row, .summit-price')) {
           if (item.scrollWidth > item.clientWidth + 1) failures.push(label + ' overflow ' + (item.className || item.tagName))
         }
         count++
@@ -201,6 +212,7 @@
     for (const route of routes) {
       render(route)
       if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
+      if (route === 'market') for (let i = 0; i < 500 && !find('.summit-price small'); i++) await nextTask()
       checkLayout(route)
       if (route !== 'round/open') continue
       for (const side of ['up', 'down']) {

@@ -15,13 +15,14 @@ import type { Connection } from '../api/memberApi.ts'
 import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
 import { alertNative } from '../telegram.ts'
-import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
+import { formatDelta, formatPercent, formatUsd, getWalletWorth } from '../market.ts'
 import { connectWallet } from '../walletPrompt.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
 /** 首页最多列出的币种数，其余在“查看全部”里。 */
 const maxRows = 10
-const trendMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
+// 持平时也保留设计稿的三角形（项目负责人 2026-12-25 的决定）；没有涨跌数据时不显示，避免表示并不存在的方向。
+const trendMark = { up: '▲', down: '▼', flat: '▲', unknown: '' }
 const trendWord = { up: '上涨', down: '下跌', flat: '持平', unknown: '' }
 
 /** 打开首页或换钱包时读一次余额；换钱包、断开或离开页面时取消。结果只属于发出请求的地址，读完之前为 undefined，读取失败为 null。 */
@@ -112,7 +113,7 @@ export function MarketScreen() {
   // 折算要等余额和行情都有结果；任何一个失败时显示 --。
   const isWorthLoading = !!wallet && (balances === undefined || (!!balances && !result))
   const [whole, fraction] = formatUsd(worth?.total).split('.')
-  const trend = getTrend(worth?.change ?? null)
+  const trend = worth?.trend ?? 'unknown'
   const changeLabel = worth?.change == null ? '涨跌未知'
     : `${trendWord[trend]} ${formatPercent(worth.percent)}，${formatDelta(worth.change)}`
 
@@ -169,10 +170,10 @@ export function MarketScreen() {
             <>
               <span className="summit-price">
                 <Ticker text={whole} />
-                {fraction !== undefined && <>.<span><Ticker text={fraction} /></span></>}
+                {fraction !== undefined && <>.<small><Ticker text={fraction} /></small></>}
               </span>
               <span className="summit-change">
-                <span>{trendMark[trend]}<Ticker text={formatPercent(worth?.percent)} /></span>
+                <span>{trendMark[trend] && <span className="summit-trend" aria-hidden="true">{trendMark[trend]}</span>}<Ticker text={formatPercent(worth?.percent)} /></span>
                 <span><Ticker text={formatDelta(worth?.change)} /></span>
               </span>
             </>
