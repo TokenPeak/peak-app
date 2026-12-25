@@ -1006,11 +1006,12 @@
   gap: 4px;
 }
 
-/* 卡片收起时，圆形按钮从 40px 缩到和地址一样高的 36px，右侧三个向左靠拢：第一个的左边缘不动，44px 的点击区相接而不重叠。 */
+/* 卡片收起时，圆形按钮从 40px 缩到和地址一样高的 36px，右侧三个向右靠拢：最后一个的右边缘不动，44px 的点击区相接而不重叠。
+   第一个的移动距离与 assetDock.ts 的 buttonsShift 相同。 */
 .market-top .icon-button > span { scale: calc(1 - 0.1 * var(--collapse, 0)); }
-.top-actions > * { translate: calc(-1 * var(--move, 2px) * var(--collapse, 0)); }
+.top-actions > * { translate: calc(var(--move, 10px) * var(--collapse, 0)); }
 .top-actions > :nth-child(2) { --move: 6px; }
-.top-actions > :nth-child(3) { --move: 10px; }
+.top-actions > :nth-child(3) { --move: 2px; }
 
 /* 还没有网络检测结果时去掉图标的颜色。 */
 .signal-unknown {
@@ -1058,11 +1059,13 @@
   pointer-events: auto;
 }
 
-/* 上滑时以数值为中心缩小，下沿始终贴着列表；后半段淡出。 */
+/* 上滑时以数值为中心缩小，下沿始终贴着列表；后半段淡出。
+   始终用独立的图层：逐帧重画模糊时，iPhone 的 WebKit 会漏擦边缘，在列表上留下卡片的轮廓。 */
 .summit-card,
 .summit-network {
   position: absolute;
   inset: 0;
+  will-change: transform, filter, opacity;
 }
 
 .summit[data-scrolled] > :is(.summit-card, .summit-network) {
