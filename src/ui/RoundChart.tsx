@@ -75,14 +75,16 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
   const bars = useMemo(() => (isCandle ? groupCandles(trades, barSeconds, getRangeStart(now, range), now) : []), [isCandle, trades, barSeconds, range, now])
   const candles = useMemo(() => holdPrices(trades, now), [trades, now])
-  // 纵轴包含目标价，目标价线和标签总在图内。趋势图把它放在中间；蜡烛图只保证包含它，其余高度都留给蜡烛。
+  // 纵轴包含目标价，目标价线和标签总在图内。趋势图把它固定在正中间；蜡烛图只保证包含它，其余高度都留给蜡烛。
   // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
+  const [heldHeight, setHeldHeight] = useState(0)
   const target = useMemo(() => {
     const include = targetPrice === null ? undefined : Number(targetPrice)
-    if (!isCandle) return getChartTarget(candles, seconds, include, false, rate)
+    if (!isCandle) return getChartTarget(candles, seconds, include, false, rate, heldHeight)
     const candleTarget = getChartTarget(bars, seconds, include, true, rate)
     return { ...candleTarget, to: candleTarget.last.time + (barSeconds === 1 ? 1 + leadSeconds : barSeconds), span: seconds, tickSeconds }
-  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice, rate])
+  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice, rate, heldHeight])
+  if (!isCandle && target.height !== heldHeight) setHeldHeight(target.height)
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1；plotWidth 为当时绘图区的宽度（像素）。 */
   const [hover, setHover] = useState<number | null>(null)

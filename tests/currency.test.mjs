@@ -91,14 +91,18 @@ test('chart ticks are round in the shown currency while the coordinates stay in 
   const candles = [87000.12, 87021.12].map((price, time) => ({ time, open: `${price}`, high: `${price}`, low: `${price}`, close: `${price}` }))
   await use('jpy')
   const { rate } = currentCurrency()
-  const { yTicks, middle, height, digits } = getChartTarget(candles, 60, 87000, false, rate)
-  assert.deepEqual(yTicks.map(({ label }) => label), ['¥13.924M', '¥13.922M', '¥13.920M', '¥13.918M', '¥13.916M'])
+  const { yTicks, middle, height, digits } = getChartTarget(candles, 60, 87000, true, rate)
+  assert.deepEqual(yTicks.map(({ label }) => label), ['¥13.924M', '¥13.923M', '¥13.922M', '¥13.921M', '¥13.920M'])
   yTicks.forEach(({ value, label }) => assert.ok(Math.abs(value * rate - Number(label.slice(1, -1)) * 1e6) < 1e-3))
   assert.ok(middle - height / 2 <= 87000 && middle + height / 2 >= 87021.12)
   assert.equal(formatLatest('87021.12', digits), '¥13.9234M')
   await use('cny')
-  assert.deepEqual(getChartTarget(candles, 60, 87000, false, 6.7).yTicks.map(({ label }) => label),
-    ['¥583,100', '¥583,000', '¥582,900', '¥582,800', '¥582,700'])
+  assert.deepEqual(getChartTarget(candles, 60, 87000, true, 6.7).yTicks.map(({ label }) => label),
+    ['¥583,100', '¥583,050', '¥583,000', '¥582,950', '¥582,900'])
+  // Around a centered target the grid keeps its place and the labels are rounded to the shown currency.
+  const centered = getChartTarget(candles, 60, 87000, false, 6.7)
+  assert.equal(centered.middle, 87000)
+  assert.deepEqual(centered.yTicks.map(({ label }) => label), ['¥583,075', '¥582,987', '¥582,813', '¥582,725'])
 })
 
 test('names follow the language, and coins keep their own', async () => {
