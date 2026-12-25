@@ -146,54 +146,55 @@ test('chart labels match the grid lines and the axis covers only the closes insi
   const series = [['46370.00', '46391.00', '46377.00'], ['450.09', '450.14'], ['0.0000123', '0.0000129'], ['5.00'], ['0.00'], ['99.99', '100.01']]
   for (const closes of series) {
     const candles = [flat(800, '99999999'), ...closes.map((close, index) => flat(1000 + index * 10, close))]
-    const { to, span, middle, height, yTicks } = getChartTarget(candles, 60)
+    const { to, span, middle, height, axis, yTicks } = getChartTarget(candles, 60)
     assert.deepEqual([to - span, to], [to - 59, candles.at(-1).time])
-    assert.equal(new Set(yTicks.map(({ label }) => label)).size, 5)
+    // Three to six grid lines, a round step apart, from edge to edge.
+    assert.ok(yTicks.length >= 3 && yTicks.length <= 6, closes.join())
     yTicks.forEach(({ label, value }, line) => {
       assert.equal(Number(label.replace(/[$,]/g, '')), value)
-      assert.ok(Math.abs(middle + height / 2 - line * height / 4 - value) < height * 1e-6, closes.join())
+      assert.ok(Math.abs(yTicks[0].value - line * axis.step - value) < height * 1e-6, closes.join())
+      assert.ok(Math.abs(value - middle) <= height / 2 * (1 + 1e-6), closes.join())
     })
     for (const close of closes) assert.ok(Math.abs(Number(close) - middle) <= height / 2 * (1 + 1e-9), closes.join())
   }
 })
 
-test('the target price is centered in the price line and only kept inside the axis of candles', () => {
-  const candles = [flat(1000, '100'), flat(1001, '104')]
-  const line = getChartTarget(candles, 60, 120)
-  const wicks = getChartTarget(candles, 60, 120, true)
-  for (const { middle, height } of [line, wicks]) {
-    for (const price of [100, 104, 120]) assert.ok(Math.abs(price - middle) <= height / 2)
+test('both charts fit the same axis tightly around the prices and the target', () => {
+  const closes = [[49_950, 49_975], [50_010, 49_990], [50_300, 50_010], [51_000], [49_999]]
+  for (const row of closes) {
+    const candles = row.map((close, index) => flat(1000 + index, String(close)))
+    const [line, wicks] = [false, true].map((hasWicks) => getChartTarget(candles, 60, 50_000, hasWicks))
+    assert.deepEqual(line.axis, wicks.axis)
+    for (const price of [...row, 50_000]) assert.ok(Math.abs(price - line.middle) <= line.height / 2, `${row}`)
   }
-  assert.ok(wicks.height < line.height)
+  // The edges follow the prices in round steps, like the chart in the project owner's video of 2026-12-26.
+  const fit = (target, ...prices) => {
+    const { axis, yTicks } = getChartTarget(prices.map((close, index) => flat(1000 + index, String(close))), 60, target)
+    return [axis.bottom, axis.top, yTicks.length]
+  }
+  assert.deepEqual(fit(49_382.37, 49_390.1, 49_360.11), [49_360, 49_400, 5])
+  assert.deepEqual(fit(49_382.37, 49_390.1, 49_350.74), [49_350, 49_400, 6])
+  // Six cells have a line and a price at every second one.
+  assert.deepEqual(fit(49_382.37, 49_390.1, 49_341.29), [49_340, 49_400, 4])
 })
 
-test('the scale around the centered target follows the distance of the price, in steps and down to a smallest range', () => {
-  const getHeight = (...closes) => getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000).height
-  for (const closes of [[49_950, 49_975], [50_010, 49_990], [50_300, 50_010], [51_000]]) {
-    const { middle, height, yTicks } = getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000)
-    assert.equal(middle, 50_000)
-    const share = Math.max(...closes.map((close) => Math.abs(close - middle))) / (height / 2)
-    // The farthest price uses the space up to a margin of 8%, or one step of 1.25 less.
-    assert.ok(share <= 0.84 + 1e-9 && (share > 0.84 / 1.25 - 1e-9 || height <= 30 + 1e-9), closes.join())
-    // The tag marks the target line; the other four grid lines have a price within a tenth of a step.
-    assert.deepEqual(yTicks.map(({ value }) => Math.round((value - middle) / height * 4)), [2, 1, -1, -2])
-    for (const { label, value } of yTicks) assert.ok(Math.abs(Number(label.replace(/[$,]/g, '')) - value) <= height / 40, label)
-  }
-  assert.ok(getHeight(50_050) > getHeight(50_025) && getHeight(50_025) > getHeight(50_013))
-  assert.equal(getHeight(50_050), getHeight(50_055), 'small changes keep the scale')
-  // 0.06% of the target at least: a pair that hardly moves stays calm.
-  for (const close of [50_000, 50_001, 50_012]) assert.ok(Math.abs(getHeight(close) - 30) < 1e-9)
+test('the axis stays while the prices fit, widens at once and never magnifies a quiet pair', () => {
+  const follow = (closes, held, rate = 1) => getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_005, false, rate, held).axis
+  // 0.06% of the price at least, here 30.
+  for (const close of [50_000, 50_001, 50_012]) assert.equal(follow([close]).top - follow([close]).bottom, 40)
 
-  // A finer step needs 15% to spare, so a price near its limit (48.07) does not switch the scale back and forth.
-  const follow = (away, held) => getChartTarget([flat(1000, String(50_000 + away))], 60, 50_000, false, 1, held).height
-  const [fine, coarse] = [getHeight(50_047), getHeight(50_049)]
-  assert.ok(Math.abs(coarse / fine - 1.25) < 1e-9)
-  let height = coarse
-  for (const away of [47, 49, 45, 48.5, 42]) assert.equal(height = follow(away, height), coarse, `${away}`)
-  assert.equal(height = follow(40, height), fine)
-  for (const away of [47, 42, 48]) assert.equal(height = follow(away, height), fine, `${away}`)
-  assert.equal(follow(49, height), coarse)
-  assert.equal(follow(1, 5000), getHeight(50_001), 'an old scale never holds back more than one step')
+  const wide = follow([50_090])
+  assert.deepEqual([wide.bottom, wide.top], [50_000, 50_100])
+  // At 61 a new axis would be 80 high, not worth a change; at 60 it is 60 high.
+  for (const close of [99, 61, 70, 100, 90]) assert.equal(follow([50_000 + close], wide), wide, `${close}`)
+  const fine = follow([50_060], wide)
+  assert.deepEqual([fine.bottom, fine.top], [50_000, 50_060])
+  for (const close of [59, 45, 60]) assert.equal(follow([50_000 + close], fine), fine, `${close}`)
+  // An axis that no longer holds every price is replaced, also after a change of currency.
+  assert.equal(follow([50_061], fine).top, 50_080)
+  assert.equal(follow([49_990], fine).bottom, 49_980)
+  assert.ok(follow([50_060], fine, 6.7).top > 50_060 * 6.7)
+  assert.equal(follow([50_050], fine, 1.0001), fine, 'a small change of the rate keeps the grid')
 })
 
 test('up to one hour every candle is drawn; longer lines keep real candles and their extremes', () => {
@@ -227,7 +228,7 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
         assert.ok(Math.abs(next.span.value - frame.span.value) < 3 * seconds * 5, name + ' zoom jump')
         assert.ok(next.to.value >= frame.to.value, name + ' moved back')
         ;[frame, dot] = [next, getDot(next, target)]
-        if (half === null && time > 0.4999) half = [frame.to.value, frame.span.value, frame.middle.value]
+        if (half === null && time > 0.4999) half = [frame.to.value, frame.span.value, frame.top.value, frame.bottom.value]
       }
       const { last } = target
       assert.deepEqual([frame.to.value, dot], [last.time, Number(last.close)], name)
@@ -239,12 +240,12 @@ test('animation moves without jumps at any frame rate and stops exactly on the s
   assert.equal(stepFrame(makeFrame(before), getChartTarget([flat(9000, '50')], 60), 0.016).to.value, 9000 - 1 + 0.016)
 })
 
-test('around the target the chart widens at once, magnifies slowly and never lets the line leave the plot', () => {
+test('the chart widens at once, magnifies slowly and never lets the line leave the plot', () => {
   const at = (...closes) => getChartTarget(closes.map((close, index) => flat(1000 + index, String(close))), 60, 50_000)
   const [near, far] = [at(50_010), at(50_100)]
   const getProgress = (from, to) => {
-    const { value } = stepFrame(makeFrame(from), to, 0.5).height
-    return (value - Math.log(from.height)) / Math.log(to.height / from.height)
+    const { top, bottom } = stepFrame(makeFrame(from), to, 0.5)
+    return (top.value - bottom.value - from.height) / (to.height - from.height)
   }
   assert.ok(getProgress(near, far) > 0.9)
   assert.ok(getProgress(far, near) < 0.2)
@@ -256,17 +257,18 @@ test('around the target the chart widens at once, magnifies slowly and never let
   const random = () => (seed = seed * 16_807 % 2_147_483_647) / 2_147_483_647 - 0.5
   const candles = []
   for (let time = 0; time < 70; time++) candles.push(flat(time, String(price += random() * 4)))
-  let frame = makeFrame(getChartTarget(candles, 60, 50_000), true)
+  let { axis, ...start } = getChartTarget(candles, 60, 50_000)
+  let frame = makeFrame(start, true)
   for (let time = 70; time < 400; time++) {
     price += random() * 6
-    candles.push(flat(time, (time % 100 ? price : 50_600).toFixed(2)))
-    const target = getChartTarget([...candles], 60, 50_000)
+    candles.push(flat(time, (time % 100 ? price : 50_560).toFixed(2)))
+    const target = getChartTarget([...candles], 60, 50_000, false, 1, axis)
+    axis = target.axis
     for (let step = 0; step < 30; step++) {
       frame = stepFrame(frame, target, 1 / 30)
-      const edge = Math.exp(frame.height.value) / 2
       for (let x = 0; x <= 60; x++) {
-        const away = Math.abs(getPriceAt(candles, frame.to.value - 59 * x / 60, frame.shift) - frame.middle.value)
-        assert.ok(away <= edge, `outside at ${time}`)
+        const drawn = getPriceAt(candles, frame.to.value - 59 * x / 60, frame.shift)
+        assert.ok(drawn <= frame.top.value && drawn >= frame.bottom.value, `outside at ${time}`)
       }
     }
   }

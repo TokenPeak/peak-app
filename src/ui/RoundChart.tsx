@@ -75,16 +75,15 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
   const bars = useMemo(() => (isCandle ? groupCandles(trades, barSeconds, getRangeStart(now, range), now) : []), [isCandle, trades, barSeconds, range, now])
   const candles = useMemo(() => holdPrices(trades, now), [trades, now])
-  // 纵轴包含目标价，目标价线和标签总在图内。趋势图把它固定在正中间；蜡烛图只保证包含它，其余高度都留给蜡烛。
-  // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
-  const [heldHeight, setHeldHeight] = useState(0)
+  // 纵轴包含目标价，目标价线和标签总在图内，位置随价格变化。蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
+  const [heldAxis, setHeldAxis] = useState<ChartTarget['axis']>()
   const target = useMemo(() => {
     const include = targetPrice === null ? undefined : Number(targetPrice)
-    if (!isCandle) return getChartTarget(candles, seconds, include, false, rate, heldHeight)
-    const candleTarget = getChartTarget(bars, seconds, include, true, rate)
+    if (!isCandle) return getChartTarget(candles, seconds, include, false, rate, heldAxis)
+    const candleTarget = getChartTarget(bars, seconds, include, true, rate, heldAxis)
     return { ...candleTarget, to: candleTarget.last.time + (barSeconds === 1 ? 1 + leadSeconds : barSeconds), span: seconds, tickSeconds }
-  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice, rate, heldHeight])
-  if (!isCandle && target.height !== heldHeight) setHeldHeight(target.height)
+  }, [isCandle, candles, bars, seconds, tickSeconds, barSeconds, targetPrice, rate, heldAxis])
+  if (target.axis !== heldAxis) setHeldAxis(target.axis)
   const frame = useChartFrame(target)
   /** 指针在绘图区内的横向位置，0 到 1；plotWidth 为当时绘图区的宽度（像素）。 */
   const [hover, setHover] = useState<number | null>(null)
@@ -92,8 +91,8 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
 
   const to = frame.to.value
   const span = Math.exp(frame.span.value)
-  const height = Math.exp(frame.height.value)
-  const top = frame.middle.value + height / 2
+  const top = frame.top.value
+  const height = top - frame.bottom.value
   const toX = (time: number) => (time - to + span) / span
   const toY = (price: number) => (top - price) / height
 
@@ -126,7 +125,7 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
 
   // 价格刻度和蜡烛图最新价标签的文字变化时量出最宽的一个，写入 --label-width（见 peak.css 的 --grid-width）。
   const plotRef = useRef<HTMLDivElement>(null)
-  const latestLabel = formatLatest(last.close, target.digits)
+  const latestLabel = formatLatest(last.close, target.axis.digits)
   const labels = [isCandle, latestLabel, ...frame.yTicks.map(({ label }) => label)].join()
   useLayoutEffect(() => {
     const chart = plotRef.current?.parentElement
@@ -216,18 +215,15 @@ function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveCh
           </span>
         )
       })}
-      {targetStyle && (
-        <>
-          <span className="chart-target" style={targetStyle} />
-          <span className="chart-tag" style={targetStyle}>{translate('common.target')}</span>
-        </>
-      )}
+      {targetStyle && <span className="chart-target" style={targetStyle} />}
       {latestY !== null && (
         <>
           <span className={`chart-latest ${latestTone}`} style={toLevel(latestY)} />
           <span className={`chart-price-tag ${latestTone}`} style={toLevel(latestY)}>{latestLabel}</span>
         </>
       )}
+      {/* 目标价标签悬浮在刻度和最新价之上，被盖住的价格不隐藏。 */}
+      {targetStyle && <span className="chart-tag" style={targetStyle}>{translate('common.target')}</span>}
       <div ref={plotRef} className={isBelow ? 'chart-plot below' : 'chart-plot'} onPointerEnter={followPointer} onPointerMove={followPointer}
         onPointerLeave={() => setHover(null)} onPointerCancel={() => setHover(null)}>
         {isCandle ? (
