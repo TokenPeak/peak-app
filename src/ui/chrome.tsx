@@ -14,6 +14,11 @@ export function Loading({ children }: { children: ReactNode }) {
   return <span role="status" aria-atomic="true">{children}</span>
 }
 
+/** 首次加载时占住文字位置的骨骼条：宽高取自 children 里的示意文字，文字本身不显示、不朗读。加载状态另用 Loading 播报。 */
+export function Skeleton({ children }: { children: string }) {
+  return <span className="skeleton" aria-hidden="true">{children}</span>
+}
+
 /** 全局短提示，由 Shell 挂载一次，内容来自 showToast（toast.ts）。容器一直存在，读屏才会播报新提示。 */
 export function Toast() {
   const toast = useToast()
@@ -28,6 +33,7 @@ export function Toast() {
  * 底部弹层的公用外壳：原生 <dialog> 提供遮罩、焦点约束和 Esc。渲染即打开，卸载即关闭，焦点回到打开它的按钮。
  * 点遮罩、按 Esc 都调用 onClose，由调用方卸载；弹层里的关闭按钮也直接调用同一个函数。titleId 是弹层标题的 id。
  * isLocked 时点遮罩和 Esc 不关闭；连按 Esc 时浏览器仍会强制关闭，此时同样调用 onClose。
+ * 弹层里第一个可聚焦的是按钮时改为聚焦标题（标题设 tabIndex={-1}）：浏览器会给自动聚焦的按钮画出方形焦点框，用户并没有用键盘。
  */
 export function Sheet({ titleId, className = '', isLocked = false, onClose, children }: {
   titleId: string
@@ -41,8 +47,9 @@ export function Sheet({ titleId, className = '', isLocked = false, onClose, chil
   useLayoutEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
+    if (document.activeElement?.matches('button')) document.getElementById(titleId)?.focus()
     return () => dialog?.close()
-  }, [])
+  }, [titleId])
 
   return (
     <dialog

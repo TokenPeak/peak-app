@@ -47,7 +47,7 @@ export function getTelegramApp() {
 
 let button: TelegramBackButton | null = null
 let haptic: Required<NonNullable<Window['Telegram']>>['WebApp']['HapticFeedback']
-// 只登记页面级返回，最后注册的生效；弹层和弹窗内部的返回不在这里登记。
+// 登记页面级返回，以及在当前页面打开的钱包列表（walletPrompt.ts），最后注册的生效；弹层内部的返回不在这里登记。
 const handlers: (() => void)[] = []
 
 function sync() {
@@ -74,7 +74,7 @@ export function playTap() {
 
 /**
  * main.tsx 在首次渲染前调用一次：等脚本加载、失败或超时后确定是否使用原生返回，此后不再改变。
- * 原生返回只执行页面返回；交易弹层或 TON Connect 钱包弹窗打开时也一样。
+ * 原生返回执行页面返回，交易弹层打开时也一样；在当前页面打开的钱包列表则先由它关闭。
  */
 export async function startTelegram(timeout = telegramTimeout) {
   await loadScript(timeout)

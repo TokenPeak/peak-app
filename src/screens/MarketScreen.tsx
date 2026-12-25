@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useTonConnectUI } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
-import { NetworkTag, Phone, RoundButton, TabBar, WalletChip } from '../ui/chrome.tsx'
-import { MarketList } from '../ui/market.tsx'
+import { NetworkTag, Phone, RoundButton, Skeleton, TabBar, WalletChip } from '../ui/chrome.tsx'
+import { MarketList, Ticker } from '../ui/market.tsx'
 import { getListedBases } from '../ui/tokens.ts'
 import { useNav } from '../nav.tsx'
 import { usePairs } from '../useMarket.ts'
@@ -15,6 +16,7 @@ import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
 import { alertNative } from '../telegram.ts'
 import { formatDelta, formatPercent, formatUsd, getTrend, getWalletWorth } from '../market.ts'
+import { connectWallet } from '../walletPrompt.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
 /** 首页最多列出的币种数，其余在“查看全部”里。 */
@@ -22,7 +24,7 @@ const maxRows = 10
 const trendMark = { up: '▲ ', down: '▼ ', flat: '', unknown: '' }
 const trendWord = { up: '上涨', down: '下跌', flat: '持平', unknown: '' }
 
-/** 打开首页或换钱包时读一次余额；换钱包、断开或离开页面时取消。结果只属于发出请求的地址。 */
+/** 打开首页或换钱包时读一次余额；换钱包、断开或离开页面时取消。结果只属于发出请求的地址，读完之前为 undefined，读取失败为 null。 */
 function useWalletBalances(wallet: { network: TonNetwork; address: string } | null) {
   const [loaded, setLoaded] = useState<{ address: string; balances: WalletBalances | null } | null>(null)
   const network = wallet?.network
@@ -37,7 +39,7 @@ function useWalletBalances(wallet: { network: TonNetwork; address: string } | nu
     return () => controller.abort()
   }, [network, address])
 
-  return loaded && loaded.address === address ? loaded.balances : null
+  return loaded && loaded.address === address ? loaded.balances : undefined
 }
 
 const pingMs = 10_000
@@ -104,8 +106,11 @@ export function MarketScreen() {
   const walletNetwork = useWalletNetwork()
   const wallet = walletNetwork.status === 'connected' ? { network: walletNetwork.target, address: walletNetwork.address } : null
   const balances = useWalletBalances(wallet)
+  const [ui] = useTonConnectUI()
   // 原生币 GRAM 按 GRAM/USDT 折算；测试网也用同一个价，卡片右上角标“测试网”（项目负责人的决定）。
   const worth = balances && getWalletWorth(balances, pairs.find((pair) => pair.base === 'GRAM' && pair.quote === 'USDT'))
+  // 折算要等余额和行情都有结果；任何一个失败时显示 --。
+  const isWorthLoading = !!wallet && (balances === undefined || (!!balances && !result))
   const [whole, fraction] = formatUsd(worth?.total).split('.')
   const trend = getTrend(worth?.change ?? null)
   const changeLabel = worth?.change == null ? '涨跌未知'
@@ -140,22 +145,38 @@ export function MarketScreen() {
         </div>
       </header>
       <div className="phone-body market-body">
-        {/* 我的资产（Figma 节点名“我的资产”）：已连接钱包的 TON 和 USD₮ 总值（USDT 计）与 24 小时涨跌。 */}
+        {/* 我的资产（Figma 节点名“我的资产”）：已连接钱包的 TON 和 USD₮ 总值（USDT 计）与 24 小时涨跌；没有钱包时换成连接按钮。 */}
         <section
           className="summit"
-          aria-label={worth ? `我的资产，总值 ${formatUsd(worth.total)}，24 小时${changeLabel}` : '我的资产，总值和涨跌未知'}
+          aria-busy={isWorthLoading}
+          aria-label={worth ? `我的资产，总值 ${formatUsd(worth.total)}，24 小时${changeLabel}`
+            : wallet ? `我的资产，${isWorthLoading ? '加载中' : '总值和涨跌未知'}` : '我的资产，未连接钱包'}
         >
           {wallet?.network === 'testnet' && (
             <span className="summit-network"><NetworkTag network="testnet" /></span>
           )}
-          <span className="summit-price">
-            {whole}
-            {fraction !== undefined && <>.<span>{fraction}</span></>}
-          </span>
-          <span className="summit-change">
-            <span>{trendMark[trend]}{formatPercent(worth?.percent)}</span>
-            <span>{formatDelta(worth?.change)}</span>
-          </span>
+          {!wallet ? (
+            <button type="button" className="summit-connect" onClick={() => void connectWallet(ui)}>
+              <Icon src={assets.tokenTon} size={20} />
+              连接我的钱包
+            </button>
+          ) : isWorthLoading ? (
+            <>
+              <span className="summit-price"><Skeleton>$0,000.00</Skeleton></span>
+              <span className="summit-change"><Skeleton>00.00% +$00.00</Skeleton></span>
+            </>
+          ) : (
+            <>
+              <span className="summit-price">
+                <Ticker text={whole} />
+                {fraction !== undefined && <>.<span><Ticker text={fraction} /></span></>}
+              </span>
+              <span className="summit-change">
+                <span>{trendMark[trend]}<Ticker text={formatPercent(worth?.percent)} /></span>
+                <span><Ticker text={formatDelta(worth?.change)} /></span>
+              </span>
+            </>
+          )}
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
           <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
         </section>
@@ -170,6 +191,7 @@ export function MarketScreen() {
           label="市场"
           bases={getListedBases(designBases, pairs).slice(0, maxRows)}
           pairs={pairs}
+          isLoading={!result}
           // 进入该币种的本轮走势；没有行情的币种与交易对列表一样不可进入。
           getAction={(pair) => pair && (() => push({ kind: 'round', phase: 'open', pair }))}
         />

@@ -4,10 +4,11 @@ import { flushSync } from 'react-dom'
 import type { Candle } from '../api/marketApi.ts'
 import { getPriceAt, isSettled, makeFrame, stepFrame } from '../chartMotion.ts'
 import {
-  chartRanges, formatCandleTime, formatTick, formatTime, formatUsd, getChartTarget, getLineCandles, getRangeStart, groupCandles, toSmoothPath,
+  chartRanges, formatCandleTime, formatTick, formatTime, formatUsd, getChartTarget, getLineCandles, getRangeStart, groupCandles, holdPrices, toSmoothPath,
 } from '../market.ts'
 import { playTap } from '../telegram.ts'
 import type { ChartRange, ChartTarget, Point } from '../market.ts'
+import { Skeleton } from './chrome.tsx'
 
 /** 可能被服务端修正的末尾几根单独绘制，其余折线只在数据更新时重算，动画逐帧只改变换矩阵。 */
 const tailCount = 12
@@ -55,18 +56,21 @@ const plotHeight = 145.2
 const leadSeconds = 2
 
 type LiveChartProps = {
+  /** 服务端的 K 线；没有成交的秒没有对应的一根。 */
   candles: Candle[]
+  /** 行情服务此刻的时间，图表的右端。没有新成交时价格保持不变，图表照常前进。 */
+  now: number
   range: ChartRange
   targetPrice: string | null
   onPoint: (point: ChartPoint | undefined) => void
 }
 
-function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
+function LiveChart({ candles: trades, now, range, targetPrice, onPoint }: LiveChartProps) {
   const { seconds, tickSeconds, barSeconds = 0 } = range
   const isCandle = barSeconds > 0
   // 蜡烛图合并最近一个时间范围的 K 线，另多一根在窗口前进时从左边移出。
-  const bars = useMemo(() => (isCandle ? groupCandles(candles, barSeconds, getRangeStart(candles[candles.length - 1].time, range)) : []),
-    [isCandle, candles, barSeconds, range])
+  const bars = useMemo(() => (isCandle ? groupCandles(trades, barSeconds, getRangeStart(now, range), now) : []), [isCandle, trades, barSeconds, range, now])
+  const candles = useMemo(() => holdPrices(trades, now), [trades, now])
   // 纵轴包含目标价，目标价线和标签总在图内。趋势图把它放在中间；蜡烛图只保证包含它，其余高度都留给蜡烛。
   // 蜡烛图的纵轴包含影线，窗口右端是最新一根的结束时间，最新一根完整显示在最右边。
   const target = useMemo(() => {
@@ -292,9 +296,9 @@ function LiveChart({ candles, range, targetPrice, onPoint }: LiveChartProps) {
  * 可下单阶段的走势图：横轴为最近 range.seconds 秒。趋势图用平滑曲线连接每根 K 线的收盘价，当前价低于目标价时折线和下方渐变为红色；
  * range 带 barSeconds 时为蜡烛图，每根 barSeconds 秒，横轴 30 根，涨绿跌红，并画出最新价横线和标签。有 targetPrice 时画出目标价虚线和标签。
  * 指针或手指在图上时通过 onPoint 给出竖线处（蜡烛图为选中那一根收盘时）的价格和时间，离开后为 undefined；
- * 蜡烛图另在浮层中显示这一根的开盘、收盘、最高、最低价。没有数据或 range 为 null 时保留网格和坐标位置。
+ * 蜡烛图另在浮层中显示这一根的开盘、收盘、最高、最低价。没有数据或 range 为 null 时保留网格和坐标位置，isLoading 时为骨骼条。
  */
-export function RoundChart({ candles, range, ...props }: Omit<LiveChartProps, 'range'> & { range: ChartRange | null }) {
+export function RoundChart({ candles, range, isLoading, ...props }: Omit<LiveChartProps, 'range'> & { range: ChartRange | null; isLoading?: boolean }) {
   return (
     <div className={range?.barSeconds ? 'chart live candles' : 'chart live'} role="img" aria-label="本轮价格走势示意图">
       {/* 换图表类型或蜡烛周期时换新的画面，直接到位：两种画面的右端和时长不同，从旧画面过渡时线会先脱开圆点再追上来。 */}
@@ -303,11 +307,12 @@ export function RoundChart({ candles, range, ...props }: Omit<LiveChartProps, 'r
           {[0, 1, 2, 3, 4].map((line) => (
             <span key={line} className="chart-y">
               <i />
-              --
+              {isLoading ? <Skeleton>$0.00</Skeleton> : '--'}
             </span>
           ))}
+          {isLoading && <span className="skeleton chart-skeleton" />}
           <span className="chart-x">
-            {[0, 1, 2, 3, 4, 5].map((label) => <span key={label}>--:--</span>)}
+            {[0, 1, 2, 3, 4, 5].map((label) => <span key={label}>{isLoading ? <Skeleton>00:00</Skeleton> : '--:--'}</span>)}
           </span>
         </>
       )}

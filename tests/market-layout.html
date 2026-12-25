@@ -43,13 +43,14 @@
     let data = marketMode === 'empty' ? [] : marketPairs
     if (code) data = marketPairs.find(pair => pair.code === code) ?? null
     if (isCandles) {
-      const [from, to] = ['from', 'to'].map(key => Number(url.searchParams.get(key)))
+      const [from, to, limit] = ['from', 'to', 'limit'].map(key => Number(url.searchParams.get(key)))
       const candles = []
-      for (let time = from; time <= to && marketMode !== 'empty'; time += 3) {
+      for (let time = now - Math.floor((now - from) / 3) * 3; time <= to && marketMode !== 'empty'; time += 3) {
         const price = 1234000 + Math.round(Math.sin(time / 40) * 900)
         candles.push({ time, open: price + '.10', high: price + 60 + '.89', low: price - 60 + '.01', close: price + (time % 2 ? 30 : -30) + '.50' })
       }
-      data = { code, source: candles.length ? 'synthetic' : null, candles }
+      // Like the service: the newest `limit` candles of the window.
+      data = { code, source: candles.length ? 'synthetic' : null, candles: candles.slice(-limit) }
     }
     return new Response(JSON.stringify({ code: data ? 0 : 40401, data, message: 'synthetic' }))
   }
@@ -180,7 +181,7 @@
     }
     const nextTask = () => new Promise(resolve => setTimeout(resolve))
     // Rows and the chart frame are always there, so wait for a live value instead.
-    const hasQuotes = () => [...doc.querySelectorAll('.market-row .end b, .price-now')].some(el => /\d\.\d/.test(el.textContent))
+    const hasQuotes = () => [...doc.querySelectorAll('.market-row .end b, .price-now')].some(el => /\d\.\d/.test(el.textContent) && !el.querySelector('.skeleton'))
       && (!find('.chart.live') || !!find('.chart-line'))
     async function waitForQuotes() {
       for (let i = 0; i < 500 && !hasQuotes(); i++) await nextTask()
@@ -222,6 +223,8 @@
         if (mode === 'ready') await waitForQuotes()
         else for (let i = 0; i < 20; i++) await nextTask()
         if (mode !== 'ready' && hasQuotes()) failures.push(route + ' shows quotes in mode ' + mode)
+        // Bars stand in for quotes only until the first answer. The asset card waits for its own balance requests.
+        if (!!find('.card.list .skeleton, .chart .skeleton') !== (mode === 'loading')) failures.push(route + ' loading bars in mode ' + mode)
         checkLayout(route + '/' + mode)
       }
     }

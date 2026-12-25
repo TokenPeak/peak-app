@@ -78,8 +78,8 @@ const eth = { ...btc, code: 'ETH-USDT', base: 'ETH', price: '1548.90', change: '
 const gram = { ...btc, code: 'GRAM-USDT', base: 'GRAM', price: null, change: null, changePercent: null, updatedAt: null }
 const unlisted = { ...btc, code: 'ZZZ-USDT', base: 'ZZZ' }
 const ready = (data) => ({ result: { status: 'ready', data } })
-// Loading, failure, unconfigured and empty lists must all look like the original page without values.
-const withoutData = [{ result: null }, { result: { status: 'error' } }, { result: { status: 'unconfigured' } }, ready([])]
+// Failure, unconfigured and empty lists must all look like the original page without values.
+const withoutData = [{ result: { status: 'error' } }, { result: { status: 'unconfigured' } }, ready([])]
 const addedStates = /行情同步中|行情加载失败|暂无|未启用|重试|market-status|token-letter/
 const from = updatedAt - 59
 const candles = [[0, '46370.00'], [19, '46390.00'], [59, '46377.00']]
@@ -92,7 +92,10 @@ function setMarket(pairs, round = {}) {
     pairs,
     round: (pair, isEnabled) => {
       events.push(['round', pair, isEnabled])
-      return { selected: pair, data: undefined, candles: [], shown: chartRanges[0], range: chartRanges[0], status: 'loading', setRange: (range) => events.push(range), ...round }
+      return {
+        selected: pair, data: undefined, candles: [], now: updatedAt, shown: chartRanges[0], range: chartRanges[0], ranges: chartRanges, status: 'failed', isLoading: false,
+        setRange: (range) => events.push(range), setRanges: (ranges) => events.push(ranges), ...round,
+      }
     },
   }
 }
@@ -125,11 +128,10 @@ beforeEach(() => {
   setMarket(ready([btc, eth, gram, unlisted]))
 })
 
-test('the asset card shows unknown wallet values and the five original rows open their rounds', () => {
+test('without a wallet the asset card offers to connect one, and the five original rows open their rounds', () => {
   const html = render(MarketScreen)
-  // 我的资产是已连接钱包的总值和涨跌，没有余额来源，不能用行情代替。
-  assert.match(html, /<section class="summit" aria-label="我的资产，总值和涨跌未知"><span class="summit-price">--<\/span>/)
-  assert.match(html, /class="summit-change"><span>--<\/span><span>--<\/span>/)
+  assert.match(html, /<section class="summit" aria-busy="false" aria-label="我的资产，未连接钱包"><button type="button" class="summit-connect"><img [^>]*>连接我的钱包<\/button>/)
+  assert.doesNotMatch(html, /summit-price|summit-change/)
   assert.match(html, /class="summit-qr".*class="summit-mesh"/)
   assert.deepEqual(getRows(html), [`BTC|Bitcoin|46,377.00|${down}`, `ETH|Ethereum|1,548.90|${up}`, 'GRAM|Gram|--|muted|24 小时涨跌 --',
     'XRP|XRP Ledger|--|muted|--', 'BNB|BNB Chain|--|muted|--'])
@@ -177,6 +179,9 @@ test('the testnet tag shows on the address chips and the asset card, and never o
   assert.match(testHome, chip('testnet', '测试网'))
   assert.match(testProfile, chip('testnet', '测试网'))
   assert.ok(testHome.includes(cardTag))
+  // Static rendering requests no balances, so the card is still loading and shows no value.
+  assert.match(testHome, /class="summit" aria-busy="true" aria-label="我的资产，加载中">.*class="summit-price"><span class="skeleton" aria-hidden="true">/)
+  assert.doesNotMatch(testHome, /summit-connect/)
 
   // Mainnet keeps its own label on the chips; the card has no tag.
   const [mainHome, mainProfile] = show('mainnet', '-239')
@@ -197,16 +202,33 @@ test('without data both lists keep the original rows and add no status, retry or
     setMarket(state)
     const home = render(MarketScreen)
     assert.equal(getRows(home).length, 5)
-    assert.match(home, /class="summit-price">--<\/span>/)
     assert.equal(buttons.filter(byClass('market-row')).length, 0)
     const pairs = render(PairsScreen)
     assert.equal(getRows(pairs).length, 6)
     assert.equal(buttons.filter(byClass('market-row')).length, 0)
     for (const html of [home, pairs]) {
       assert.doesNotMatch(html, addedStates)
-      assert.doesNotMatch(html, /\$|%|>[\d,]+\.\d+</)
+      assert.doesNotMatch(html, /\$|%|>[\d,]+\.\d+<|skeleton/)
     }
   }
+})
+
+test('the first load shows placeholder bars that screen readers skip, in the final number of rows', () => {
+  setMarket({ result: null }, { isLoading: true, range: null, shown: null, status: 'loading' })
+  for (const [screen, known] of [[MarketScreen, 5], [PairsScreen, 6]]) {
+    const html = render(screen)
+    assert.equal(html.match(/class="market-row"/g).length, 10)
+    assert.equal(html.match(/<div aria-hidden="true"><div class="list-divider[^"]*"><\/div><div class="market-row">/g).length, 10 - known)
+    assert.match(html, /class="card list" aria-label="[^"]*" aria-busy="true"><span class="sr-only"><span role="status" aria-atomic="true">行情加载中</)
+    assert.equal(buttons.filter(byClass('market-row')).length, 0)
+  }
+  const html = render(RoundScreen, { phase: 'open', pair: btc })
+  // Every sample text inside a bar is hidden from screen readers and transparent.
+  const visible = html.replace(/<span class="skeleton"[^>]*aria-hidden="true">[^<]*<\/span>/g, '')
+  assert.notEqual(visible, html)
+  assert.doesNotMatch(visible, /\$|\d\.\d|chart-line|class="chart-y"><i><\/i>--/)
+  assert.match(visible, /行情加载中/)
+  assert.equal(buttons.filter((props) => props['aria-pressed']).length, 0, 'no range is chosen yet')
 })
 
 test('choosing a pair with quotes opens the original round page for that pair', () => {
@@ -248,7 +270,7 @@ test('the pair button of the open round opens the pair list in a sheet and a cho
   globalThis.testSheet = { isChoosingPair: true }
   t.after(() => { globalThis.testSheet = undefined })
   const html = render(RoundScreen, { phase: 'open', pair: btc })
-  assert.match(html, /<dialog class="sheet pairs-sheet" aria-labelledby="pairs-title">.*<h2 id="pairs-title">选择交易对<\/h2>.*aria-label="关闭".*aria-label="搜索币种或名称".*<div class="pairs-list">.*全部市场/)
+  assert.match(html, /<dialog class="sheet pairs-sheet" aria-labelledby="pairs-title">.*<h2 id="pairs-title" tabindex="-1">选择交易对<\/h2>.*aria-label="关闭".*aria-label="搜索币种或名称".*<div class="pairs-list">.*全部市场/)
   assert.equal(getRows(html).length, 6)
   assert.deepEqual(click(byClass('market-row')), [btc, eth, gram].map((pair) => ({ kind: 'round', phase: 'open', pair })))
 })
@@ -260,7 +282,10 @@ test('the open round shows live values in the original price and chart positions
   assert.match(html, /class="price-now">\$46,377\.00</)
   assert.match(html, /aria-label="本轮价格走势示意图"/)
   assert.equal(html.match(/class="chart-y chart-tick"/g).length, 5)
-  assert.match(html, /class="chart-line".*<path d="M-59,[-\d.]+C[-\d., ]+ -40,[-\d.]+C[-\d., ]+ 0,0".*class="chart-dot"/)
+  // Between two trades the line holds the last price and moves to the next one in the final 2 seconds.
+  const points = html.match(/class="chart-line".*<path d="(M-59,[^"]+)".*class="chart-dot"/)[1].match(/-?[\d.]+,-?[\d.]+(?=C|$)/g)
+  assert.deepEqual(points.map((point) => point.split(',')[0]), ['-59', '-42', '-40', '-2', '0'])
+  assert.deepEqual([points[0].split(',')[1], points[2].split(',')[1]], [points[1].split(',')[1], points[3].split(',')[1]])
   // The hover line appears only under a pointer.
   assert.doesNotMatch(html, /chart-cross/)
   assert.equal(html.match(/class="chart-time tone-brand"[^>]*>\d\d:\d\d:\d\d</g).length, 1)
@@ -273,27 +298,23 @@ test('the open round shows live values in the original price and chart positions
   assert.deepEqual(click((props) => props['aria-label'] === '返回'), ['market'])
 })
 
-test('the candlestick chart offers its own periods and starts with 1-second candles', () => {
+test('the candlestick chart offers its own periods, and the type button switches between the two sets', () => {
   const minute = candlePeriods[1]
-  setMarket(ready([]), { ...live, range: minute, shown: minute })
+  setMarket(ready([]), { ...live, range: minute, shown: minute, ranges: candlePeriods })
   const html = render(RoundScreen, { phase: 'open', pair: btc })
   assert.match(html, /class="chart live candles"/)
-  // The three synthetic seconds fall into two calendar minutes.
+  // The three synthetic seconds fall into two calendar minutes, and nothing is drawn before the first trade.
   assert.equal(html.match(/class="candle( down)?"/g).length, 2)
   assert.match(html, /class="chart-price-tag up"[^>]*>\$46,377\.00</)
   assert.doesNotMatch(html, /class="chart-(line|dot|tooltip)|label-opacity/)
   const periods = buttons.filter((props) => 'aria-pressed' in props)
   assert.deepEqual(periods.map(({ children }) => children), ['1秒', '1分钟', '5分钟', '15分钟', '1小时', '4小时', '1天'])
   assert.deepEqual(periods.map((props) => props['aria-pressed']), [false, true, false, false, false, false, false])
-  assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图').slice(-1), [chartRanges[0]])
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图'), [chartRanges])
 
   setMarket(ready([]), { ...live, range: chartRanges[4], shown: chartRanges[4] })
   render(RoundScreen, { phase: 'open', pair: btc })
-  assert.deepEqual(click((props) => props['aria-label'] === '切换为蜡烛图').slice(-1), [candlePeriods[0]])
-  // The line chart has no 1-second range.
-  setMarket(ready([]), { ...live, range: candlePeriods[0], shown: candlePeriods[0] })
-  render(RoundScreen, { phase: 'open', pair: btc })
-  assert.deepEqual(click((props) => props['aria-label'] === '切换为趋势图').slice(-1), [chartRanges[0]])
+  assert.deepEqual(click((props) => props['aria-label'] === '切换为蜡烛图'), [candlePeriods])
 })
 
 test('the chart type button uses the icon of the current theme', (t) => {
@@ -301,8 +322,8 @@ test('the chart type button uses the icon of the current theme', (t) => {
   t.after(() => delete dataset.theme)
   for (const [theme, suffix] of [['light', ''], ['dark', '-dark']]) {
     dataset.theme = theme
-    for (const [range, icon] of [[chartRanges[0], 'icon-candlestick'], [candlePeriods[0], 'icon-chart-line']]) {
-      setMarket(ready([]), { ...live, range, shown: range })
+    for (const [ranges, icon] of [[chartRanges, 'icon-candlestick'], [candlePeriods, 'icon-chart-line']]) {
+      setMarket(ready([]), { ...live, range: ranges[0], shown: ranges[0], ranges })
       assert.ok(render(RoundScreen, { phase: 'open', pair: btc }).includes(`src="${icon}${suffix}.svg"`), `${theme} ${icon}`)
     }
   }
@@ -311,7 +332,7 @@ test('the chart type button uses the icon of the current theme', (t) => {
 test('every candle period keeps the target price inside the chart and gives the candles the rest', () => {
   const second = (time, open, close) => ({ time: from + time, open, close, high: String(Math.max(open, close)), low: String(Math.min(open, close)) })
   const seconds = [second(0, '46370.00', '46390.00'), second(1, '46390.00', '46390.00'), second(2, '46390.00', '46377.00')]
-  const draw = (range, targetPrice) => renderToStaticMarkup(createElement(RoundChart, { candles: seconds, range, targetPrice, onPoint() {} }))
+  const draw = (range, targetPrice) => renderToStaticMarkup(createElement(RoundChart, { candles: seconds, now: from + 2, range, targetPrice, onPoint() {} }))
   const getHeights = (html) => [...html.matchAll(/--body-height:([\d.]+)px/g)].map((match) => Number(match[1]))
   const getTag = (html) => Math.round(html.match(/class="chart-tag" style="opacity:(?:1|0\.9999\d*);transform:translateY\((-?[\d.]+)px\)/)[1] * 100) / 100
   const near = draw(candlePeriods[0], '46380.00')
@@ -330,14 +351,12 @@ test('every candle period keeps the target price inside the chart and gives the 
   }
 })
 
-test('an unavailable range says so and shows no line from another range', () => {
-  for (const [status, text] of [['partial', '1天走势暂不可用，现有行情不足1天'], ['failed', '1天走势暂不可用，正在重新获取']]) {
-    setMarket(ready([]), { ...live, range: chartRanges.at(-1), shown: null, status })
-    const html = render(RoundScreen, { phase: 'open', pair: btc })
-    assert.match(html, new RegExp(`role="status">${text}<`))
-    assert.match(html, /class="price-now">\$46,377\.00</)
-    assert.doesNotMatch(html, /chart-line|chart-dot/)
-  }
+test('a range that could not be read says so and shows no line from another range', () => {
+  setMarket(ready([]), { ...live, range: chartRanges.at(-1), shown: null, status: 'failed' })
+  const html = render(RoundScreen, { phase: 'open', pair: btc })
+  assert.match(html, /role="status">1天走势暂不可用，正在重新获取</)
+  assert.match(html, /class="price-now">\$46,377\.00</)
+  assert.doesNotMatch(html, /chart-line|chart-dot/)
 })
 
 // By the project owner's decision of 2026-12-22 the service change stands in for the round change of the original design.
@@ -385,7 +404,7 @@ test('values without a data source stay empty in their original fields', () => {
 
 test('a round without data keeps the chart frame, the chosen pair and the order buttons', () => {
   for (const [pair, round] of [[undefined, {}], [btc, {}], [gram, { data: gram }], [btc, { data: btc }]]) {
-    setMarket({ result: null }, round)
+    setMarket({ result: { status: 'error' } }, round)
     const html = render(RoundScreen, { phase: 'open', pair })
     assert.match(html, new RegExp(pair ? `${pair.base} / USDT<span class="sr-only">` : '-- / --<span class="sr-only">'))
     assert.equal(html.match(/class="chart-y"><i><\/i>--</g).length, 5)
