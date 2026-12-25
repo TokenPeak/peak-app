@@ -61,7 +61,7 @@ globalThis.peakVersionLabel = 'offline'
 let stored = {}
 Object.defineProperty(globalThis, 'localStorage', {
   configurable: true, writable: true,
-  value: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value } },
+  value: { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value }, removeItem: (key) => { delete stored[key] } },
 })
 const { NavContext } = await import('../src/nav.tsx')
 const { MarketScreen } = await import('../src/screens/MarketScreen.tsx')
@@ -70,6 +70,7 @@ const { PairsScreen } = await import('../src/screens/PairsScreen.tsx')
 const { RoundScreen } = await import('../src/screens/RoundScreen.tsx')
 const { RoundChart } = await import('../src/ui/RoundChart.tsx')
 const { readRecentPairs, saveRecentPair } = await import('../src/recentPairs.ts')
+const { clearAssetView, readAssetView, saveAssetView } = await import('../src/assetView.ts')
 const { candlePeriods, chartRanges } = await import('../src/market.ts')
 
 const updatedAt = 1_700_003_600 // 200 s into its 5-minute round
@@ -247,6 +248,25 @@ test('choosing a pair with quotes opens the original round page for that pair', 
 })
 
 const toRecent = ({ code, base, quote }) => ({ code, base, quote })
+
+test('the asset card remembers its view for the same wallet only', () => {
+  stored = {}
+  assert.equal(readAssetView('0:a'), 'hidden')
+  for (const view of ['shown', 'exact', 'hidden', 'shown']) {
+    saveAssetView('0:a', view)
+    assert.equal(readAssetView('0:a'), view)
+  }
+  // Another wallet starts hidden, and switching back does not bring the old view back.
+  assert.equal(readAssetView('0:b'), 'hidden')
+  assert.equal(readAssetView('0:a'), 'hidden')
+  saveAssetView('0:a', 'exact')
+  clearAssetView()
+  assert.deepEqual([readAssetView('0:a'), stored], ['hidden', {}])
+  for (const value of ['{', 'null', '[]', '"shown"', '{"view":"shown"}', '{"address":"0:a","view":"all"}']) {
+    stored = { 'peak.assets': value }
+    assert.equal(readAssetView('0:a'), 'hidden', value)
+  }
+})
 
 test('recently viewed pairs come only from valid records of this browser, newest first', () => {
   for (const pair of [btc, eth, gram, btc]) saveRecentPair(pair)

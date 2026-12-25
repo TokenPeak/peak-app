@@ -357,7 +357,7 @@ test('help and policy rows open their documents outside the app', (t) => {
   assert.deepEqual(Object.values(getLinks('testnet')), Object.values(production).map((url) => url.replace('tokenpeak.io', 'tokenpeak.online')))
 })
 
-test('a completed logout removes the recent pairs and the wallet connection, a failed one keeps them', async (t) => {
+test('a completed logout removes the recent pairs, the asset view and the wallet connection, a failed one keeps them', async (t) => {
   const removed = []
   // The SDK gives its hooks no instance without a window.
   globalThis.window = {}
@@ -378,11 +378,11 @@ test('a completed logout removes the recent pairs and the wallet connection, a f
     return removed.splice(0)
   }
   assert.deepEqual(await logout('error'), [])
-  assert.deepEqual(await logout('ok'), ['peak.recent', 'wallet', bridge])
-  assert.deepEqual(await logout('unauthorized'), ['peak.recent', 'wallet', bridge])
+  assert.deepEqual(await logout('ok'), ['peak.recent', 'peak.assets', 'wallet', bridge])
+  assert.deepEqual(await logout('unauthorized'), ['peak.recent', 'peak.assets', 'wallet', bridge])
   // A connection that is still being restored must not come back after the logout either.
   ui.connector.wallet = null
-  assert.deepEqual(await logout('ok'), ['peak.recent', bridge])
+  assert.deepEqual(await logout('ok'), ['peak.recent', 'peak.assets', bridge])
 })
 
 test('profile dispatches navigation and keeps a failed logout visible for retry', async () => {

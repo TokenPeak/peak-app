@@ -38,6 +38,8 @@
   --summit-from: #957bfa; /* 市场首页资产卡渐变 */
   --summit-to: #8066ee;
   --summit-fraction: #e6e6ec; /* 资产卡总值的小数，卡片底色不随主题变，深浅色相同 */
+  --summit-up: #3ce29a; /* 资产卡上遮住涨跌的粒子，取深色主题的 --up 和 --down，在紫色卡片上看得清，深浅色相同 */
+  --summit-down: #ff8394;
   /* 探索横幅渐变与浅色横幅上的文字（Figma 探索 242:4984，无深色画板），深浅色相同 */
   --explore-learn-from: #2a1c62;
   --explore-learn-to: #6044dd;

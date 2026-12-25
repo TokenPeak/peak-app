@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { useTonConnectUI } from '@tonconnect/ui-react'
 import { assets } from '../ui/assets.ts'
 import { Icon } from '../ui/Icon.tsx'
@@ -16,9 +17,12 @@ import type { Connection } from '../api/memberApi.ts'
 import { loadWalletBalances } from '../api/walletApi.ts'
 import type { WalletBalances } from '../api/walletApi.ts'
 import { alertNative } from '../telegram.ts'
-import { formatDelta, formatPercent, formatUsd, getWalletWorth } from '../market.ts'
+import { formatDelta, formatExactUsd, formatPercent, formatUsd, getWalletWorth } from '../market.ts'
 import { connectWallet } from '../walletPrompt.ts'
 import { useIsWalletRestoring } from '../walletStorage.ts'
+import { assetViews, readAssetView, saveAssetView } from '../assetView.ts'
+import { useSpoiler } from '../spoiler.ts'
+import type { Point } from '../spoiler.ts'
 import { translate } from '../language.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
@@ -115,6 +119,75 @@ function ConnectionButton() {
   )
 }
 
+/** 可以用粒子遮住的内容（Telegram 剧透效果）。tone 是粒子的颜色，缺省与文字相同。 */
+function Spoiler({ isHidden, from, tone, children }: { isHidden: boolean; from: Point | null; tone?: 'up' | 'down'; children: ReactNode }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const text = useRef<HTMLSpanElement>(null)
+  useSpoiler(canvas, text, isHidden, from)
+  return (
+    <span className={tone ? `spoiler spoiler-${tone}` : 'spoiler'}>
+      <span className="spoiler-text" ref={text}>{children}</span>
+      <canvas ref={canvas} aria-hidden="true" />
+    </span>
+  )
+}
+
+/**
+ * 资产卡的总值和涨跌（项目负责人 2026-12-25 的决定）：默认由粒子遮住，每次点击依次擦除粒子显示数值、显示总值的完整精度、恢复粒子。
+ * 记住这个钱包上次的状态，换钱包或退出登录后重新遮住（assetView.ts）。worth 为 null 时没有可以遮住的内容，只显示 --。
+ */
+function AssetValues({ address, worth }: { address: string; worth: ReturnType<typeof getWalletWorth> }) {
+  const [{ view, isExact }, setState] = useState(() => {
+    const view = readAssetView(address)
+    return { view, isExact: view === 'exact' }
+  })
+  const [from, setFrom] = useState<Point | null>(null)
+  const isHidden = !!worth && view === 'hidden'
+  // 只在数字里的小数点处分开，货币符号本身可能带点。
+  const total = worth && isExact ? formatExactUsd(worth.exact) : formatUsd(worth?.total)
+  const pointIndex = total.search(/\.\d+$/)
+  const [whole, fraction] = pointIndex < 0 ? [total] : [total.slice(0, pointIndex), total.slice(pointIndex + 1)]
+  const trend = worth?.trend ?? 'unknown'
+  const values = (
+    <>
+      <span className="summit-price" style={{ '--decimals': fraction?.length ?? 0 } as CSSProperties}>
+        <Spoiler isHidden={isHidden} from={from}>
+          <Ticker text={whole} />
+          {fraction !== undefined && <>.<small><Ticker text={fraction} /></small></>}
+        </Spoiler>
+      </span>
+      <span className="summit-change">
+        <Spoiler isHidden={isHidden} from={from} tone={trend === 'up' || trend === 'down' ? trend : undefined}>
+          <span>{trendMark[trend] && <span className="summit-trend" aria-hidden="true">{trendMark[trend]}</span>}<Ticker text={formatPercent(worth?.percent)} /></span>
+          <span><Ticker text={formatDelta(worth?.change)} /></span>
+        </Spoiler>
+      </span>
+    </>
+  )
+  if (!worth) return values
+
+  const change = worth.change === null ? translate('market.assetsChangeUnknown')
+    : translate('market.assetsChange', { trend: translate(trendWord[trend]), percent: formatPercent(worth.percent), delta: formatDelta(worth.change) })
+  const showNext = ({ detail, clientX, clientY }: MouseEvent) => {
+    // 键盘触发的点击没有位置。
+    setFrom(detail ? { x: clientX, y: clientY } : null)
+    const next = assetViews[(assetViews.indexOf(view) + 1) % assetViews.length]
+    // 从完整精度恢复粒子时文字不变，直接被盖住，下次擦除时才换回两位小数。
+    setState({ view: next, isExact: next !== 'shown' })
+    saveAssetView(address, next)
+  }
+  return (
+    <button
+      type="button"
+      className="summit-values"
+      aria-label={isHidden ? translate('market.assetsHidden') : translate(view === 'exact' ? 'market.assetsExact' : 'market.assetsShown', { total, change })}
+      onClick={showNext}
+    >
+      {values}
+    </button>
+  )
+}
+
 export function MarketScreen() {
   const { push } = useNav()
   const openPairs = () => push({ kind: 'pairs' })
@@ -129,13 +202,6 @@ export function MarketScreen() {
   // 折算要等余额和行情都有结果；任何一个失败时显示 --。
   const isWalletRestoring = useIsWalletRestoring() && !wallet
   const isWorthLoading = isWalletRestoring || (!!wallet && (balances === undefined || (!!balances && !result)))
-  // 只在数字里的小数点处分开，货币符号本身可能带点。
-  const total = formatUsd(worth?.total)
-  const pointIndex = total.search(/\.\d+$/)
-  const [whole, fraction] = pointIndex < 0 ? [total] : [total.slice(0, pointIndex), total.slice(pointIndex + 1)]
-  const trend = worth?.trend ?? 'unknown'
-  const changeLabel = worth?.change == null ? translate('market.assetsChangeUnknown')
-    : translate('market.assetsChange', { trend: translate(trendWord[trend]), percent: formatPercent(worth.percent), delta: formatDelta(worth.change) })
 
   return (
     <Phone dock={<TabBar current="market" />}>
@@ -170,7 +236,7 @@ export function MarketScreen() {
         <section
           className="summit"
           aria-busy={isWorthLoading}
-          aria-label={worth ? translate('market.assets', { total, change: changeLabel })
+          aria-label={worth ? translate('market.assets')
             : isWorthLoading ? translate('market.assetsLoading') : wallet ? translate('market.assetsUnknown') : translate('market.assetsNoWallet')}
         >
           {wallet?.network === 'testnet' && (
@@ -186,17 +252,8 @@ export function MarketScreen() {
               <span className="summit-price"><Skeleton>$0,000.00</Skeleton></span>
               <span className="summit-change"><Skeleton>00.00% +$00.00</Skeleton></span>
             </>
-          ) : (
-            <>
-              <span className="summit-price">
-                <Ticker text={whole} />
-                {fraction !== undefined && <>.<small><Ticker text={fraction} /></small></>}
-              </span>
-              <span className="summit-change">
-                <span>{trendMark[trend] && <span className="summit-trend" aria-hidden="true">{trendMark[trend]}</span>}<Ticker text={formatPercent(worth?.percent)} /></span>
-                <span><Ticker text={formatDelta(worth?.change)} /></span>
-              </span>
-            </>
+          ) : wallet && (
+            <AssetValues key={wallet.address} address={wallet.address} worth={worth ?? null} />
           )}
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
           <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />

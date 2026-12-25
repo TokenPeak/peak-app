@@ -90,7 +90,7 @@ The document and the backend source, both read on 2026-12-24, give these values 
 
 ### Wallet assets
 
-The 我的资产 (my assets) card on the market home shows the connected wallet's total in USDT, displayed as dollars, and its 24-hour change. It opens nothing. Without a connected wallet it shows no values but the button “连接我的钱包” (connect my wallet), which opens the TON Connect modal at once.
+The 我的资产 (my assets) card on the market home shows the connected wallet's total in USDT, displayed as dollars, and its 24-hour change. It opens nothing. Both values start hidden under moving particles, like spoilers in Telegram messages; taps show them, then the total with all 6 decimals of USDT (converted to the chosen currency), then hide them again. This browser remembers the last view under `peak.assets` together with the wallet's address, so a reload keeps it; another wallet or a logout clears it and hides the values again. Without a connected wallet it shows no values but the button “连接我的钱包” (connect my wallet), which opens the TON Connect modal at once.
 
 - Balances come from [TON Center](https://toncenter.com/api/v3/index.html), TON's official API, through [walletApi.ts](src/api/walletApi.ts): on mainnet API v3 with `walletInformation` for the native coin GRAM and `jetton/wallets` for USD₮ (master `EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs`, 6 decimals). Testnet has no official USD₮, so only GRAM counts there, read with `getAddressBalance` from [API v2](https://testnet.toncenter.com/api/v2/), which needs no indexer: on 2026-12-25 every v3 request tested on testnet returned 503 while v2 worked. The requests carry the wallet address and nothing else, with no referrer or credentials. The project owner approved sending the address to TON Center on 2026-12-22.
 - Without an API key TON Center accepts one request per second, so requests wait 1.1 seconds for each other. A key would be public in a `VITE_` variable, so none is used. Balances are read once each time the market home opens or the wallet changes. A failed read, or one without an answer after 10 seconds, is repeated after 5 seconds and then at doubling intervals of up to a minute, until it succeeds or the page closes.
@@ -291,6 +291,8 @@ src/
   roundFeed.ts        Live quote and candles of the open round
   chartMotion.ts      Chart animation
   quoteFlight.ts      Open round price moving into the header on scroll
+  spoiler.ts          Particles that hide the asset card's values
+  assetView.ts        Whether the connected wallet's asset values are hidden, shown or exact
   marketApi.ts        Public market endpoints and response validation
   ratesApi.ts         Exchange rates from CoinGecko and response validation
   useMarket.ts        Market loading, refresh and cancellation hooks
