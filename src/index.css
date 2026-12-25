@@ -132,3 +132,11 @@ img {
 #root {
   min-height: 100svh;
 }
+
+/* 只用来量固定定位区域的高度（keyboard.ts）。 */
+.fixed-area {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
