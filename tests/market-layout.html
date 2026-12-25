@@ -258,13 +258,46 @@
       flushSync(() => root.render(h(TonConnectUIContext, { value: offline }, h(App, { key: route }))))
       click('.login .primary')
     }
+    // On a scrolled home the card is gone, and its total and percentage stand between the wallet and the buttons without touching them.
+    async function checkDocked(label) {
+      const getProblem = () => {
+        const [chip, buttons, percent] = ['.market-top > :first-child', '.top-actions', '.summit-change .spoiler-text > :first-child'].map(selector => find(selector).getBoundingClientRect())
+        const value = find('.summit-price .spoiler')
+        const total = value.getBoundingClientRect()
+        // The digits themselves: a long total has a smaller font in a line of the same height.
+        const digits = value.querySelector('.ticker').getBoundingClientRect()
+        // The cloud over a hidden value is 200px wide at 45%, whatever the length of the value.
+        const half = 'hidden' in value.dataset ? 45 : total.width / 2
+        const center = (total.left + total.right) / 2
+        if (find('.summit').style.getPropertyValue('--collapse') !== '1' || frame.contentWindow.getComputedStyle(find('.summit-card')).opacity !== '0') return 'card'
+        if (center - half < chip.right + 5 || center + half > buttons.left - 5) return 'total ' + [chip.right, center - half, center + half, buttons.left].map(Math.round)
+        if (percent.left < chip.right || percent.right > buttons.left) return 'percentage'
+        // The buttons on the right are 36px wide and 44px apart, and the first one keeps its left edge.
+        const icons = [...doc.querySelectorAll('.top-actions .icon-button > span')].map(icon => icon.getBoundingClientRect())
+        if (icons.some((icon, index) => Math.abs(icon.width - 36) > 0.1 || Math.abs(icon.left - buttons.left - 2 - 44 * index) > 0.1)) return 'buttons'
+        if (digits.top < 0 || percent.bottom > 65 || percent.top < digits.bottom - 5) return 'rows ' + [digits.top, digits.bottom, percent.top, percent.bottom].map(Math.round)
+        return ''
+      }
+      for (const width of [320, 360, 390, 600]) {
+        frame.width = width
+        frame.contentWindow.scrollTo(0, 300)
+        for (let i = 0; i < 100 && getProblem(); i++) await new Promise(resolve => setTimeout(resolve, 50))
+        if (getProblem()) failures.push(label + ' header at ' + width + ' ' + getProblem())
+      }
+      frame.contentWindow.scrollTo(0, 0)
+      const isBack = () => find('.summit').style.getPropertyValue('--collapse') === '0'
+      for (let i = 0; i < 100 && !isBack(); i++) await new Promise(resolve => setTimeout(resolve, 50))
+      if (!isBack()) failures.push(label + ' card did not come back')
+    }
     // Taps on the asset card: hidden under particles, shown, exact, hidden again.
-    function checkAssets(route) {
-      const labels = ['hidden', 'shown', 'exact', 'hidden'].map((view, index) => {
-        if (index) click('.summit-values')
+    async function checkAssets(route) {
+      const labels = []
+      for (const view of ['hidden', 'shown', 'exact', 'hidden']) {
+        if (labels.length) click('.summit-values')
         if (view === 'exact') checkLayout(route + '/exact')
-        return find('.summit-values').getAttribute('aria-label')
-      })
+        if (labels.length < 3) await checkDocked(route + '/' + view)
+        labels.push(find('.summit-values').getAttribute('aria-label'))
+      }
       if (new Set(labels).size !== 3 || labels[0] !== labels[3] || /\d/.test(labels[0])) failures.push(route + ' asset views ' + labels.join(' | '))
     }
     const routes = [
@@ -277,7 +310,7 @@
       if (['market', 'pairs', 'round/open'].includes(route)) await waitForQuotes()
       if (route === 'market') await waitForAssets()
       checkLayout(route)
-      if (route === 'market') checkAssets(route)
+      if (route === 'market') await checkAssets(route)
       if (route !== 'round/open') continue
       frame.contentWindow.scrollTo(0, 95)
       const isScrolled = () => find('.round-head').style.getPropertyValue('--collapse') === '1'
@@ -332,7 +365,7 @@
         const dollars = [...doc.querySelectorAll('#root :not(.skeleton)')].filter(el => !el.children.length && el.textContent.includes('$'))
         if (dollars.length) failures.push(route + ' shows $ in ' + code + ': ' + dollars.map(el => el.className + ' ' + el.textContent))
         checkLayout(route + '/' + code)
-        if (route === 'market') checkAssets(route + '/' + code)
+        if (route === 'market') await checkAssets(route + '/' + code)
       }
     }
     // The list itself: every currency, the search and the check on the current one.

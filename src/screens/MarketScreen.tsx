@@ -22,6 +22,7 @@ import { connectWallet } from '../walletPrompt.ts'
 import { useIsWalletRestoring } from '../walletStorage.ts'
 import { assetViews, readAssetView, saveAssetView } from '../assetView.ts'
 import { useSpoiler } from '../spoiler.ts'
+import { useAssetDock } from '../assetDock.ts'
 import { translate } from '../language.ts'
 
 const designBases = ['BTC', 'ETH', 'GRAM', 'XRP', 'BNB']
@@ -124,7 +125,7 @@ function Spoiler({ isHidden, tone, children }: { isHidden: boolean; tone?: 'up' 
   const text = useRef<HTMLSpanElement>(null)
   useSpoiler(canvas, text, isHidden)
   return (
-    <span className={tone ? `spoiler spoiler-${tone}` : 'spoiler'}>
+    <span className={tone ? `spoiler spoiler-${tone}` : 'spoiler'} data-hidden={isHidden || undefined}>
       <span className="spoiler-text" ref={text}>{children}</span>
       <canvas ref={canvas} aria-hidden="true" />
     </span>
@@ -199,9 +200,13 @@ export function MarketScreen() {
   const isWalletRestoring = useIsWalletRestoring() && !wallet
   const isWorthLoading = isWalletRestoring || (!!wallet && (balances === undefined || (!!balances && !result)))
 
+  const head = useRef<HTMLElement>(null)
+  const card = useRef<HTMLElement>(null)
+  useAssetDock(head, card)
+
   return (
     <Phone dock={<TabBar current="market" />}>
-      <header className="topbar market-top">
+      <header className="topbar market-top" ref={head}>
         {/* 连接钱包后与设置页一样显示 TON 标志、地址和网络，仍进入设置。 */}
         {wallet ? (
           <WalletChip
@@ -227,33 +232,38 @@ export function MarketScreen() {
           </RoundButton>
         </div>
       </header>
-      <div className="phone-body market-body">
-        {/* 我的资产（Figma 节点名“我的资产”）：已连接钱包的 TON 和 USD₮ 总值（USDT 计）与 24 小时涨跌；没有钱包时换成连接按钮。 */}
-        <section
-          className="summit"
-          aria-busy={isWorthLoading}
-          aria-label={worth ? translate('market.assets')
-            : isWorthLoading ? translate('market.assetsLoading') : wallet ? translate('market.assetsUnknown') : translate('market.assetsNoWallet')}
-        >
-          {wallet?.network === 'testnet' && (
-            <span className="summit-network"><NetworkTag network="testnet" /></span>
-          )}
-          {!wallet && !isWalletRestoring ? (
+      {/* 我的资产（Figma 节点名“我的资产”）：已连接钱包的 TON 和 USD₮ 总值（USDT 计）与 24 小时涨跌；没有钱包时换成连接按钮。
+          上滑时卡片收进导航栏，只留数值（assetDock.ts）。 */}
+      <section
+        className="summit"
+        ref={card}
+        aria-busy={isWorthLoading}
+        aria-label={worth ? translate('market.assets')
+          : isWorthLoading ? translate('market.assetsLoading') : wallet ? translate('market.assetsUnknown') : translate('market.assetsNoWallet')}
+      >
+        <div className="summit-card">
+          {!wallet && !isWalletRestoring && (
             <button type="button" className="summit-connect" onClick={() => void connectWallet(ui)}>
               <Icon src={assets.tokenTon} size={20} />
               {translate('market.connectMyWallet')}
             </button>
-          ) : isWorthLoading ? (
-            <>
-              <span className="summit-price"><Skeleton>$0,000.00</Skeleton></span>
-              <span className="summit-change"><Skeleton>00.00% +$00.00</Skeleton></span>
-            </>
-          ) : wallet && (
-            <AssetValues key={wallet.address} address={wallet.address} worth={worth ?? null} />
           )}
           <img className="summit-qr" src={assets.iconQr} alt="" width={16} height={16} />
           <img className="summit-mesh" src={assets.summitMesh} alt="" width={358} height={92} />
-        </section>
+        </div>
+        {wallet?.network === 'testnet' && (
+          <span className="summit-network"><NetworkTag network="testnet" /></span>
+        )}
+        {isWorthLoading ? (
+          <>
+            <span className="summit-price"><Skeleton>$0,000.00</Skeleton></span>
+            <span className="summit-change"><Skeleton>00.00% +$00.00</Skeleton></span>
+          </>
+        ) : wallet && (
+          <AssetValues key={wallet.address} address={wallet.address} worth={worth ?? null} />
+        )}
+      </section>
+      <div className="phone-body market-body">
         <div className="section-head">
           <h2 className="section-label">{translate('tab.markets')}</h2>
           <button type="button" className="link" onClick={openPairs}>

@@ -134,7 +134,7 @@ beforeEach(() => {
 
 test('without a wallet the asset card offers to connect one, and the five original rows open their rounds', () => {
   const html = render(MarketScreen)
-  assert.match(html, /<section class="summit" aria-busy="false" aria-label="我的资产，未连接钱包"><button type="button" class="summit-connect"><img [^>]*>连接我的钱包<\/button>/)
+  assert.match(html, /<section class="summit" aria-busy="false" aria-label="我的资产，未连接钱包"><div class="summit-card"><button type="button" class="summit-connect"><img [^>]*>连接我的钱包<\/button>/)
   assert.doesNotMatch(html, /summit-price|summit-change/)
   assert.match(html, /class="summit-qr".*class="summit-mesh"/)
   assert.deepEqual(getRows(html), [`BTC|Bitcoin|$46,377.00|${down}`, `ETH|Ethereum|$1,548.90|${up}`, 'GRAM|Gram|--|muted|24 小时涨跌 --',

@@ -65,9 +65,13 @@ function makeGrains(canvas: HTMLCanvasElement, text: HTMLElement): Grain[] {
   // 数字可能正在弹跳（Ticker），直接取它停下后的位置。
   for (const animation of text.getAnimations({ subtree: true })) animation.finish()
   const area = canvas.getBoundingClientRect()
+  const { clientWidth: width, clientHeight: height } = canvas
+  // 停在导航栏里时画布和文字各自缩小了（assetDock.ts），换算成画布里的大小。
+  const scale = area.width / width
+  const textScale = text.getBoundingClientRect().width / text.offsetWidth / scale
   const image = document.createElement('canvas')
-  image.width = Math.ceil(area.width / grainSize)
-  image.height = Math.ceil(area.height / grainSize)
+  image.width = Math.ceil(width / grainSize)
+  image.height = Math.ceil(height / grainSize)
   const context = image.getContext('2d', { willReadFrequently: true })
   if (!context || !image.width || !image.height) return []
   context.scale(1 / grainSize, 1 / grainSize)
@@ -76,11 +80,12 @@ function makeGrains(canvas: HTMLCanvasElement, text: HTMLElement): Grain[] {
   while (nodes.nextNode()) {
     const node = nodes.currentNode as Text
     if (!node.parentElement || node.parentElement.closest('.sr-only')) continue
-    const { fontWeight, fontSize, fontFamily } = getComputedStyle(node.parentElement)
-    context.font = `${fontWeight} ${fontSize} ${fontFamily}`
+    const { fontWeight, fontSize, fontFamily, visibility } = getComputedStyle(node.parentElement)
+    if (visibility === 'hidden') continue
+    context.font = `${fontWeight} ${parseFloat(fontSize) * textScale}px ${fontFamily}`
     range.selectNodeContents(node)
     const { left, top } = range.getBoundingClientRect()
-    context.fillText(node.data, left - area.left, top - area.top + context.measureText(node.data).fontBoundingBoxAscent)
+    context.fillText(node.data, (left - area.left) / scale, (top - area.top) / scale + context.measureText(node.data).fontBoundingBoxAscent)
   }
   const { data } = context.getImageData(0, 0, image.width, image.height)
   const grains: Grain[] = []
@@ -88,7 +93,7 @@ function makeGrains(canvas: HTMLCanvasElement, text: HTMLElement): Grain[] {
     const alpha = data[4 * index + 3] / 255
     if (alpha < 0.2) continue
     grains.push({
-      x: (index % image.width + 0.5) * grainSize - area.width / 2, y: (Math.floor(index / image.width) + 0.5) * grainSize - area.height / 2, alpha,
+      x: (index % image.width + 0.5) * grainSize - width / 2, y: (Math.floor(index / image.width) + 0.5) * grainSize - height / 2, alpha,
     })
   }
   return grains
